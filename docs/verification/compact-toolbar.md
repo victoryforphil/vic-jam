@@ -23,7 +23,9 @@ The same invented release-review diagram was used throughout. No personal board 
 | Client | Wide, 1440 × 1000 | Narrow, 390 × 740 |
 | --- | --- | --- |
 | Chrome | [Full](compact-before.jpg) · [Compact](compact-closed.jpg) · [Box options](compact-box.jpg) · [Connector drag](compact-connector.jpg) | [Dark, Box options](compact-narrow.jpg) · [Keyboard focus](compact-focus.jpg) |
-| Tauri on Linux | [Dark, Box options](compact-native.jpg) | [Light, Box options](compact-native-narrow.jpg) |
+| Tauri on Linux | [Dark, Box options](compact-native.jpg) · [Completed connector](compact-native-connected.jpg) | [Light, Box options](compact-native-narrow.jpg) · [Keyboard focus](compact-native-focus.jpg) |
+
+[Watch the connector flow](compact-flow.gif): choose Bent, drag from Revise to Draft RFC, then release to finish the link.
 
 Both clients were checked in light and dark at each size. In the packaged Tauri debug executable, choosing a color and Large, clicking once and typing produced a saved 224 × 128 box with the chosen fill and label. The browser regression checks reload, tool switching, keyboard focus, placement, typing and unchanged board data after returning to Full.
 
