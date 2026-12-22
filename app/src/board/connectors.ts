@@ -2,7 +2,7 @@ import { anchor, edgePath, nearest, opposite, type Point } from "./geometry.ts";
 import type { BoardEdge, BoardNode, Side } from "./model.ts";
 
 // A direct hit beats another shape's snap halo. Break ties in paint order.
-export function snapTarget(nodes: BoardNode[], fixed: string, point: Point, zoom: number) {
+export function snapTarget(nodes: BoardNode[], fixed: string | undefined, point: Point, zoom: number) {
   let nearby: BoardNode | undefined;
   let distance = 12 / zoom;
   for (let i = nodes.length - 1; i >= 0; i--) {
