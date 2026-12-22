@@ -31,3 +31,7 @@ While trying the editor the user found the interface rough and asked for a more 
 ### 2026-12-21 · F07 settings
 
 Give Vic Jam a discoverable FigJam-like home for document settings, theme and related options. Distinguish changes to the board from personal preferences. A theme change must never change shared content. [#45 Settings](https://github.com/victoryforphil/vic-jam/issues/45) follows the shell and theme migration.
+
+### 2026-12-21 · F09 visual color picker and UI quality
+
+For [custom colors #31](https://github.com/victoryforphil/vic-jam/issues/31), make selecting a color by eye immediate. Keep precise input available. Apply the same care throughout Vic Jam. Before handing off a feature, use the actual controls and refine anything that feels unfinished, hard to find or unnecessarily indirect.
