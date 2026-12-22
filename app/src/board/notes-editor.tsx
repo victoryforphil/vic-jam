@@ -3,7 +3,7 @@ import { Compartment, EditorState, Prec, type StateCommand } from "@codemirror/s
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
-  Bold, Code, Heading, Italic, Link, List, ListOrdered, ListTodo, SquareCode, Strikethrough, Table, TextQuote,
+  Bold, Code, Heading, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table,
   type LucideIcon,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -22,7 +22,7 @@ const tools: readonly (readonly [Format, LucideIcon, StateCommand, string?])[][]
     ["Link", Link, insertLink, "K"]],
   [["Bullets", List, toggleList("Bullets"), "Shift 8"], ["Numbers", ListOrdered, toggleList("Numbers"), "Shift 7"],
     ["Tasks", ListTodo, toggleList("Tasks"), "Shift 9"]],
-  [["Quote", TextQuote, toggleQuote], ["Code block", SquareCode, insertCodeBlock], ["Table", Table, insertTable]],
+  [["Quote", Quote, toggleQuote], ["Code block", SquareCode, insertCodeBlock], ["Table", Table, insertTable]],
 ];
 
 export interface NotesEditorProps {
@@ -134,7 +134,7 @@ export default function NotesEditor(props: NotesEditorProps) {
           if (event.button || !(readOnly || (mac ? event.metaKey : event.ctrlKey))) return false;
           const element = (event.target as Element).closest<HTMLElement>(".note-link");
           if (!element) return false;
-          const target = element.dataset.link ?? linkAt(editor.state, editor.posAtDOM(element, 0) + 1);
+          const target = element.dataset.target ?? linkAt(editor.state, editor.posAtDOM(element, 0) + 1);
           if (!target || !webLink(target)) return false;
           event.preventDefault();
           open(target);

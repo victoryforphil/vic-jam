@@ -2,7 +2,7 @@ import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -117,6 +117,7 @@ export function Editor({ review }: { review?: Board }) {
   const canvas = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState("");
   const focusNotes = useRef(false);
+  const [, requestFocus] = useReducer((count: number) => count + 1, 0);
   // The notes panel narrows the canvas, so measure it rather than the window.
   const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
@@ -298,6 +299,7 @@ export function Editor({ review }: { review?: Board }) {
   function openNotes(id: string, focus = false) {
     doc.flush();
     focusNotes.current = focus;
+    if (focus) requestFocus();
     setNotes(id);
     if (!review) select(id);
   }
@@ -316,14 +318,15 @@ export function Editor({ review }: { review?: Board }) {
     setNotes(selected);
   }, [selected, drag, noted, active]);
 
-  // Keep the title in view when the panel would cover it.
+  // Bring the section out from under the panel when it opens.
   useLayoutEffect(() => {
     if (!noted) return;
     const x = cam.x + noted.x * cam.zoom, y = cam.y + noted.y * cam.zoom;
-    const right = canvasWidth() - 180, bottom = besideCanvas() ? Infinity : innerHeight * 0.38 - 64;
-    if ((x > right && x < innerWidth) || (y > bottom && y < innerHeight)) {
-      setCam(c => ({ ...c, x: c.x - Math.max(0, x - right), y: c.y - Math.max(0, y - bottom) }));
-    }
+    let dx = 0, dy = 0;
+    if (besideCanvas()) {
+      if (x < innerWidth) dx = Math.max(0, x - canvasWidth() + 180);
+    } else if (y < innerHeight) dy = Math.max(0, Math.min(y - 64, y + noted.height * cam.zoom + 16 - innerHeight * 0.38));
+    if (dx || dy) setCam(c => ({ ...c, x: c.x - dx, y: c.y - dy }));
   }, [noted?.id]);
 
   function closeContext() {

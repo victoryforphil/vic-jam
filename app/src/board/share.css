@@ -14,7 +14,7 @@
 .jam .surface.review-message { display:block; max-width:min(90vw,430px); padding:20px; left:50%; top:50%; transform:translate(-50%,-50%) }
 .review-message p { line-height:1.5 }
 .review-message .iu-button { margin-right:6px }
-.jam .world[data-review], .jam .world[data-review] :not(a[data-link]) { pointer-events:none }
+.jam .world[data-review], .jam .world[data-review] :not(a[data-link], .note-tab, .note-tab *) { pointer-events:none }
 .desktop-pair input, .share .pair-code {
   display:block; box-sizing:border-box; width:100%; margin:6px 0 14px;
   padding:8px; color:var(--iu-text-1); background:transparent;

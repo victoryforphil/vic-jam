@@ -1,6 +1,6 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { Prec, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { linkTarget, taskChange, webLink } from "./notes-markdown";
 
@@ -78,7 +78,7 @@ function renderInline(state: EditorState, node: SyntaxNode, parent: HTMLElement)
   for (let child = node.firstChild; child; child = child.nextSibling) {
     text(child.from);
     at = child.to;
-    if (/Mark$/.test(child.name) || (child.name === "URL" && node.name === "Link") || child.name === "LinkTitle") continue;
+    if (/Mark$/.test(child.name) || (child.name === "URL" && node.name === "Link") || child.name === "LinkTitle" || child.name === "LinkLabel") continue;
     if (child.name === "Escape") parent.append(state.sliceDoc(child.from + 1, child.to));
     else if (child.name === "HTMLTag" && /^<br\s*\/?>$/i.test(state.sliceDoc(child.from, child.to))) parent.append(document.createElement("br"));
     else if (inlineTags[child.name]) renderInline(state, child, parent.appendChild(document.createElement(inlineTags[child.name])));
@@ -87,9 +87,10 @@ function renderInline(state: EditorState, node: SyntaxNode, parent: HTMLElement)
       const span = parent.appendChild(document.createElement("span"));
       if (target) {
         span.className = "note-link";
-        span.dataset.link = target;
+        span.dataset.target = target;
         span.title = linkTitle(state, target);
       }
+      // Without a definition the brackets are ordinary text.
       if (!target || child.name === "URL") span.append(state.sliceDoc(child.from, child.to));
       else renderInline(state, child, span);
     } else parent.append(state.sliceDoc(child.from, child.to));
@@ -149,7 +150,8 @@ class Table extends WidgetType {
     });
     return wrap;
   }
-  ignoreEvent() { return true; }
+  // Links reach the editor's own handler, which decides whether to open them.
+  ignoreEvent(event: Event) { return !(event.target as Element).closest?.(".note-link"); }
 }
 
 function buildTables(state: EditorState, tree: Tree): DecorationSet {
@@ -175,6 +177,21 @@ const tables = StateField.define<{ tree: Tree; set: DecorationSet }>({
   },
   provide: field => EditorView.decorations.from(field, value => value.set),
 });
+
+// A rendered table is one block to the caret. Step into its first or last row instead of over it.
+function stepIntoTable(view: EditorView, forward: boolean) {
+  const { main } = view.state.selection;
+  if (!main.empty || view.state.readOnly) return false;
+  const next = view.moveVertically(main, forward).head;
+  let at: number | undefined;
+  view.state.field(tables).set.between(Math.min(main.head, next), Math.max(main.head, next), (from, to) => {
+    at = forward ? from : view.state.doc.lineAt(to).from;
+    return false;
+  });
+  if (at === undefined) return false;
+  view.dispatch({ selection: { anchor: at }, scrollIntoView: true, userEvent: "select" });
+  return true;
+}
 
 const hide = Decoration.replace({});
 const lineClass = (name: string) => Decoration.line({ class: name });
@@ -335,4 +352,7 @@ const formatting = ViewPlugin.fromClass(class {
   eventHandlers: { pointerdown() { this.pressed = true; } },
 });
 
-export const richPreview: Extension = [focused, tables, formatting];
+export const richPreview: Extension = [focused, tables, formatting, Prec.high(keymap.of([
+  { key: "ArrowDown", run: view => stepIntoTable(view, true) },
+  { key: "ArrowUp", run: view => stepIntoTable(view, false) },
+]))];

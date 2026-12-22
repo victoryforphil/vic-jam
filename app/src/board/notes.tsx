@@ -81,9 +81,9 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
       <header>
         <div className="notes-title">
           {path.length > 0 && <nav aria-label="Enclosing sections">
-            {path.map(node => <Fragment key={node.id}>
+            {path.map((node, index) => <Fragment key={node.id}>
+              {index > 0 && <ChevronRight aria-hidden="true" />}
               <button title={`Notes for ${plain(node.label)}`} onClick={() => onSelect(node.id)}>{plain(node.label)}</button>
-              <ChevronRight aria-hidden="true" />
             </Fragment>)}
           </nav>}
           <h2 id={heading}><span className="notes-hidden">Notes: </span>{label}</h2>

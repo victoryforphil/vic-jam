@@ -47,7 +47,10 @@ test("a CRLF file gains CRLF lines and no other changes", () => {
 });
 
 test("inline formats wrap words, selections and lines, then come off cleanly", () => {
-  assert.equal(run("keep this| word", toggleInline("Bold")).marked, "keep **this|** word");
+  assert.equal(run("keep th|is word", toggleInline("Bold")).marked, "keep **th|is** word");
+  assert.equal(run("keep| word", toggleInline("Bold")).marked, "keep**|** word");
+  assert.equal(run("keep **|** word", toggleInline("Bold")).marked, "keep | word");
+  assert.equal(run("keep **this|** word", toggleInline("Bold")).marked, "keep **this**| word");
   assert.equal(run("keep **th|is** word", toggleInline("Bold")).marked, "keep th|is word");
   assert.equal(run("a «b c» d", toggleInline("Italic")).marked, "a *«b c»* d");
   assert.equal(run("a *«b c»* d", toggleInline("Italic")).marked, "a «b c» d");
@@ -60,6 +63,8 @@ test("links wrap text, accept a selected URL and expose only safe targets", () =
   assert.equal(run("«https://example.org/a»", insertLink).marked, "[|](https://example.org/a)");
   assert.equal(linkAt(start("a [gu|ide](https://example.org/x \"T\")"), 5), "https://example.org/x");
   assert.equal(linkAt(start("go to www.exam|ple.org now"), 12), "https://www.example.org");
+  assert.equal(linkAt(start("a [gu|ide][G g]\n\n[g  G]: https://example.org/ref"), 5), "https://example.org/ref");
+  assert.equal(linkAt(start("a [gu|ide][missing]"), 5), undefined);
   assert.equal(webLink("https://example.org/a?b#c"), "https://example.org/a?b#c");
   for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "https://me:pw@example.org", "//example.org",
     "./sibling.md", "https:\\\\example.org", "java\nscript:x", "https://exa\u202emple.org"]) assert.equal(webLink(bad), undefined, bad);

@@ -34,9 +34,20 @@ function enclosing(state: EditorState, at: number, test: (name: string) => boole
   }
 }
 
-/** Resolve `<url>`, `[text](url)` and bare links. Relative targets are returned as written. */
+// `[text][name]` points at a `[name]: url` line elsewhere in the document. The first one wins.
+function reference(state: EditorState, link: SyntaxNode) {
+  const label = link.getChild("LinkLabel");
+  if (!label) return;
+  const name = (node: { from: number; to: number }) => state.sliceDoc(node.from, node.to).replace(/\s+/g, " ").toLowerCase();
+  for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
+    const target = node.name === "LinkReference" && node.getChild("LinkLabel");
+    if (target && name(target) === name(label)) return node.getChild("URL");
+  }
+}
+
+/** Resolve `<url>`, `[text](url)`, `[text][name]` and bare links. Relative targets are returned as written. */
 export function linkTarget(state: EditorState, node: SyntaxNode) {
-  const url = node.name === "URL" ? node : node.getChild("URL");
+  const url = node.name === "URL" ? node : node.getChild("URL") ?? reference(state, node);
   if (!url) return;
   const raw = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "");
   return /^www\./i.test(raw) ? "https://" + raw : raw;
@@ -73,11 +84,18 @@ export function toggleInline(format: InlineFormat): StateCommand {
       const inside = enclosing(state, range.from, item => item === name, tree);
       if (inside && inside.from <= range.from && inside.to >= range.to) {
         const open = inside.firstChild!, close = inside.lastChild!;
+        // At the end of a run, stop formatting what comes next instead of clearing the run.
+        if (range.empty && range.head === close.from) return { range: EditorSelection.cursor(close.to) };
         const changes = [{ from: open.from, to: open.to }, { from: close.from, to: close.to }];
         return { changes, range: range.map(state.changes(changes)) };
       }
-      const word = range.empty ? state.wordAt(range.head) : null;
+      const around = range.empty ? state.wordAt(range.head) : null;
+      const word = around && around.from < range.head && around.to > range.head ? around : null;
       if (range.empty && !word) {
+        const from = range.head - mark.length, to = range.head + mark.length;
+        if (from >= 0 && state.sliceDoc(from, to) === mark + mark) {
+          return { changes: { from, to }, range: EditorSelection.cursor(from) };
+        }
         return { changes: { from: range.head, insert: mark + mark }, range: EditorSelection.cursor(range.head + mark.length) };
       }
       const span = word ?? range;
@@ -94,7 +112,7 @@ export function toggleInline(format: InlineFormat): StateCommand {
       }
       // Keep the caret or the words selected, without the new marks.
       const set = state.changes(changes);
-      return { changes, range: range.empty ? EditorSelection.cursor(set.mapPos(range.head, range.head === span.from ? 1 : -1))
+      return { changes, range: range.empty ? EditorSelection.cursor(set.mapPos(range.head))
         : EditorSelection.range(set.mapPos(range.anchor, range.anchor <= range.head ? 1 : -1), set.mapPos(range.head, range.anchor <= range.head ? -1 : 1)) };
     }), { scrollIntoView: true, userEvent: "input" }));
     return true;
