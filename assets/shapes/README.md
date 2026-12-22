@@ -12,7 +12,7 @@ Original SVG artwork for the Vic Jam shape palette: 44 resizable shapes and 59 i
 
 [guides.png](preview/guides.png) shows label boxes and anchors. [line-only.png](preview/line-only.png) shows the set with no fill.
 
-Nothing in the app imports these files yet. [#13](https://github.com/victoryforphil/vic-jam/issues/13) will add the palette.
+The app uses a generated copy, [shape-assets.ts](../../app/src/board/shape-assets.ts), because it builds without this folder. Rebuild it after any change here. An app test fails when the two differ.
 
 ## Two families
 
@@ -79,6 +79,7 @@ Outline and detail are separate because a dark board has a light outline around 
 
 ```sh
 node assets/shapes/tools/catalog.mjs             # rebuild catalog.html
+node assets/shapes/tools/app.mjs                 # rebuild the app's copy
 node assets/shapes/tools/validate.mjs            # manifest, markup and catalog
 node --test assets/shapes/tools/validate.test.mjs
 node assets/shapes/tools/render.mjs              # pixel checks and previews, needs Chrome
@@ -88,6 +89,6 @@ There are no packages to install. `validate.mjs` accepts only the markup describ
 
 ## License and AWS names
 
-The artwork was drawn for this repository and copies no third-party icons or logos. It falls under the repository's [GPL-3.0 license](../../LICENSE), as recorded in the manifest. That license has no exception for artwork embedded in exported boards, so settle the export terms before #13 ships exports.
+The artwork was drawn for this repository and copies no third-party icons or logos. It falls under the repository's [GPL-3.0 license](../../LICENSE), as recorded in the manifest. That license has no exception for artwork embedded in exported boards, and the terms for exported boards are still undecided.
 
 AWS service names appear only as search terms, on neutral pictograms for the general concept. AWS and Amazon names are trademarks of Amazon.com, Inc. or its affiliates, which do not endorse this set. Do not add official AWS icons here without documented redistribution rights.

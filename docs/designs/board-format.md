@@ -30,7 +30,7 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 ```
 
 - Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
-- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image`, `link` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. Image nodes embed no bytes, URLs or grants. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. An `image` may set `framed` to `true` to appear on a card. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
+- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image`, `link`, `section` or [`symbol`](#symbols). Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. Image nodes embed no bytes, URLs or grants. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. An `image` may set `framed` to `true` to appear on a card. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
 - A `link` keeps its HTTP(S) URL without credentials in `label`. Optional `preview` holds plain `title` (160 characters), `description` (320) and a base64 JPEG `image` data URL (up to 65,536 characters). Never load remote images on open. Older strict readers reject link nodes.
 - Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight`, `bent` or [`yarn`](#yarn). Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
 - Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
@@ -68,6 +68,19 @@ Every successful batch advances the nonnegative safe integer revision once. The 
 ## Current status
 
 Version 1 validates documents and applies typed local edits. Storage and user interface work are separate. Any future network or MCP adapter must authorize the board and validate incoming commands before calling the model. The service must compare revisions and persist atomically. No public agent endpoint is introduced here.
+
+## Symbols
+
+A `symbol` node requires `symbol`, the permanent ID of an asset in the [shape library](../../assets/shapes/README.md). Other types reject the field.
+
+```json
+{ "id": "orders", "type": "symbol", "symbol": "cylinder", "label": "Orders", "fill": "#d8f3dc",
+  "x": 0, "y": 0, "width": 168, "height": 96 }
+```
+
+An ID is up to 64 lowercase letters, digits and hyphens. Readers must accept and keep IDs they do not know. Vic Jam draws those as a dashed box holding the label, or the ID when the label is empty. Boards never contain artwork.
+
+Connectors meet the asset's own anchor on each side, or the side midpoint for an unknown ID. Yarn pins stay fractions of the node's box. Rectangle, ellipse and decision remain `box`, `ellipse` and `diamond`. Older strict readers reject symbol nodes.
 
 ### Yarn
 

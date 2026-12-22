@@ -6,7 +6,7 @@ import { start } from "./runtime.ts";
 import { boardService, BoardServiceError, newOwnerToken } from "../../app/src/board/cloud.ts";
 import { parseReview, sectionLink, sharing } from "../../app/src/board/sharing.ts";
 import { imageId } from "../../app/src/board/image-data.ts";
-import { applyBatch, createBoard, type Board, type Edit } from "../../app/src/board/model.ts";
+import { applyBatch, createBoard, type Board, type Edit, validateBoard } from "../../app/src/board/model.ts";
 import { moveEdits, sectionBounds, subtree } from "../../app/src/board/sections.ts";
 
 
@@ -77,6 +77,21 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
       assert.equal((await put({ ...thread, ...patch })).status, 400);
     }
     assert.deepEqual((await client.read(board.id, owner)).edges, [thread]);
+  });
+
+  await t.test("keeps known and unknown symbols for owners and reviewers, and rejects malformed ones", async () => {
+    const node = (id: string, symbol: unknown, x: number) => ({ id, type: "symbol", symbol, x, y: 0, width: 64, height: 64, label: id });
+    const board = validateBoard({ ...createBoard("Symbols"), nodes: [node("api", "server", 0), node("later", "quantum-link", 200)] });
+    const viewer = newOwnerToken();
+    assert.deepEqual(await client.create(board, owner), board);
+    await client.allowViewer(board.id, owner, viewer);
+    assert.deepEqual((await client.view(board.id, viewer)).nodes, board.nodes);
+    for (const bad of [node("api", "<svg>", 0), node("api", undefined, 0), { ...node("api", "server", 0), type: "box" }]) {
+      const response = await fetch(url + "/api/boards/" + board.id, { method: "PUT", headers,
+        body: JSON.stringify({ board: { ...board, revision: 1, nodes: [bad] }, baseRevision: 0, requestId: "bad-symbol" }) });
+      assert.equal(response.status, 400);
+    }
+    assert.deepEqual((await client.read(board.id, owner)).nodes, board.nodes);
   });
 
   await t.test("isolates boards and rejects the wrong grant on every operation", async () => {
