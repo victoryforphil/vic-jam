@@ -1,30 +1,24 @@
 import { Button } from "../components/instrument/button";
-import { Toolbar } from "../components/instrument/toolbar";
+import { Toolbar, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
   Check,
-  Circle,
   CircleHelp,
-  Diamond,
   Download,
   FolderOpen,
-  Frame,
-  Hand,
   FileJson,
   Maximize,
   Minus,
-  MousePointer2,
+  Workflow,
   Pencil,
   Share2,
   Redo2,
-  Square,
   Trash2,
   Undo2,
   Waypoints,
-  Workflow,
 } from "lucide-react";
 import {
   adjacentCenter,
@@ -63,19 +57,10 @@ import { BoardImage } from "./board-image";
 import { corners, pasteImage, resized, type Corner } from "./images";
 import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
+import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
+import { FileActions, menuShortcut } from "./file-actions";
 import { ShortcutHelp } from "./shortcut-help";
 
-const tools = [
-  ["select", MousePointer2, "Select", "V"],
-  ["hand", Hand, "Pan", "H"],
-  ["box", Square, "Box", "R"],
-  ["ellipse", Circle, "Ellipse", "O"],
-  ["diamond", Diamond, "Decision", "D"],
-  ["bent", Workflow, "Bent connector", "X"],
-  ["straight", ArrowUpRight, "Straight connector", "L"],
-  ["section", Frame, "Section", "Shift+S"],
-] as const;
-type Tool = (typeof tools)[number][0];
 type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
 type Drag =
@@ -91,18 +76,22 @@ type Drag =
       route: BoardEdge["route"];
       reconnect?: BoardEdge;
     };
-const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const zero = { x: 0, y: 0 };
 const home = { ...zero, zoom: 1 };
 const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
+const openKey = menuShortcut("O");
+const saveKey = menuShortcut("S");
 
-export function Editor({ review }: { review?: Board }) {
+export function Editor({ review, compact = false }: { review?: Board; compact?: boolean }) {
   const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
+  const fileTrigger = useRef<HTMLButtonElement>(null);
+  const actionRole = compact ? "menuitem" : undefined;
+  const [shape, setShape] = useState(defaults);
   const [tool, setTool] = useState<Tool>("select");
   const [selected, select] = useState("");
   const [editing, edit] = useState("");
@@ -159,8 +148,8 @@ export function Editor({ review }: { review?: Board }) {
   const connection = drag?.kind === "connect" ? drag : undefined;
   const target = connection && snapTarget(nodes, connection.node.id, pos, cam.zoom);
 
-  function choose(next: Tool = "select") {
-    canvas.current?.focus({ preventScroll: true });
+  function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
+    if (focus === "canvas") canvas.current?.focus({ preventScroll: true });
     setTool(next);
     setPicker(undefined);
     setDrag(undefined);
@@ -210,6 +199,15 @@ export function Editor({ review }: { review?: Board }) {
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+
+  // Compact presets apply to shapes; sections keep their own size and translucent fill.
+  function placeShape(type: Shape | "section", at: Point, size?: Pick<BoardNode, "width" | "height">) {
+    const presets = compact && type !== "section";
+    size ??= presets ? shape.size : undefined;
+    const node = makeNode(type, at, size?.width, size?.height);
+    if (presets) node.fill = shape.fill;
+    add(node);
+  }
 
   function add(node: BoardNode, connection?: BoardEdge) {
     const edits = placementEdits(doc.current, node);
@@ -344,7 +342,7 @@ export function Editor({ review }: { review?: Board }) {
     ]} />;
     return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
       ...tools.slice(2, 5).map(([kind, icon, name]) => ({
-        label: `Add ${name.toLowerCase()}`, icon, run: () => add(makeNode(kind as Shape, local(at, cam))),
+        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind as Shape, local(at, cam)),
       })),
       ...(nodes.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
     ]} />;
@@ -415,7 +413,7 @@ export function Editor({ review }: { review?: Board }) {
         else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
-          add(makeNode(tool, local(center(), cam)));
+          placeShape(tool, local(center(), cam));
         return;
       }
       if (mod) {
@@ -522,15 +520,12 @@ export function Editor({ review }: { review?: Board }) {
     const { x, y } = difference(end, drag.start);
     const moved = Math.hypot(x, y) * cam.zoom > 4;
     if (drag.kind === "create") {
-      const node = moved
-        ? makeNode(
-            drag.shape,
-            { x: end.x - x / 2, y: end.y - y / 2 },
-            Math.max(64, Math.abs(x)),
-            Math.max(44, Math.abs(y)),
-          )
-        : makeNode(drag.shape, end);
-      add(node);
+      if (moved) {
+        placeShape(drag.shape, { x: end.x - x / 2, y: end.y - y / 2 }, {
+          width: Math.max(64, Math.abs(x)),
+          height: Math.max(44, Math.abs(y)),
+        });
+      } else placeShape(drag.shape, end);
     }
     if (drag.kind === "connect") {
       const { node, side, route, reconnect } = drag;
@@ -578,7 +573,7 @@ export function Editor({ review }: { review?: Board }) {
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
   return (
-    <main className="jam" onPointerDownCapture={event => {
+    <main className="jam" data-layout={compact && !review ? "compact" : "full"} onPointerDownCapture={event => {
       if (!context || (event.target as Element).closest(".context-menu")) return;
       if (canvas.current?.contains(event.target as Node)) {
         event.preventDefault();
@@ -616,7 +611,7 @@ export function Editor({ review }: { review?: Board }) {
         onPointerUp={finish}
         onPointerCancel={() => setDrag(undefined)}
         onDoubleClick={(e) => {
-          if (!review && e.target === canvas.current && tool === "select") add(makeNode("box", local(point(e), cam)));
+          if (!review && e.target === canvas.current && tool === "select") placeShape("box", local(point(e), cam));
         }}
       >
         <div
@@ -844,7 +839,7 @@ export function Editor({ review }: { review?: Board }) {
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
           <Waypoints size={21} />
-          Vic Jam
+          <span>Vic Jam</span>
         </span>
         <input
           key={board.id + board.title}
@@ -861,50 +856,53 @@ export function Editor({ review }: { review?: Board }) {
             if (title !== board.title) commit({ type: "title", title });
           }}
         />
-        <Button variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
-          <Plus /> <span>New</span>
-        </Button>
-        <Button variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
-          <FolderOpen /> <span>Open</span>
-        </Button>
-        <LocalDrafts current={board.id} list={doc.drafts} open={async id => {
-          const next = await doc.openDraft(id);
-          if (next) {
-            choose();
-            fit(next);
-          }
-        }} />
-        <Button variant="primary" title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}>
-          <Download /> <span>Save</span>
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Share"
-          ref={shareButton}
-          title="Share for review"
-          aria-expanded={share}
-          onClick={() => setShare(!share)}
-        >
-          <Share2 />
-          <span>Share</span>
-        </Button>
-        <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
+        <FileActions compact={compact} trigger={fileTrigger}>
+          <Button role={actionRole} variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
+            <Plus /> <span>{compact ? "New board" : "New"}</span>
+          </Button>
+          <Button role={actionRole} variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}
+            aria-keyshortcuts={compact ? openKey.keys : undefined}>
+            <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
+          </Button>
+          <LocalDrafts compact={compact} current={board.id} list={doc.drafts} open={async id => {
+            const next = await doc.openDraft(id);
+            if (next) {
+              choose();
+              fit(next);
+            }
+          }} />
+          {compact && <div role="separator" />}
+          <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
+            aria-keyshortcuts={compact ? saveKey.keys : undefined}>
+            <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
+          </Button>
+          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
+            aria-expanded={share} onClick={() => setShare(!share)}>
+            <Share2 /> <span>Share</span>
+          </Button>
+          {compact && <div role="separator" />}
+          <BoardSettings compact={compact} board={board} onRename={(title) => commit({ type: "title", title })} />
+        </FileActions>
       </header>
       )}
       {!review && share && <SharePanel key={board.id} board={board} progress={setUpload} close={() => {
         setShare(false);
-        shareButton.current?.focus();
+        (fileTrigger.current ?? shareButton.current)?.focus();
       }} save={doc.save} />}
 
-      <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
-        <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
-        <StatusBarSegment label="Shapes" numeric>
-          {nodes.length}
-        </StatusBarSegment>
-        <StatusBarSegment label="Links" numeric hideBelow={720}>
-          {board.edges.length}
-        </StatusBarSegment>
-      </StatusBar>
+      {compact && !review ? (
+        <span role="status" className="compact-status">{doc.status}</span>
+      ) : (
+        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
+          <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
+          <StatusBarSegment label="Shapes" numeric>
+            {nodes.length}
+          </StatusBarSegment>
+          <StatusBarSegment label="Links" numeric hideBelow={720}>
+            {board.edges.length}
+          </StatusBarSegment>
+        </StatusBar>
+      )}
       {!review && !nodes.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
@@ -916,7 +914,7 @@ export function Editor({ review }: { review?: Board }) {
           <p>
             Double-click anywhere to add a box, or press <kbd>R</kbd>.
           </p>
-          <Button variant="primary" onClick={() => add(makeNode("box", local(center(), cam)))}>
+          <Button variant="primary" onClick={() => placeShape("box", local(center(), cam))}>
             <Plus />
             Add a box
           </Button>
@@ -1038,22 +1036,8 @@ export function Editor({ review }: { review?: Board }) {
           <Redo2 />
         </Button>
       </Toolbar>
-      <Toolbar label="Drawing tools" className="surface tools">
-        {tools.map(([id, Icon, name, key]) => (
-          <Button
-            variant="ghost"
-            key={id}
-            aria-label={name}
-            title={name + " (" + key + ")"}
-            aria-pressed={id === tool}
-            aria-keyshortcuts={key}
-            onClick={() => choose(id)}
-          >
-            <Icon />
-            <small aria-hidden="true">{key.replace("Shift+", "⇧")}</small>
-          </Button>
-        ))}
-      </Toolbar>
+      <DrawingToolbar compact={compact} tool={tool} choose={choose}
+        shape={shape} setShape={setShape} fit={() => fit()} resetZoom={() => zoom(1 / cam.zoom)} />
       </>}
       <Toolbar label="Zoom" className="surface zoom" onClick={event => {
         if (event.detail && (event.target as Element).closest("button:not([aria-haspopup])"))
@@ -1068,6 +1052,7 @@ export function Editor({ review }: { review?: Board }) {
         <Button variant="ghost" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           <Plus />
         </Button>
+        <ToolbarSeparator />
         <Button variant="ghost" aria-label="Fit board" title="Fit board (Shift+1)" aria-keyshortcuts="Shift+1" onClick={() => fit()}>
           <Maximize />
         </Button>

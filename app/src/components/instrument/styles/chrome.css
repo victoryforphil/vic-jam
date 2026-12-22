@@ -460,3 +460,41 @@
     animation: none;
   }
 }
+
+.iu-toolbar[data-appearance="compact"] {
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  padding: var(--iu-space-2);
+  gap: var(--iu-space-2);
+  border: 1px solid var(--iu-line-edge);
+  background: var(--iu-surface-raised);
+}
+
+.iu-toolbar[data-appearance="compact"] :is(.iu-toolbar-group, .iu-toolbar-end) {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.iu-toolbar-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: var(--iu-space-5);
+  border: 1px solid var(--iu-line-control);
+  background: var(--iu-surface-raised);
+  color: var(--iu-text-1);
+  font: inherit;
+  overflow: auto;
+}
+
+.iu-toolbar-popover:popover-open {
+  display: grid;
+  gap: var(--iu-space-4);
+}
+
+.iu-toolbar-popover:focus-visible {
+  outline: var(--iu-focus-ring);
+}
