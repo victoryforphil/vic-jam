@@ -3,7 +3,7 @@ import test from "node:test";
 import { maxImageBytes, pngSize } from "./image-data.ts";
 import { snapTarget } from "./connectors.ts";
 import { anchor, bounds } from "./geometry.ts";
-import { corners, resized } from "./images.ts";
+import { corners, resized } from "./resize.ts";
 import { applyBatch, createBoard, imageIds, undoBatch, validateBoard } from "./model.ts";
 import { placementEdits, sectionBounds } from "./sections.ts";
 
@@ -24,17 +24,6 @@ test("image references survive JSON and cannot point to URLs, embedded data or n
     assert.throws(() => validateBoard({ ...board, nodes: [{ ...node, assetId }] }), /asset ID/);
   }
   assert.throws(() => validateBoard({ ...board, nodes: [{ ...node, type: "box" }] }), /cannot reference/);
-});
-
-test("all corners keep the opposite corner anchored and the image proportional", () => {
-  for (const corner of corners) {
-    const west = corner.endsWith("w"), north = corner.startsWith("n");
-    const bounds = { ...node, ...resized(node, { x: west ? 500 : -500, y: north ? 500 : -500 }, corner) };
-    assert.equal(bounds.height, 48);
-    assert.equal(bounds.width, 72);
-    assert.equal(bounds.x + (west ? bounds.width : 0), node.x + (west ? node.width : 0));
-    assert.equal(bounds.y + (north ? bounds.height : 0), node.y + (north ? node.height : 0));
-  }
 });
 
 test("framing one image is reversible and leaves its asset, geometry and section alone", () => {

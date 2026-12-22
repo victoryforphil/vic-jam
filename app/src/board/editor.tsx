@@ -74,7 +74,7 @@ import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
-import { website } from "./links";
+import { linkCardHeight, website } from "./links";
 import { ContextMenu } from "./context-menu";
 import type { CreateCategory, CreateEntry } from "./create-menu";
 import { rememberCreated } from "./create-preference";
@@ -88,7 +88,8 @@ import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { readableInk } from "./appearance";
 import { BoardImage } from "./board-image";
-import { corners, pasteImage, resized, type Corner } from "./images";
+import { pasteImage } from "./images";
+import { corners, resized, type Corner } from "./resize";
 import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
@@ -195,7 +196,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
-    if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta, drag.corner) };
+    if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resized(drag.node, delta, drag.corner) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -711,7 +712,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         const url = website(data.getData("text/plain"));
         if (!url) return;
         event.preventDefault();
-        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, 68);
+        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, linkCardHeight());
         add({ ...node, label: url.href });
         return;
       }
@@ -871,8 +872,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const reconnect = handle && "edge" in handle ? handle : undefined;
     const quickDrop = connection?.quick && !space && e.button === 0;
     const title = (e.target as Element).closest(".section .caption");
-    // Quick placement and reconnect can hide the item under the pointer.
-    (reconnect || quickDrop ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
+    // Capture on the canvas for controls that can disappear mid-gesture.
+    (reconnect || quickDrop || (handle && "corner" in handle) ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
     captured.current = e.pointerId;
     didDrag.current = false;
     if (quickDrop) {
@@ -980,7 +981,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         pendingNotes.current = window.setTimeout(() => openNotes(noteSection), 500);
       }
     }
-    if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
+    if (drag.kind === "resize" && moved) {
+      const next = resized(drag.node, { x, y }, drag.corner);
+      const current = doc.current;
+      const node = current.nodes.find(node => node.id === drag.node.id);
+      if (node && (next.width !== node.width || next.height !== node.height || next.x !== node.x || next.y !== node.y)) {
+        commit(...resizeEdits(current, node, next));
+      }
+    }
   }
 
   function finishConnection({ fixed, route, grip, quick, reconnect, done }: Connection, end: Point, moved: boolean) {
@@ -1055,6 +1063,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
+  const resizeBox = active && !review && tool === "select" && !space && !editing && !pathBeingEdited &&
+    !marquee && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
@@ -1230,8 +1240,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 <div className="image-frame" />
                 <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
                   upload={share ? upload : undefined} />
-                {!marquee && selected === node.id && corners.map(corner => <span key={corner}
-                  className={"image-corner " + corner} onPointerDown={event => begin(event, node, { corner })} />)}
               </> : <>
               {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
               {node.path ? <svg className="path-art" width="100%" height="100%">
@@ -1289,7 +1297,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                       <Plus width={13} height={13} />
                     </button>
                   ))}
-                  {node.type !== "link" && <span className="resize" onPointerDown={e => begin(e, node, { corner: "se" })} />}
                 </>
               )}
               </>}
@@ -1361,6 +1368,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             />
           )}
         </div>
+        {resizeBox && <div className="resize-handles" data-item={resizeBox.node.id} aria-hidden="true" style={{
+          ...screen({ x: resizeBox.x + resizeBox.width / 2, y: resizeBox.y + resizeBox.height / 2 }),
+          width: resizeBox.width * cam.zoom, height: resizeBox.height * cam.zoom,
+        }}>
+          {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
+            onPointerDown={event => begin(event, resizeBox.node, { corner })} />)}
+        </div>}
         {groupBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(groupBounds)} />}
         {!review && (tool === "pen" || pathBeingEdited?.path) && (
           <PenLayer key={pathBeingEdited ? JSON.stringify([pathBeingEdited.id, bounds(pathBeingEdited), pathBeingEdited.path]) : "new"}
@@ -1498,11 +1512,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? (
             <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
-              apply={patch => {
+              setPreview={preview => {
                 const current = doc.current;
                 const node = current.nodes.find(item => item.id === active.id);
                 if (current.id !== board.id || node?.type !== "link" || node.label !== active.label) return;
-                commit(...resizeEdits(current, node, { width: node.width, ...patch }));
+                const extra = Math.max(0, node.height - linkCardHeight(node.preview));
+                commit(...resizeEdits(current, node, { width: node.width, height: linkCardHeight(preview) + extra }),
+                  { type: "updateNode", id: node.id, patch: { preview } });
               }} />
           ) : <>
             {active.path ? <>

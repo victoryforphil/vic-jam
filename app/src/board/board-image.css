@@ -3,8 +3,6 @@
   outline-offset: 0;
   border-radius: 0;
 }
-.shape.image { --frame-edge: 0px }
-.shape.image.framed { --frame-edge: var(--mat) }
 
 /* The frame paints around the image. Its box is always laid out so the actions stay put. */
 .image-frame { position: absolute; inset: calc(-1 * var(--mat)); pointer-events: none }
@@ -74,27 +72,5 @@
   .image-progress { width: 40%; animation: image-upload 1s ease-in-out infinite alternate }
 }
 @keyframes image-upload { from { transform: translateX(-75%) } to { transform: translateX(75%) } }
-.image-corner {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: calc(24 * var(--image-unit));
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  cursor: nwse-resize;
-}
-.image-corner::before {
-  content: "";
-  box-sizing: border-box;
-  width: calc(8 * var(--image-unit));
-  aspect-ratio: 1;
-  border: calc(1.5 * var(--image-unit)) solid var(--accent);
-  background: var(--paper);
-}
-.image-corner.nw, .image-corner.ne { top: calc(-1 * var(--frame-edge)) }
-.image-corner.sw, .image-corner.se { top: calc(100% + var(--frame-edge)) }
-.image-corner.nw, .image-corner.sw { left: calc(-1 * var(--frame-edge)) }
-.image-corner.ne, .image-corner.se { left: calc(100% + var(--frame-edge)) }
-.image-corner.ne, .image-corner.sw { cursor: nesw-resize }
 /* Pressed labels are slightly heavier. Hold the width so nothing shifts. */
 .jam .image-actions .iu-button:not([data-icon-only]) { min-width: 82px }

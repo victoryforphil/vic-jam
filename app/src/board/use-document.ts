@@ -157,6 +157,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   } | undefined>(undefined);
 
   function apply(edits: Edit[], amend = false) {
+    if (review) return;
     flush();
     const previous = current.current;
     try {
