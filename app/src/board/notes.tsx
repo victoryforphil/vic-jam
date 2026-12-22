@@ -4,6 +4,7 @@ import { Button } from "../components/instrument/button";
 import { downloadFile } from "./files";
 import type { Board, BoardNode } from "./model";
 import type { NotesEditorProps } from "./notes-editor";
+import { NotesSourceFallback } from "./notes-source-fallback";
 import type { useDocument } from "./use-document";
 import "./notes.css";
 
@@ -56,7 +57,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   const heading = useId();
   const [Editor, setEditor] = useState<(props: NotesEditorProps) => React.ReactNode>();
   const [raw, setRaw] = useState(false);
-  const [failed, setFailed] = useState<"blocks" | "source">();
+  const [failed, setFailed] = useState(false);
   const [BlockEditor, setBlockEditor] = useState<typeof import("./notes-blocks").default>();
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; ok: boolean }>();
   const copyTimer = useRef<number>(undefined);
@@ -67,12 +68,14 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   const label = plain(section.label);
   const path = ancestors(board, section);
 
-  function load() {
-    setFailed(undefined);
-    if (raw) loadEditor().then(module => setEditor(() => module.default), () => setFailed("source"));
-    else loadBlocks().then(module => setBlockEditor(() => module.default), () => setFailed("blocks"));
-  }
-  useEffect(load, [raw]);
+  useEffect(() => {
+    if (failed) return;
+    let active = true;
+    const onFailure = () => { if (active) setFailed(true); };
+    if (raw) void loadEditor().then(module => { if (active) setEditor(() => module.default); }, onFailure);
+    else void loadBlocks().then(module => { if (active) setBlockEditor(() => module.default); }, onFailure);
+    return () => { active = false; };
+  }, [raw, failed]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   function toggleSource() {
@@ -115,20 +118,21 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   const words = source.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   const unsaved = doc.status === "Unsaved";
   const copied = copyFeedback?.id === section.id && copyFeedback.ok;
-  const unavailable = failed === (raw ? "source" : "blocks");
+  const sourceVisible = raw || failed;
+  const saved = doc.status === "Saved locally" || doc.status === "Saved to cloud";
   const leave = () => onLeave(true);
   const editorProps = { id: section.id, label, source, readOnly, sessions, takeFocus,
     onChange: doc.write, onBlur: doc.flush, onSave: doc.save, onError: doc.setError };
   return (
     <aside id="section-notes" className="notes" aria-labelledby={heading} onKeyDownCapture={event => {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "m" || event.nativeEvent.isComposing) return;
+      if (failed || !(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "m" || event.nativeEvent.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) toggleSource();
     }} onKeyDown={event => {
       if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
       event.preventDefault();
-      if (raw) toggleSource();
+      if (raw && !failed) toggleSource();
       else leave();
     }}>
       <header>
@@ -141,26 +145,26 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
           </nav>}
           <h2 id={heading}><span className="notes-hidden">Notes: </span>{label}</h2>
         </div>
-        <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={raw} aria-label="Markdown source"
+        <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={sourceVisible} disabled={failed} aria-label="Markdown source"
           aria-keyshortcuts="Control+Shift+M Meta+Shift+M"
           title={`${raw ? "Show live notes" : "Show Markdown source"} (${sourceShortcut})`} onClick={toggleSource} />
         <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
           title="Export Markdown and PNG together" aria-disabled={exporting} onClick={exportZip}>Export ZIP</Button>
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close notes" title="Close notes" onClick={() => onLeave(true)} />
       </header>
-      {BlockEditor && <div className="notes-live" hidden={raw}>
-        <BlockEditor key={section.id} {...editorProps} visible={!raw} onExit={leave} />
+      {BlockEditor && <div className="notes-live" hidden={sourceVisible}>
+        <BlockEditor key={section.id} {...editorProps} visible={!sourceVisible} onExit={leave} />
       </div>}
-      {raw && <div className="notes-source-bar">
+      {sourceVisible && <div className="notes-source-bar">
         <span>Markdown</span>
         {copyFeedback?.id === section.id && <span className="notes-hidden" role="status">{copied ? "Markdown copied" : "Couldn’t copy Markdown"}</span>}
         <Button variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => void copySource()}>{copied ? "Copied" : "Copy"}</Button>
       </div>}
-      {raw && Editor && <Editor {...editorProps} onExit={toggleSource} />}
-      {!(raw ? Editor : BlockEditor) && <div className="notes-doc notes-waiting" aria-busy={!unavailable}>
-        {unavailable && <p role="alert">Couldn’t load the notes editor. Your notes are safe. <Button onClick={load}>Try again</Button></p>}
-        <pre>{source}</pre>
-      </div>}
+      {failed && <NotesSourceFallback key={section.id} {...editorProps} saved={saved} />}
+      {!failed && raw && Editor && <Editor {...editorProps} onExit={toggleSource} />}
+      {!failed && !(raw ? Editor : BlockEditor) && (
+        <div className="notes-doc notes-waiting" aria-busy="true"><pre>{source}</pre></div>
+      )}
       {unsaved && (
         <div className="notes-unsaved" role="alert">
           {doc.conflict ? <>

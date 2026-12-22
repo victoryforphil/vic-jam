@@ -114,10 +114,18 @@ async function route(request: Request, env: Bindings) {
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get("Origin");
-    const headers = new Headers({ "Cache-Control": "no-store", "Vary": "Origin" });
     const url = new URL(request.url);
     if (url.pathname === "/mcp") return handleMcp(request, env, url);
+    if (!url.pathname.startsWith("/api/")) {
+      // Static assets are served first. Only app routes may fall back to the shell.
+      if ((request.method === "GET" || request.method === "HEAD") &&
+          (url.pathname === "/desktop" || /^\/b\/[\w-]*\/?$/.test(url.pathname))) {
+        return env.ASSETS.fetch(new Request(new URL("/", url), request));
+      }
+      return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+    const origin = request.headers.get("Origin");
+    const headers = new Headers({ "Cache-Control": "no-store", "Vary": "Origin" });
     if (origin && origin !== url.origin) {
       if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname) || !localClients.has(origin)) {
         return Response.json({ error: "Origin denied." }, { status: 403, headers });
