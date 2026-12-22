@@ -8,6 +8,8 @@ Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or
 
 Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file. The **Appearance** icon at the top right switches between System, Light and Dark for this device.
 
+Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the hue slider and color field, or enter six hex digits. Preview on the canvas before saving. **Apply** changes the fill in one undo step. [Desktop example](docs/verification/native-fill.png).
+
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
 <details>

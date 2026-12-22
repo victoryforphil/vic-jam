@@ -32,6 +32,10 @@ While trying the editor the user found the interface rough and asked for a more 
 
 Give Vic Jam a discoverable FigJam-like home for document settings, theme and related options. Distinguish changes to the board from personal preferences. A theme change must never change shared content. [#45 Settings](https://github.com/victoryforphil/vic-jam/issues/45) follows the shell and theme migration.
 
+### 2026-12-21 · F09 visual color picker and UI quality
+
+For [custom colors #31](https://github.com/victoryforphil/vic-jam/issues/31), make selecting a color by eye immediate. Keep precise input available. Apply the same care throughout Vic Jam. Before handing off a feature, use the actual controls and refine anything that feels unfinished, hard to find or unnecessarily indirect.
+
 ### 2026-12-21 · F10 neutral dark mode
 
 The user found the dark canvas too blue and prefers neutral charcoal and gray. Use neutral surfaces, a quiet gray grid and subdued dividers. Reserve a restrained accent for focus and selection. Preserve authored colors, and recheck labels, connectors and grid visibility after panning and zooming in both clients. [#50 Neutral dark mode](https://github.com/victoryforphil/vic-jam/issues/50) follows F04.

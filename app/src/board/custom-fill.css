@@ -1,0 +1,74 @@
+.jam .colors > .custom-fill {
+  background: radial-gradient(circle, var(--iu-surface-chrome) 38%, transparent 42%),
+    conic-gradient(#ff798f, #ffd579, #84e79f, #6edaff, #ae89ff, #ff798f);
+}
+.fill-dialog {
+  background: var(--iu-surface-chrome);
+  color: var(--iu-text-1);
+  border: 1px solid var(--jam-divider);
+  border-radius: 14px;
+  padding: 20px;
+  width: min(286px, 94vw);
+  box-shadow: 0 12px 44px #0003;
+}
+.fill-dialog::backdrop { background: #1111 }
+.fill-dialog strong { font-size: 15px }
+.fill-inputs, .fill-dialog footer { display: flex; gap: 10px; margin-top: 16px }
+.fill-inputs input {
+  border: 1px solid var(--iu-line-control);
+  background: var(--iu-surface-selected);
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font: 14px var(--iu-font-data);
+  min-width: 0;
+  flex: 1;
+}
+.fill-inputs input[type=color] { flex: 0 0 44px; cursor: pointer; padding: 2px }
+.fill-inputs input::-webkit-color-swatch-wrapper { padding: 1px }
+.fill-inputs input::-webkit-color-swatch { border: 0; border-radius: 4px }
+.fill-dialog :focus-visible { outline: 2px solid var(--jam-focus); outline-offset: 2px }
+.fill-dialog [role=status] { margin-top: 8px; color: var(--iu-text-2); font-size: 12px }
+.fill-dialog [aria-invalid=true] { border-color: #ffaa85 }
+.fill-dialog footer { justify-content: flex-end }
+.fill-field {
+  position: relative;
+  height: clamp(80px, 23vh, 154px);
+  margin-top: 16px;
+  border-radius: 7px;
+  background-image: linear-gradient(transparent, black), linear-gradient(90deg, white, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+.fill-field span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0007, inset 0 0 0 1px #0004;
+  pointer-events: none;
+}
+.fill-hue {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 8px;
+  margin: 17px 0;
+  cursor: pointer;
+  background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red);
+}
+.fill-hue::-webkit-slider-thumb {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0005, inset 0 0 0 1px #0004;
+}
+@media (min-width: 840px) {
+  .fill-dialog[data-side=left] { margin-left: 24px }
+  .fill-dialog[data-side=right] { margin-right: 24px }
+}

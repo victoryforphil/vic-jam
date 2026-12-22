@@ -37,6 +37,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark } from "./model";
 import { useDocument } from "./use-document";
 import { LabelEditor } from "./label-editor";
+import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { AppearanceButton, readableInk } from "./appearance";
@@ -89,11 +90,13 @@ export function Editor() {
     route: BoardEdge["route"];
   }>();
   const [space, setSpace] = useState(false);
+  const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
   const [help, setHelp] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
+    if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
     if (drag?.kind === "move" && drag.node.id === n.id) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (drag?.kind === "resize" && drag.node.id === n.id)
       return { ...n, width: Math.max(64, n.width + delta.x), height: Math.max(44, n.height + delta.y) };
@@ -101,6 +104,7 @@ export function Editor() {
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = byId.get(selected);
+  const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const formatTarget = active ?? edge;
   function toggleFormat(mark: LabelMark) {
@@ -696,7 +700,7 @@ export function Editor() {
         <div
           className="surface colors"
           style={{
-            left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
+            left: Math.max(152, Math.min(innerWidth - 152, menuPos.left)),
             top: menuPos.top < 192
               ? Math.min(innerHeight - 170, menuPos.top + active.height * cam.zoom + 40)
               : menuPos.top - 82,
@@ -710,9 +714,16 @@ export function Editor() {
               style={{ background: fill }}
               onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
             >
-              {fill === active.fill && <Check size={12} />}
+              {fill === (active.fill ?? "#ffffff").toLowerCase() && <Check size={12} />}
             </Button>
           ))}
+          <CustomFill
+            key={active.id}
+            fill={originalFill}
+            preview={setFillPreview}
+            custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
+            apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })}
+          />
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
