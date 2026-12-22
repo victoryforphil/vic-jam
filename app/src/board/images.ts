@@ -77,6 +77,7 @@ export function resized(node: BoardNode, delta: Point, corner: Corner = "se") {
     const size = Math.max(isIcon(shapeAsset(node)) ? 24 : 44, node.width + Math.max(delta.x, delta.y));
     return { width: size, height: size };
   }
+  if (node.type === "path") return { width: Math.max(1, node.width + delta.x), height: Math.max(1, node.height + delta.y) };
   if (!node.assetId) return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
   const { width, height } = node;
   const box = bounds(node), mat = node.x - box.x;

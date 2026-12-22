@@ -8,7 +8,7 @@ export interface GraphV1 {
   boardId: string;
   revision: number;
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
-  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol"> &
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId"> &
     Pick<Label, "label" | "runs"> & { parentId: string | null; symbolName?: string | null })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin">[];
   externalNodeIds: string[];
@@ -40,12 +40,12 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   const external = new Set<string>();
   const assets = new Set<string>();
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
-    const { id, type, parentId, x, y, width, height, assetId, symbol } = node;
+    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
     if (assetId) assets.add(assetId);
     return {
       id, type, parentId: parentId ?? null, x, y, width, height,
-      ...graphLabel(node, type), ...(assetId && { assetId }),
+      ...graphLabel(node, type), ...(assetId && { assetId }), ...(path && { path }), ...(groupId && { groupId }),
       // The name explains the ID without this library. Null means the ID is not in it.
       ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
     };
