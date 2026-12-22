@@ -3,58 +3,111 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
   web:
+    if: >-
+      github.event_name == 'push' ||
+      (!contains(github.event.pull_request.labels.*.name, 'ci-none') &&
+       contains(github.event.pull_request.labels.*.name, 'ci-verify') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'ci-verify'))
+    concurrency:
+      group: web-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: 24
-      - run: docker compose up --build --wait --wait-timeout 90
-      - run: node scripts/check-gateway.mjs
-      - if: failure()
-        run: docker compose logs
-      - if: always()
-        run: docker compose down
-
-  desktop:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt
       - run: cargo +1.95.0 fmt --all -- --check
+      # On main these tests gate the deployable build instead.
+      - if: github.event_name == 'pull_request'
+        run: |
+          npm --prefix app ci
+          npm --prefix app test
+          node --test scripts/preview/*.test.mjs
+      - run: docker compose up --build --wait --wait-timeout 90
+      - run: node scripts/check-gateway.mjs
+      - run: docker compose cp gateway:/srv/web app/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gateway-site
+          path: app/dist/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down
+
+  desktop:
+    if: >-
+      github.event_name == 'push' ||
+      (!contains(github.event.pull_request.labels.*.name, 'ci-none') &&
+       contains(github.event.pull_request.labels.*.name, 'ci-desktop') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'ci-desktop'))
+    concurrency:
+      group: desktop-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.95.0
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install 1.95.0 --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-bin: false
+          save-if: ${{ github.event_name == 'push' }}
       - run: npm ci
-      - run: npm test
       - run: npm run tauri -- build --debug --bundles app
-        env:
-          RUSTUP_TOOLCHAIN: 1.95.0
 
   board-service:
+    needs: web
+    concurrency:
+      group: board-service-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            worker/package-lock.json
       - run: npm --prefix app ci
-      - run: npm --prefix app run build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: gateway-site
+          path: app/dist
+          digest-mismatch: error
       - run: npm --prefix worker ci
       - run: npm --prefix worker run check
       - run: npm --prefix worker test

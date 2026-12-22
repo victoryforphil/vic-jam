@@ -1,9 +1,24 @@
 name: Build Vic Jam preview
+# All-skipped jobs can conclude successfully. Tell workflow_run not to allocate a resolver.
+run-name: >-
+  ${{ ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+       (github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.head_ref, 'vfp/agent/local-') &&
+        !contains(github.event.pull_request.labels.*.name, 'ci-none') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))) &&
+      format('Build Vic Jam preview for {0}', github.head_ref || github.ref_name) || 'Skip Vic Jam preview' }}
 
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
+    # Only the optional static preview is path-filtered. Main always needs a current SHA.
+    paths:
+      - 'app/**'
+      - '!app/src-tauri/**'
+      - '!app/test/**'
+      - '!app/src/**/*.test.ts'
+      - '!app/components.json'
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,6 +35,8 @@ jobs:
     if: >-
       (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
+       !startsWith(github.head_ref, 'vfp/agent/local-') &&
+       !contains(github.event.pull_request.labels.*.name, 'ci-none') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -31,11 +48,14 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: npm --prefix app ci
-      - run: npm --prefix app test
+      - if: github.event_name != 'pull_request'
+        run: |
+          npm --prefix app test
+          node --test scripts/preview/*.test.mjs
       - run: npm --prefix app run build
-      - run: node --test scripts/preview/*.test.mjs
       - run: node scripts/preview/site.mjs app/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
