@@ -111,7 +111,8 @@ export async function sectionMarkdownBundle(board: Board, sectionId: string) {
   const section = board.nodes.find(node => node.id === sectionId && node.type === "section");
   if (!section) throw new Error("This section is no longer on the board.");
   const stem = bundleStem(board, sectionId);
-  const markdown = encoder.encode(sectionMarkdown(stem, section.label, section.notes ?? ""));
+  const source = section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "";
+  const markdown = encoder.encode(sectionMarkdown(stem, section.label, source));
   if (markdown.length > 16 * 1024 * 1024) throw new Error("The Markdown is too large to export.");
   const width = Math.ceil(section.width), height = Math.ceil(section.height);
   if (!fitsPng(width, height)) throw new Error("This section is too large for a PNG. Resize the section before exporting.");

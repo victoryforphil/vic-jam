@@ -1,0 +1,46 @@
+.link-card.notion-card { display: flex; flex-direction: column; gap: 3px }
+.notion-card .link-source > svg { flex: none }
+.notion-card .link-source bdi { flex: 1 }
+.notion-card > strong { flex: none; -webkit-line-clamp: 1 }
+.notion-card > div:not(.notion-card-scroll) > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+.notion-card-scroll { flex: 1 1 auto; min-height: 18px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; user-select: text }
+.jam .world[data-review] .notion-card :is(button, .notion-card-scroll) { pointer-events: auto }
+.notion-card-scroll:focus-visible, .notion-mode select:focus-visible, .notion-source-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.notion-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center }
+.jam .notion-card .notion-actions .iu-button { min-height: 20px; padding-inline: 4px; font-size: 11px }
+.notion-status p { margin-block: 4px; color: var(--iu-text-2) }
+.notion-mode { display: flex; gap: 6px; align-items: center; padding-inline: 6px; white-space: nowrap }
+.notion-mode span, .notion-notes-bar > span { color: var(--iu-text-2); font-size: 12px }
+.notion-source-form { display: grid; gap: 8px; padding: 8px 12px; min-width: 240px }
+.notion-source-form label { display: grid; gap: 4px; font-size: 12px }
+.notion-source-form p, .notion-notes-help { margin: 0; color: var(--iu-text-2); font-size: 12px }
+.notion-source-form input, .notion-mode select, .notion-private-notes {
+  min-width: 0; color: var(--iu-text-1); background: var(--iu-surface-1); border: 1px solid var(--iu-border); border-radius: 4px;
+  padding: 5px 7px; font: inherit;
+}
+.notion-notes-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--iu-border) }
+.notion-notes-bar > span { margin-inline-end: auto }
+.notion-notes-body { padding: 12px 16px; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain }
+.notion-notes-body > h3 { margin: 0 0 12px; overflow-wrap: anywhere }
+.notion-notes-help { padding: 0 12px 10px }
+.notion-private-notes { flex: 1; min-height: 0; margin: 8px; resize: none; font: 13px/1.55 var(--iu-font-data) }
+.notion-document { font: 13px/1.5 var(--iu-font-ui); color: var(--iu-text-1); overflow-wrap: anywhere; white-space: pre-wrap }
+.notion-document :is(p, h3, h4, h5, ol, ul, blockquote, pre, details) { display: block; margin-block: .4em; overflow: initial; color: inherit; font: inherit }
+.notion-document :is(h3, h4, h5, strong) { font-weight: 650; white-space: pre-wrap }
+.notion-document strong { display: inline }
+.notion-document h3 { font-size: 1.25em }
+.notion-document h4 { font-size: 1.12em }
+.notion-document :is(ol, ul) { padding-inline-start: 1.5em }
+.notion-document :is(pre, .notion-callout, blockquote) { margin-inline: 0; padding: 5px 8px; background: var(--iu-surface-2); border-left: 2px solid var(--iu-border) }
+.notion-document :is(pre, code) { font-family: var(--iu-font-data); white-space: pre-wrap }
+.notion-document a { color: var(--accent) }
+.notion-document summary { cursor: pointer }
+.notion-document .notion-columns { display: flex; gap: 12px }
+.notion-document .notion-columns > * { flex: 1; min-width: 0 }
+.notion-table { display: table; border-collapse: collapse; margin-block: 5px; width: 100% }
+.notion-table-row { display: table-row }
+.notion-table-row > span { display: table-cell; border: 1px solid var(--iu-border); padding: 3px 5px }
+.notion-reference { display: flex; align-items: center; gap: 5px; color: var(--iu-text-2) }
+.notion-reference > svg { flex: none }
+.notion-reference .iu-button { min-width: 0; max-width: 100%; text-align: left; white-space: normal }
+.notion-document .notion-limit { color: var(--iu-text-2); font-size: 11px }

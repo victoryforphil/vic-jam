@@ -7,7 +7,7 @@ const team = "vic-jam-synthetic";
 const issuer = `https://${team}.cloudflareaccess.com`;
 const audience = "vic-jam-local-test";
 
-export async function startWebRuntime() {
+export async function startWebRuntime(fixture?: { origin: string; bindings: Record<string, string>; upstream: string }) {
   const [{ privateKey, publicKey }, bundle] = await Promise.all([
     generateKeyPair("RS256"),
     build({ entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))], bundle: true, write: false,
@@ -17,10 +17,11 @@ export async function startWebRuntime() {
   const worker = new Miniflare(convertV4MiniflareOptions({ host: "127.0.0.1", port: 0, workers: [
     { name: "vic-jam-local", modules: [{ type: "ESModule", path: "index.js", contents: bundle.outputFiles[0].text }],
       compatibilityDate: "2026-10-01", compatibilityFlags: ["nodejs_compat"],
-      durableObjects: { BOARDS: { className: "BoardRoom", useSQLite: true } },
-      bindings: { ACCESS_TEAM: team, ACCESS_AUDIENCE: audience }, outboundService: "access-keys" },
-    { name: "access-keys", modules: true, script: `export default { fetch(request) {
-      return request.url === ${JSON.stringify(issuer + "/cdn-cgi/access/certs")} ? Response.json(${JSON.stringify(jwks)}) : new Response(null, { status: 404 });
+      durableObjects: { BOARDS: { className: "BoardRoom", useSQLite: true }, ...(fixture && { NOTION_READERS: { className: "NotionReader", useSQLite: true } }) },
+      bindings: { ACCESS_TEAM: team, ACCESS_AUDIENCE: audience, ...fixture?.bindings }, outboundService: "test-upstream" },
+    { name: "test-upstream", modules: true, script: `${fixture?.upstream ?? ""}\nexport default { fetch(request) {
+      if (request.url === ${JSON.stringify(issuer + "/cdn-cgi/access/certs")}) return Response.json(${JSON.stringify(jwks)});
+      ${fixture ? "return upstream(request);" : "return new Response(null, { status: 404 });"}
     } };` },
   ] }));
   async function assertion(subject: string, aud = audience) {
@@ -29,7 +30,10 @@ export async function startWebRuntime() {
       .setSubject(subject).setIssuer(issuer).setAudience(aud).setExpirationTime("15m").sign(privateKey);
   }
   try {
-    return { url: (await worker.ready).origin, assertion, stop: () => worker.dispose() };
+    return { url: (await worker.ready).origin, assertion, stop: () => worker.dispose(),
+      fetch: (path: string, init?: Parameters<Miniflare["dispatchFetch"]>[1]) => worker.dispatchFetch((fixture?.origin ?? "https://vicjam.test") + path, init),
+      upstream: async (path: string) => (await worker.getWorker("test-upstream")).fetch("https://fixture.test" + path),
+    };
   } catch (error) {
     await worker.dispose();
     throw error;

@@ -1,0 +1,221 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SignJWT } from "jose";
+import { notionModes, notionPageId, notionRef, notionSource, type NotionPage } from "../../app/src/board/notion.ts";
+import { applyBatch, createBoard, keepNotes, omitSectionNotes, validateBoard } from "../../app/src/board/model.ts";
+import { readGraph } from "../../app/src/board/graph-export.ts";
+import { exportSvg } from "../../app/src/board/svg-export.ts";
+import { parseBoardText, serializeBoardText } from "../../app/src/board/portable-file.ts";
+import { resized } from "../../app/src/board/resize.ts";
+import { startWebRuntime } from "./web-runtime.ts";
+
+const origin = "https://vicjam.test";
+const page = "abcd".repeat(8), unknown = "4".repeat(32), nested = "3".repeat(32);
+const secret = "42".repeat(32);
+const start = () => startWebRuntime({ origin, bindings: {
+  NOTION_CLIENT_ID: "fixture-id", NOTION_CLIENT_SECRET: "fixture-secret", NOTION_KEY: secret,
+  NOTION_REDIRECT_URI: origin + "/api/notion/callback",
+}, upstream: `
+  let revoked = false, expireAccess = false, exchangeCount = 0, refreshCount = 0;
+  const official = 'https://api.notion.com/v1';
+  const page = ${JSON.stringify(page)};
+  const rich = (text, extra = {}) => [{plain_text: text, ...extra}];
+  const block = (id, type, value, has_children = false) => ({id, type, [type]: value, has_children});
+  function token(reader, suffix = '') {
+    const id = {alice: '1', bob: '2', other: '3'}[reader];
+    return Response.json({workspace_id: (reader === 'other' ? '8' : '9').repeat(32), owner: {type: 'user', user: {id: id.repeat(32)}},
+      access_token: 'fixture-access-' + reader + suffix, refresh_token: 'fixture-refresh-' + reader});
+  }
+  async function upstream(request) {
+    const url = new URL(request.url);
+    if (url.origin === 'https://fixture.test') {
+      if (url.pathname === '/revoke') revoked = true;
+      if (url.pathname === '/expire-access') expireAccess = true;
+      return Response.json({exchangeCount, refreshCount});
+    }
+    if (!request.url.startsWith(official + '/') || request.headers.get('Notion-Version') !== '2026-12-01') {
+      throw new Error('Unexpected Notion fixture request');
+    }
+    const auth = request.headers.get('Authorization');
+    if (request.url === official + '/oauth/token' && request.method === 'POST') {
+      if (auth !== 'Basic ' + btoa('fixture-id:fixture-secret')) throw new Error('Notion credentials were not sent to the token endpoint');
+      const body = await request.json();
+      if (body.grant_type === 'refresh_token' && body.refresh_token === 'fixture-refresh-alice') {
+        refreshCount++;
+        return token('alice', '-new');
+      }
+      if (body.grant_type !== 'authorization_code' || body.redirect_uri !== '${origin}/api/notion/callback' || !['alice','bob','other'].includes(body.code)) {
+        throw new Error('Unexpected fixture exchange');
+      }
+      exchangeCount++;
+      return token(body.code);
+    }
+    if (request.method !== 'GET') throw new Error('Notion content must be read only');
+    if (expireAccess && auth === 'Bearer fixture-access-alice') return Response.json({}, {status: 401});
+    if (auth === 'Bearer fixture-access-bob' || revoked) return Response.json({internal: 'private denial details'}, {status: 404});
+    if (!['Bearer fixture-access-alice', 'Bearer fixture-access-alice-new', 'Bearer fixture-access-other'].includes(auth)) {
+      throw new Error('Read used the wrong credentials');
+    }
+    if (request.url === official + '/pages/' + page) return Response.json({object: 'page', id: page,
+      url: 'https://www.notion.so/secret-slug?credential=secret', properties: {Name: {type:'title', title:rich('Synthetic private title')}}});
+    if (url.pathname === '/v1/blocks/' + page + '/children') {
+      if (url.searchParams.get('start_cursor') === 'fixture-next') return Response.json({has_more:false, results:[
+        block('${unknown}', 'future_widget', {file:{url:'https://example.invalid/file?signature=synthetic-secret'}}, true),
+        block('5'.repeat(32), 'child_page', {title:'Unrelated private title'}, true),
+        block('6'.repeat(32), 'paragraph', {rich_text:rich('https://example.invalid/image?signature=synthetic-secret')}),
+      ]});
+      return Response.json({has_more:true, next_cursor:'fixture-next', results:[
+        block('2'.repeat(32), 'bulleted_list_item', {rich_text:rich('Fixture summary')}, true)
+      ]});
+    }
+    if (url.pathname === '/v1/blocks/' + '2'.repeat(32) + '/children') return Response.json({has_more:false, results:[
+      block('${nested}', 'paragraph', {rich_text:rich('Nested fixture text', {annotations:{bold:true}, href:'https://www.notion.so/Fake-' + page + '?x=secret'})}),
+    ]});
+    throw new Error('Read wandered outside the explicit page or native child tree');
+  }
+` });
+
+test("Notion OAuth and board reads isolate readers, references, permissions and native content", { timeout: 40_000 }, async t => {
+  const runtime = await start();
+  t.after(runtime.stop);
+  const [alice, bob, other] = await Promise.all(["alice", "bob", "other"].map(name => runtime.assertion(name)));
+  function call(path: string, auth: string, options: { method?: string; body?: object; cookie?: string; bearer?: string; source?: string } = {}) {
+    const { method = "POST", body = {}, cookie, bearer, source = origin } = options;
+    return runtime.fetch(path, { method, redirect: "manual", body: method === "GET" ? undefined : JSON.stringify(body), headers: {
+      "Cf-Access-Jwt-Assertion": auth, Origin: source, "Content-Type": "application/json",
+      ...(cookie && { Cookie: cookie }), ...(bearer && { Authorization: "Bearer " + bearer }),
+    } });
+  }
+  const api = (action: string, auth: string, body: object, cookie?: string) => call(`/api/notion/${action}`, auth, { body, cookie });
+  const url = `https://synthetic.notion.site/Private-slug-${page}?pvs=4&sig=synthetic-secret#ignored`;
+  assert.equal(notionPageId(url), page);
+  assert.equal(notionPageId(`https://synthetic.notion.site.external.test/${page}`), undefined);
+  assert.equal(notionPageId(`https://synthetic.notion.site@external.test/${page}`), undefined);
+  assert.equal(notionPageId(`https://other@www.notion.so/${page}`), undefined);
+  assert.equal(notionPageId(`http://www.notion.so/${page}`), undefined);
+  assert.equal((await api("link", "invalid-access", { url, pending: true })).status, 401);
+  assert.equal((await call("/api/notion/link", alice, { body: { url }, source: "https://untrusted.test" })).status, 403);
+  const awaiting = await api("link", alice, { url, pending: true });
+  const { ref: unconnected } = await awaiting.json() as { ref: string };
+  assert.match(unconnected, notionRef);
+  assert.equal((await api("read", alice, { ref: unconnected, mode: "full" })).status, 401);
+  assert.equal((await api("link", alice, { url: `https://external.test/${page}`, pending: true })).status, 400);
+
+  async function oauth(reader: string, auth: string) {
+    const begin = await api("connect", auth, {});
+    assert.equal(begin.status, 303);
+    const target = new URL(begin.headers.get("Location")!);
+    assert.equal(target.searchParams.get("owner"), "user");
+    assert.equal(target.searchParams.get("redirect_uri"), origin + "/api/notion/callback");
+    const state = begin.headers.getSetCookie()[0].split(";")[0];
+    const callbackPath = `/api/notion/callback?state=${target.searchParams.get("state")}&code=${reader}`;
+    if (reader === "alice") {
+      const wrongPrincipal = await call(callbackPath, other, { method: "GET", cookie: state });
+      assert.ok(!wrongPrincipal.headers.getSetCookie().some(cookie => cookie.startsWith("vicjam_notion=")));
+      const wrongBrowser = await call(callbackPath, auth, { method: "GET" });
+      assert.equal(wrongBrowser.headers.getSetCookie().length, 0);
+    }
+    const callback = await call(callbackPath, auth, { method: "GET", cookie: state });
+    assert.equal(callback.headers.get("Location"), "/api/notion/connect");
+    assert.equal(callback.headers.get("Referrer-Policy"), "no-referrer");
+    const session = callback.headers.getSetCookie().find(cookie => cookie.startsWith("vicjam_notion="))!;
+    assert.ok(session, `No signed session; fixture exchange counters: ${await (await runtime.upstream("/counts")).text()}`);
+    assert.match(session, /HttpOnly.*SameSite=Lax.*Secure/);
+    if (reader === "alice") {
+      const replay = await call(callbackPath, auth, { method: "GET", cookie: state });
+      assert.ok(!replay.headers.getSetCookie().some(cookie => cookie.startsWith("vicjam_notion=")));
+    }
+    return session.split(";")[0];
+  }
+  const readerA = await oauth("alice", alice), readerB = await oauth("bob", bob), readerOther = await oauth("other", other);
+  assert.equal((await (await runtime.upstream("/counts")).json() as { exchangeCount: number }).exchangeCount, 3);
+  const first = await api("read", alice, { ref: unconnected, mode: "title" }, readerA);
+  assert.equal((await first.json() as NotionPage).title, "Synthetic private title");
+  const linked = await api("link", alice, { url }, readerA);
+  const { ref } = await linked.json() as { ref: string };
+  assert.match(ref, notionRef);
+  for (const [principal, cookie] of [[bob, readerB], [other, readerOther]]) {
+    const denied = await api("read", principal, { ref, mode: "full" }, cookie);
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: "denied" });
+  }
+  assert.equal((await api("read", bob, { ref, mode: "full" }, readerA)).status, 401);
+  for (const mode of notionModes) {
+    const response = await api("read", alice, { ref, mode }, readerA);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    const body = await response.json() as NotionPage;
+    assert.equal(body.title, "Synthetic private title");
+    assert.equal(body.subtitle, mode === "subtitle" ? "Fixture summary" : undefined);
+    assert.equal(body.excerpt?.includes("Nested fixture text") ?? false, mode === "excerpt");
+    assert.equal(!!body.blocks.length, mode === "full");
+    if (mode === "full") {
+      assert.deepEqual(body.blocks.map(block => block.type), ["bulleted_list_item", "future_widget", "child_page", "paragraph"]);
+      assert.equal(body.blocks[0].children?.[0].id, nested);
+      assert.deepEqual(body.blocks[0].children?.[0].text, [{ text: "Nested fixture text", href: notionSource(page), marks: ["bold"] }]);
+      assert.equal(body.blocks[1].reference, true);
+      assert.equal(notionSource(body.page, body.blocks[1].id), `https://www.notion.so/${page}#${unknown}`);
+      assert.doesNotMatch(JSON.stringify(body), /synthetic-secret|secret-slug|Unrelated private title|fixture-access/);
+    }
+  }
+
+  const board = createBoard("Synthetic board");
+  const route = `/api/boards/${board.id}`;
+  const owner = "e".repeat(64), viewer = "d".repeat(64);
+  assert.equal((await call(route, alice, { bearer: owner, body: { board } })).status, 201);
+  const section = { id: "section", type: "section", label: "Section", x: 0, y: 0, width: 420, height: 360 } as const;
+  const card = { id: "card", type: "link", label: "Notion page", parentId: section.id, x: 40, y: 70, width: 300, height: 144 } as const;
+  const nestedSection = { ...section, id: "nested", x: 245, y: 220, width: 160, height: 130, parentId: section.id };
+  const dormant = "exact\r\n  trailing text  \r\n";
+  const draft = validateBoard({ ...board, nodes: [{ ...section, notes: dormant }, nestedSection] });
+  const next = applyBatch(draft, { baseRevision: 0, edits: [
+    { type: "updateNode", id: section.id, patch: { notion: { ref }, notes: undefined } },
+    { type: "create", node: { ...card, notion: { ref, mode: "full" } } },
+  ] });
+  assert.equal(keepNotes(omitSectionNotes(draft, new Set([section.id])), next).nodes[0].notes, undefined);
+  assert.equal(keepNotes(draft, next).nodes[0].notion?.ref, ref);
+  assert.equal(applyBatch(next, { baseRevision: 1, edits: [{ type: "updateNode", id: section.id, patch: { notion: undefined } }] }).nodes[0].notes, undefined);
+  assert.throws(() => validateBoard({ ...next, nodes: [{ ...next.nodes[0], notes: dormant }] }), /cannot carry/);
+  assert.equal(next.nodes[1].notion, undefined);
+  const edit = resized(card, { x: 40, y: 60 }, "se");
+  const resizedBoard = applyBatch(next, { baseRevision: 1, edits: [{ type: "updateNode", id: card.id, patch: edit }] });
+  const portable = serializeBoardText(resizedBoard);
+  assert.equal(parseBoardText(portable, validateBoard).nodes[2].height, 204);
+  assert.equal(parseBoardText(portable, validateBoard).nodes[2].notion?.mode, "full");
+  assert.doesNotMatch(portable, new RegExp(`${page}|Private-slug|fixture-access|trailing text|Synthetic private title`));
+  const svg = await exportSvg(resizedBoard, section.id);
+  assert.match(svg, /\[Notion page\]/);
+  for (const publicData of [svg, JSON.stringify(readGraph(resizedBoard))]) {
+    assert.ok(!publicData.includes(ref));
+    assert.doesNotMatch(publicData, new RegExp(`${page}|trailing text|Synthetic private title`));
+  }
+  const legacy = validateBoard({ ...board, nodes: [{ ...card, parentId: undefined, label: url, preview: { title: "Old private metadata" } }] });
+  assert.deepEqual(legacy.nodes[0].notion, { mode: "title" });
+  assert.doesNotMatch(JSON.stringify(legacy), /Old private metadata|Private-slug/);
+
+  assert.equal((await call(route, alice, { method: "PUT", bearer: owner, body: { board: resizedBoard, baseRevision: 0, requestId: "synthetic" } })).status, 200);
+  assert.equal((await call(route + "/viewer", alice, { method: "PUT", bearer: owner, body: { viewerToken: viewer } })).status, 200);
+  const scope = { board: board.id, node: section.id, view: true };
+  const body = { scope, ref, mode: "title" };
+  assert.equal((await api("read", alice, body, readerA)).status, 403);
+  assert.equal((await call("/api/notion/read", alice, { bearer: viewer, body: { ...body, ref: unconnected }, cookie: readerA })).status, 403);
+  assert.equal((await call("/api/notion/read", alice, { bearer: viewer, body, cookie: readerA })).status, 200);
+  assert.equal((await call(route + "/viewer", alice, { method: "DELETE", bearer: owner })).status, 200);
+  assert.equal((await call("/api/notion/read", alice, { bearer: viewer, body, cookie: readerA })).status, 403);
+
+  const encode = new TextEncoder();
+  const root = await crypto.subtle.importKey("raw", Buffer.from(secret, "hex"), "HKDF", false, ["deriveBits"]);
+  const sessionKey = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: encode.encode("vic-jam:notion:v1"),
+    info: encode.encode("session") }, root, 256));
+  const active = JSON.parse(Buffer.from(readerA.split(".")[1], "base64url").toString()) as { sub: string; jti: string };
+  const expired = await new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(active.sub).setJti(active.jti)
+    .setAudience("vic-jam-notion").setExpirationTime(Math.floor(Date.now() / 1000) - 1).sign(sessionKey);
+  assert.equal((await api("read", alice, { ref, mode: "title" }, "vicjam_notion=" + expired)).status, 401);
+  await runtime.upstream("/expire-access");
+  assert.equal((await api("read", alice, { ref, mode: "title" }, readerA)).status, 200);
+  assert.equal((await (await runtime.upstream("/counts")).json() as { refreshCount: number }).refreshCount, 1);
+  await runtime.upstream("/revoke");
+  assert.deepEqual(await (await api("read", alice, { ref, mode: "full" }, readerA)).json(), { error: "denied" });
+  await api("disconnect", alice, {}, readerA);
+  assert.equal((await api("read", alice, { ref, mode: "title" }, readerA)).status, 401);
+});

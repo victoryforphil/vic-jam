@@ -21,7 +21,7 @@ function resizeSize(node: BoardNode, dx: number, dy: number) {
     return { width: size, height: size };
   }
   const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : 64;
-  const minHeight = node.type === "path" ? 1 : node.type === "link" ? linkCardHeight(node.preview) : 44;
+  const minHeight = node.type === "path" ? 1 : node.type === "link" ? node.notion ? 112 : linkCardHeight(node.preview) : 44;
   return { width: Math.max(minWidth, node.width + dx), height: Math.max(minHeight, node.height + dy) };
 }
 

@@ -7,6 +7,7 @@
 - [Visual RFC implementation plan](visual-rfc.md) describes proposed changes and the GitHub backlog.
 - [Portable board format](board-format.md) defines versioned JSON and edit batches.
 - [Section notes](section-notes.md) explains exact Markdown storage, the editor choice and the path to notes on other objects.
+- [Notion cards and section documents](notion.md) documents private linking, OAuth setup and fixture verification.
 - [RFC graph v1](graph-export.md) documents read-only board and section exports.
 - [Instrument UI color picker](instrument-color-picker.md) records registry provenance, preview behavior and feedback for the framework.
 - [Local files](portable-files.md) covers autosave and user-owned copies.

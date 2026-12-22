@@ -18,7 +18,7 @@
 .jam .link-source .iu-button { width: 28px; height: 28px; color: var(--accent); margin-right: -5px }
 .jam .link-source .iu-button:hover { background: var(--dot) }
 .jam .world[data-review] .link-source button { pointer-events: auto }
-.link-card :is(strong, p) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 2px 0 0 }
+.link-card > :is(strong, p) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 2px 0 0 }
 .link-card strong { font-weight: 600 }
 .link-card strong[data-path] { white-space: nowrap; display: block; text-overflow: ellipsis }
 .link-card p { font-size: 12px; line-height: 16px; color: var(--muted-ink) }

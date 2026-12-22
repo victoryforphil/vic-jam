@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { checkBoardFileSize, parseBoardText, serializeBoardText } from "./portable-file.ts";
-import { validateBoard } from "./model.ts";
+import { omitSectionNotes, validateBoard } from "./model.ts";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
 type StorageAccess = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length">>;
@@ -58,6 +58,7 @@ export async function downloadFile(name: string, contents: string | Blob) {
 export function createBoardFiles<T extends Document>(
   validate: (value: unknown) => T,
   storage?: StorageAccess,
+  backup: (previous: T, next: T) => T = previous => previous,
 ) {
   // Compare exact bytes, since independent tabs may produce the same revision.
   const seen = new Map<string, string>();
@@ -144,10 +145,12 @@ export function createBoardFiles<T extends Document>(
           throw new DraftConflict();
         }
         if (current !== null) {
-          if (board.revision < parse(current).revision) {
+          const previous = parse(current);
+          if (board.revision < previous.revision) {
             throw new Error("Refusing to autosave an older revision. Save a JSON copy instead.");
           }
-          store.setItem(PREVIOUS + id, current);
+          const recovery = backup(previous, board);
+          store.setItem(PREVIOUS + id, recovery === previous ? current : JSON.stringify(recovery));
         }
         store.setItem(key, raw);
       }
@@ -194,4 +197,5 @@ export function createBoardFiles<T extends Document>(
   };
 }
 
-export const boardFiles = createBoardFiles(validateBoard);
+export const boardFiles = createBoardFiles(validateBoard, undefined, (previous, board) =>
+  omitSectionNotes(previous, new Set(board.nodes.filter(node => node.type === "section" && node.notion).map(node => node.id))));

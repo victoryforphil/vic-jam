@@ -77,6 +77,9 @@ import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { linkCardHeight, website } from "./links";
+import { isNotionHost, notionPageId, notionSource } from "./notion";
+import { NotionCard, NotionCardActions } from "./notion-card";
+import { linkNotion } from "./notion-client";
 import { ContextMenu } from "./context-menu";
 import type { CreateCategory, CreateEntry } from "./create-menu";
 import { rememberCreated } from "./create-preference";
@@ -92,7 +95,7 @@ import { readableInk } from "./appearance";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { corners, resized, type Corner } from "./resize";
-import type { ImageUpload } from "./sharing";
+import { parseReview, type ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
@@ -213,6 +216,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
+  const reviewToken = review ? parseReview(location.hash)?.token : undefined;
+  const notionScope = (node: BoardNode) => cloud || reviewToken ? { board: board.id, node: node.id, viewer: reviewToken } : undefined;
+  const notionWaiting = (node: BoardNode) => !!(node.notion?.ref && cloud && !cloud.hasNotionRef(node.id, node.notion.ref));
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
   const formatTarget = active?.assetId || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
@@ -292,6 +298,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
+      if (e.target instanceof Element && e.target.closest("[data-notion-scroll]")) return;
       e.preventDefault();
       setContext(undefined);
       if (captured.current !== undefined) endDrag();
@@ -749,8 +756,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         const url = website(data.getData("text/plain"));
         if (!url) return;
         event.preventDefault();
-        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, linkCardHeight());
-        add({ ...node, label: url.href });
+        if (isNotionHost(url)) {
+          const page = notionPageId(url.href);
+          if (!page) { doc.setError("Paste an HTTPS Notion page URL."); return; }
+          const node = makeNode("link", local(pointer.current ?? center(), cam), 300, 144);
+          add({ ...node, label: "Notion page", notion: { mode: "title" } });
+          void linkNotion(notionSource(page), { pending: true, cloud: cloud && board.id }).then(
+            ({ ref }) => doc.attachNotionCard(board.id, node.id, ref),
+          ).catch(() => {
+            if (doc.current.id === board.id) doc.setError("Notion source couldn’t be saved. Use Set source on the card to retry.");
+          });
+        } else {
+          const node = makeNode("link", local(pointer.current ?? center(), cam), 280, linkCardHeight());
+          add({ ...node, label: url.href });
+        }
         return;
       }
       const file = Array.from(data.files).find(item => item.type.startsWith("image/"));
@@ -810,7 +829,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         if (e.repeat || drag || active?.assetId || selection.size > 1) return;
         cancelNotesClick();
         if (mod && active && active.type !== "section") extend(active, "right");
-        else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
+        else if (!mod && active?.type === "link") (el.querySelector<HTMLElement>(".selected .link-source button") ??
+          document.querySelector<HTMLElement>(".notion-mode select"))?.focus();
         else if (!mod && selected) openItem(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           placeShape(tool, local(center(), cam));
@@ -1241,10 +1261,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               key={node.id}
               data-item={node.id}
               data-hovered={hoveredSection === node.id && !drag && !space && tool === "select" ? "" : undefined}
-              role={node.type === "link" || (review && node.notes) ? "group" : review ? "img" : "button"}
+              role={node.type === "link" || (review && (node.notes || node.notion)) ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
               aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
-              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
+              aria-label={section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
+                : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing?.name ?? (node.label || "Empty " + node.type)}
               className={
                 "shape " +
                 node.type +
@@ -1281,7 +1302,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
                   upload={share ? upload : undefined} />
               </> : <>
-              {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
+              {node.type === "link" ? node.notion
+                ? <NotionCard node={node} scope={notionScope(node)} wait={notionWaiting(node)} onError={doc.setError} />
+                : <LinkCard node={node} onError={doc.setError} /> : <>
               {drawing ? <DrawingArt drawing={drawing} /> : node.path ? <svg className="path-art" width="100%" height="100%">
                 <path className="path-hit" d={path} data-closed={node.path.closed} strokeWidth={Math.max(2.5, 14 / cam.zoom)} />
                 <path d={path} fill={(node.path.closed && fill) || "none"} stroke={node.stroke ?? "var(--wire)"} strokeWidth={2.5}
@@ -1315,8 +1338,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </svg>}
               {section ? <div className="section-title">
                 {caption}
-                {(node.notes || !review) && (
-                  <NoteTab filled={!!node.notes} open={noted?.id === node.id} iconOnly={node.width * cam.zoom < 220}
+                {(node.notes || node.notion || !review) && (
+                  <NoteTab filled={!!(node.notes || node.notion)} open={noted?.id === node.id} iconOnly={node.width * cam.zoom < 220}
                     label={node.label} onOpen={() => openNotes(node.id, true)} />
                 )}
               </div> : caption}
@@ -1516,8 +1539,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       )}
 
       {noted && (
-        <NotesPanel key={board.id} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}
-          onSelect={id => openNotes(id)} onLeave={leaveNotes} />
+        <NotesPanel key={JSON.stringify([board.id, noted.id])} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}
+          scope={notionScope(noted)} wait={notionWaiting(noted)} onSelect={id => openNotes(id)} onLeave={leaveNotes} />
       )}
       {compact && !review ? (
         <span role="status" className="compact-status">{doc.status}</span>
@@ -1560,7 +1583,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       {active && !active.assetId && active.type !== "drawing" && !editing && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
-          {active.type === "link" ? (
+          {active.type === "link" ? active.notion ? (
+            <NotionCardActions key={active.id} node={active} cloud={cloud && board.id} remove={remove} onError={doc.setError}
+              apply={notion => commit({ type: "updateNode", id: active.id, patch: { notion } })} />
+          ) : (
             <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
               setPreview={preview => {
                 const current = doc.current;

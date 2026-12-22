@@ -20,6 +20,7 @@ export function cloudSync(options: {
   const id = options.board.id;
   let state: Snapshot = { board: options.board, status: pending ? "Pending" : "Saved to cloud" };
   let baseRevision = pending ? pending.baseRevision : options.board.revision;
+  let savedBoard = pending ? undefined : options.board;
   const uploaded = pending ? new Set<string>() : imageIds(options.board);
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +54,7 @@ export function cloudSync(options: {
   function accept(saved: Board, submitted: number) {
     if (pending!.board.revision > submitted && saved.revision > submitted) return conflict();
     baseRevision = saved.revision;
+    savedBoard = saved;
     for (const asset of imageIds(saved)) uploaded.add(asset);
     if (pending!.board.revision > submitted) {
       pending = { board: pending!.board, baseRevision };
@@ -141,6 +143,7 @@ export function cloudSync(options: {
     start, stop, stage, retry: sync,
     discard() { stop(); persist(undefined); },
     snapshot: () => state,
+    hasNotionRef: (id: string, ref: string) => savedBoard?.nodes.find(node => node.id === id)?.notion?.ref === ref,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

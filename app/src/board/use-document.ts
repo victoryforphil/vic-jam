@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
 import { boardFiles as files, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { applyBatch, createBoard, keepNotes, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
@@ -110,7 +110,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const edit = typing.current;
     if (!edit) return board;
     const node = board.nodes.find(item => item.id === edit.id);
-    if (!node || (node.notes ?? "") === edit.notes) return board;
+    if (!node || node.notion || (node.notes ?? "") === edit.notes) return board;
     return applyBatch(board, { baseRevision: board.revision, edits: [
       { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
     ] });
@@ -132,7 +132,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function write(id: string, notes: string) {
-    if (review) return;
+    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
     if (typing.current && typing.current.id !== id) flush();
     // Keep the first timer. Steady typing still saves every burst.
     typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
@@ -155,6 +155,42 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     past: Board[];
     future: Board[];
   } | undefined>(undefined);
+
+  function switchNotes(boardId: string, id: string, link?: { ref: string; source: string }) {
+    if (review) return false;
+    flush();
+    const previous = current.current;
+    const section = previous.nodes.find(node => node.id === id && node.type === "section");
+    if (previous.id !== boardId || !section || (link && (section.notion || (section.notes ?? "") !== link.source))) return false;
+    const notion = link && { ref: link.ref };
+    const next = applyBatch(previous, { baseRevision: previous.revision, edits: [
+      { type: "updateNode", id, patch: { notion, notes: undefined } },
+    ] });
+    if (link) {
+      const linked = new Set([id]);
+      past.current = past.current.map(board => omitSectionNotes(board, linked));
+      future.current = future.current.map(board => omitSectionNotes(board, linked));
+    }
+    extension.current = undefined;
+    replace(next);
+    return true;
+  }
+
+  // The asynchronous reference belongs to the original paste, not a second undo step.
+  function attachNotionCard(boardId: string, id: string, ref: string) {
+    if (review || current.current.id !== boardId) return;
+    const attach = (board: Board) => {
+      const node = board.nodes.find(item => item.id === id);
+      if (node?.type !== "link" || !node.notion || node.notion.ref) return board;
+      return applyBatch(board, { baseRevision: board.revision, edits: [
+        { type: "updateNode", id, patch: { notion: { ...node.notion, ref } } },
+      ] });
+    };
+    past.current = past.current.map(attach);
+    future.current = future.current.map(attach);
+    const next = attach(current.current);
+    if (next !== current.current) replace(next);
+  }
 
   function apply(edits: Edit[], amend = false) {
     if (review) return;
@@ -298,6 +334,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     drafts: files.drafts,
     openDraft,
     write,
+    switchNotes,
+    attachNotionCard,
     flush,
     snapshotForExport,
     fork,
