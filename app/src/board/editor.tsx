@@ -48,7 +48,7 @@ import { corners, pasteImage, resized, type Corner } from "./images";
 import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
-import { FileActions } from "./file-actions";
+import { FileActions, menuShortcut } from "./file-actions";
 import { ShortcutHelp } from "./shortcut-help";
 
 type Shape = "box" | "diamond" | "ellipse";
@@ -71,6 +71,8 @@ const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
+const openKey = menuShortcut("O");
+const saveKey = menuShortcut("S");
 
 export function Editor({ review, compact = false }: { review?: Board; compact?: boolean }) {
   const doc = useDocument(review);
@@ -788,8 +790,9 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           <Button role={actionRole} variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
             <Plus /> <span>{compact ? "New board" : "New"}</span>
           </Button>
-          <Button role={actionRole} variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
-            <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>
+          <Button role={actionRole} variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}
+            aria-keyshortcuts={compact ? openKey.keys : undefined}>
+            <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
           <LocalDrafts compact={compact} current={board.id} list={doc.drafts} open={async id => {
             const next = await doc.openDraft(id);
@@ -799,8 +802,9 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
             }
           }} />
           {compact && <div role="separator" />}
-          <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}>
-            <Download /> <span>{compact ? "Save JSON" : "Save"}</span>
+          <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
+            aria-keyshortcuts={compact ? saveKey.keys : undefined}>
+            <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
           <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
             aria-expanded={share} onClick={() => setShare(!share)}>

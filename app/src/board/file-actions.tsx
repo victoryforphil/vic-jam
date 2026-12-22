@@ -2,6 +2,16 @@ import { ChevronDown } from "lucide-react";
 import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "../components/instrument/button";
 
+const mac = /Mac/.test(navigator.platform);
+
+/** Shortcut hint for a file menu item, with the matching aria-keyshortcuts value. */
+export function menuShortcut(key: string) {
+  return {
+    keys: (mac ? "Meta+" : "Control+") + key,
+    hint: <kbd className="menu-shortcut" aria-hidden="true">{mac ? "⌘" : "Ctrl "}{key}</kbd>,
+  };
+}
+
 export function FileActions({ compact, trigger, children }: {
   compact: boolean;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -12,6 +22,12 @@ export function FileActions({ compact, trigger, children }: {
   const startAtEnd = useRef(false);
   if (!compact) return children;
 
+  // Match the header so the bar and its menu read as one surface.
+  function fit() {
+    const bar = trigger.current?.closest(".filebar");
+    if (bar && menu.current) menu.current.style.width = Math.max(240, bar.getBoundingClientRect().width) + "px";
+  }
+
   function close() {
     menu.current?.hidePopover();
     trigger.current?.focus();
@@ -20,10 +36,12 @@ export function FileActions({ compact, trigger, children }: {
   return <>
     <Button ref={trigger} variant="ghost" iconOnly icon={<ChevronDown />} className="file-trigger"
       title="File menu" aria-label="File menu" aria-haspopup="menu" popoverTarget={id}
+      onClick={fit}
       onKeyDown={event => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
         startAtEnd.current = event.key === "ArrowUp";
+        fit();
         menu.current?.showPopover();
       }} />
     <div id={id} ref={menu} className="file-actions" popover="auto" role="menu" aria-label="File menu"
