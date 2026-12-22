@@ -42,6 +42,7 @@ import {
   SendToBack,
   SquareSquare,
   Trash2,
+  Type,
   Undo2,
   Waypoints,
 } from "lucide-react";
@@ -80,7 +81,7 @@ import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, section
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
 import { groupCandidates, groupEdits, toggleGroup, ungroupEdits, withGroups } from "./groups";
 import { PenLayer } from "./pen-layer";
-import { pathData, pathPoints, pathShape, type PathPoint } from "./paths";
+import { pathPoints, pathShape, type PathPoint } from "./paths";
 import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
 import { snapMove, snapScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
 import { setSnap, useSnapOptions } from "./snap-preference";
@@ -88,7 +89,8 @@ import { SnapGuides } from "./snap-guides";
 import { BoardSettings, SnapSwitches } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
-import { spaceForLabel } from "./label-size";
+import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
+import { draftText, textEdits } from "./text-box";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { linkCardHeight, website } from "./links";
@@ -110,23 +112,27 @@ import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { appearanceOptions, chooseAppearance, useAppearance } from "./appearance";
 import { readableInk } from "./theme";
+import { AppearanceTools } from "./appearance-tools";
+import { ShapeVisual } from "./shape-visual";
+import { appearanceEdits, appearanceFor, appearanceInk, canStyle, previewAppearance, type AppearanceKey, type ShapeAppearance } from "./shape-appearance";
 import { creationYarn, styledShape } from "./creation-style";
 import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy, rememberCanvasCopy, type CanvasCopy } from "./canvas-clipboard";
-import { corners, resized, type Corner } from "./resize";
+import { corners, type Corner } from "./resize";
 import { parseReview, type ImageUpload } from "./sharing";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
-import { DrawingArt, ShapeArt, ShapeLibrary, SymbolArt, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
+import { DrawingArt, ShapeArt, ShapeLibrary, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
 import { captureDrawing, drawingKey, drawingSources } from "./custom-drawings";
 import { DrawingName } from "./drawing-name";
 import { isIcon, libraryAsset, replacement, shapeAsset, shapeId, searchShapes, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
 import { CommandMenu } from "./command-menu";
 import { paletteShortcut, type Entry } from "./command-search";
-import { codeAllowance, codeLimitMessage, languageNames, preferLanguage, preferredLanguage } from "./code";
+import { codeAllowance, codeLimitMessage, languageNames } from "./code";
+import { preferLanguage, preferredLanguage } from "./code-preference";
 import { CodePanel } from "./code-panel";
 
 type Camera = Point & { zoom: number };
@@ -172,7 +178,7 @@ const lineNames = ["Red", "Ochre", "Green", "Blue", "Purple", "Charcoal", "Sand"
 const toolAliases: Partial<Record<Tool, string>> = {
   select: "pointer cursor move", hand: "drag navigate", box: "rectangle square", ellipse: "circle oval",
   diamond: "rhombus", symbol: "shape library picker icons", bent: "elbow line link", straight: "arrow line link",
-  yarn: "pin string thread link", section: "frame area", pen: "draw path freehand",
+  yarn: "pin string thread link", section: "frame area", pen: "draw path freehand", text: "writing textbox label typography",
 };
 // Words people search for that a context menu label leaves out.
 const actionAliases: Record<string, string> = {
@@ -232,6 +238,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const selected = selection.size === 1 ? selection.values().next().value : undefined;
   const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
+  const [textDraft, setTextDraft] = useState<BoardNode>();
   // Where a double click opened a code panel, to put the caret there.
   const codeEntry = useRef<Point>(undefined);
   const [drag, setDrag] = useState<Drag>();
@@ -251,6 +258,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [space, setSpace] = useState(false);
   const spaceTap = useRef(new SpaceTap());
   const [fillPreview, setFillPreview] = useState<string>();
+  const [appearancePreview, setAppearancePreview] = useState<ShapeAppearance>();
   const [upload, setUpload] = useState<ImageUpload>();
   const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
   const shareButton = useRef<HTMLButtonElement>(null);
@@ -285,30 +293,57 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
   const paintKey = committedNode?.path ? pathPaint : "fill";
+  const fillStyled = committedNode && (committedNode.appearance?.background !== undefined || committedNode.appearance?.backgroundColor !== undefined);
+  const frameStyled = committedNode && committedNode.appearance?.frameColor !== undefined;
+  const appearanceNodes = !review && !editing && !drag && !picker && !library
+    ? board.nodes.filter(node => selection.has(node.id) && canStyle(node, "opacity")) : [];
+  const paper = appearance.resolved === "dark" ? "#151515" : "#f6f8fa";
+  function quickPaint(key: "fill" | "stroke", color?: string): ShapeAppearance | undefined {
+    if (key === "stroke" && frameStyled) return { frameColor: color };
+    if (key !== "fill" || !fillStyled || !committedNode) return;
+    if (!color) return { background: "none" };
+    return { backgroundColor: color, ...(appearanceFor(committedNode).background === "none" && { background: "solid" }) };
+  }
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) {
       const by = snap?.delta ?? delta;
       return { ...n, x: n.x + by.x, y: n.y + by.y };
     }
-    if (fillPreview && selected === n.id) return { ...n, [paintKey]: fillPreview };
-    if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resized(drag.node, delta, drag.corner) };
-    return n;
+    if (fillPreview && selected === n.id) {
+      const paint = quickPaint(paintKey, fillPreview);
+      return paint ? previewAppearance(n, paint) : { ...n, [paintKey]: fillPreview };
+    }
+    if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
+    return appearancePreview && selection.has(n.id) ? previewAppearance(n, appearancePreview) : n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = selected ? byId.get(selected) : undefined;
   const pathBeingEdited = tool === "select" ? byId.get(reshaping) : undefined;
   const edge = board.edges.find((e) => e.id === selected);
-  const paintValue = committedNode?.[paintKey];
+  const paintValue = committedNode && (paintKey === "fill" && fillStyled
+    ? appearanceFor(committedNode).background === "none" ? undefined : appearanceFor(committedNode).backgroundColor
+    : paintKey === "stroke" && frameStyled ? committedNode.appearance?.frameColor : committedNode[paintKey]);
   const paintLabel = paintKey === "stroke" ? "Line" : "Fill";
   const paintColors = paintKey === "stroke" ? yarnColors : fillColors;
 
+  function applyAppearance(changes: ShapeAppearance) {
+    const edits = appearanceEdits(doc.current.nodes.filter(node => selection.has(node.id)), changes);
+    if (!edits.length || !commit(...edits)) return false;
+    if (changes.backgroundColor) rememberColor(changes.backgroundColor);
+    if (changes.frameColor) rememberColor(changes.frameColor);
+    return true;
+  }
+
   function applyNodeColor(color: string | undefined, key = paintKey) {
-    if (!committedNode || committedNode[key]?.toLowerCase() === color) return;
+    if (!committedNode) return;
+    const paint = quickPaint(key, color);
+    if (paint) { applyAppearance(paint); return; }
+    if (committedNode[key]?.toLowerCase() === color) return;
     if (commit({ type: "updateNode", id: committedNode.id, patch: { [key]: color } }) && color) rememberColor(color);
   }
 
   function applyNodeSwatch(color: string) {
-    const reset = committedNode?.path && paintValue?.toLowerCase() === color ||
+    const reset = committedNode?.path && !(paintKey === "stroke" && frameStyled) && paintValue?.toLowerCase() === color ||
       committedNode?.type === "section" && color === "#ffffff";
     applyNodeColor(reset ? undefined : color);
   }
@@ -340,7 +375,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   function formatLabel(change: Format) {
     if (!formatTarget) return;
     const runs = labelRuns(formatTarget);
-    applyLabel(formatTarget, packLabel(runs.map(formatter(runs, change))));
+    const next = packLabel(runs.map(formatter(runs, change)));
+    if (active?.type === "text") finishText(active, next);
+    else applyLabel(formatTarget, next);
   }
 
   const connecting = tool === "straight" || tool === "bent" || tool === "yarn";
@@ -362,7 +399,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     endDrag();
     setHelp(undefined);
     setShare(undefined);
+    setFillPreview(undefined);
     edit("");
+    setTextDraft(undefined);
     select();
   }
 
@@ -439,6 +478,29 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return styledShape(type, at, size, appearance.resolved, fill);
   }
 
+  function placeText(at: Point, width?: number) {
+    if (review) return;
+    const node = draftText(at, width);
+    choose();
+    setTextDraft(node);
+    edit(node.id);
+    reveal(node);
+  }
+
+  function finishText(node: BoardNode, label: Label | undefined) {
+    const draft = textDraft?.id === node.id;
+    const current = doc.current;
+    const item = draft ? node : current.nodes.find(item => item.id === node.id && item.type === "text");
+    if (item && label) {
+      const edits = textEdits(current, item, label, textHeight({ ...item, ...label }));
+      if (edits.length && !commit(...edits)) return false;
+      if (draft && edits.length) select(item.id);
+      if (!draft && !label.label.trim()) select();
+    }
+    setTextDraft(undefined);
+    return true;
+  }
+
   function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, instant = false) {
     add(draftShape(type, at, size), undefined, instant);
   }
@@ -493,7 +555,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         key={item.id}
         value={item}
         defaultSize={labelSize(item)}
+        multiline={"type" in item && item.type === "text"}
         onFinish={(patch, reason) => {
+          if ("type" in item && item.type === "text") {
+            if (!finishText(item, patch)) return false;
+            edit("");
+            if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
+            return;
+          }
           const source = applyLabel(item, patch, reason === "cancel");
           edit("");
           if (reason === "extend" && source && source.type !== "section") extend(source, "right");
@@ -637,8 +706,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const node = board.nodes.find(item => item.id === selected);
     if (!node || shapeId(node) === id) return;
     const { kind, box } = replacement(node, id);
+    const appearance = node.appearance && Object.fromEntries(Object.entries(node.appearance)
+      .filter(([key]) => canStyle(kind, key as AppearanceKey)));
     commit(...resizeEdits(board, node, { ...box, ...spaceForLabel({ ...node, ...box, ...kind }) }),
-      { type: "updateNode", id: node.id, patch: kind });
+      { type: "updateNode", id: node.id, patch: { ...kind, appearance } });
   }
 
   // Open on the far side of the shape or arrow end it applies to.
@@ -811,6 +882,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       { id: "basic", label: "Basic", mnemonic: "b", entries: [shapeEntry("box", "Rectangle", "basic"), shapeEntry("rounded-rectangle", undefined, "basic")] },
       { ...group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]), mnemonic: "s" },
       { id: "lines", label: "Lines", entries: [lineEntry("straight", "Arrow"), lineEntry("yarn", "Yarn")] },
+      { id: "text", label: "Text", action: "Place Text", icon: <Type />, run: () => placeText(origin) },
       shapeEntry("section", "Section"),
       shapeEntry("code", "Code editor"),
       group("flowchart", "Flowchart", ["document", "predefined-process", "delay"]),
@@ -940,7 +1012,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       icon: routeActions[route].icon,
       run: () => startConnection(route, world, active),
     }));
-    const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => { if (selected) edit(selected); } };
+    const editLabel = { label: active?.type === "text" ? "Edit text" : "Edit label", icon: Pencil,
+      shortcut: "Enter", run: () => { if (selected) edit(selected); } };
     const layers = layerCommands.map(({ order, label, key, step }, index) => ({
       label, icon: layerIcons[order], separate: index === 0 && selection.size === 1,
       shortcut: (step ? mac ? "⌘" : "Ctrl " : "") + key,
@@ -1012,7 +1085,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       ...starts,
-      ...(active.type === "link" || active.type === "path" || active.type === "drawing" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
+      ...(!shapeId(active) ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
       ...layers,
       deleteItem,
     ] };
@@ -1102,7 +1175,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           add("Link", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
           document.querySelectorAll<HTMLButtonElement>(".link-actions button:not([aria-label=Delete])").forEach(button =>
             add("Link", button.textContent!, () => button.click(), { disabled: button.disabled, keywords: "website card" }));
-        } else {
+        } else if (active.type !== "text") {
           if (active.path) yarnColors.forEach((color, i) => add("Color / Line", lineNames[i],
             () => applyNodeColor(color, "stroke"), { keywords: "stroke" }));
           if (!active.path || active.path.closed) {
@@ -1169,6 +1242,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
       place("Sections", "section", "Section", "frame area", <SectionIcon />);
       place("Code", "code", "Code editor", "panel snippet source program script", <CodeXml />);
+      add("Place", "Text box", () => placeText(local(createPoint(canvas.current!), cam)), {
+        keywords: "new canvas text typing", icon: <Type />,
+      });
       for (const group of searchShapes("")) for (const asset of group.assets) {
         place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
           <ShapeArt asset={asset} className="command-shape" />);
@@ -1327,6 +1403,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         else if (!mod && active?.type === "link") (el.querySelector<HTMLElement>(".selected .link-source button") ??
           document.querySelector<HTMLElement>(".notion-mode select"))?.focus();
         else if (!mod && selected) openItem(selected);
+        else if (!mod && tool === "text") placeText(local(createPoint(el), cam));
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           placeShape(tool, local(center(), cam));
         else if (!mod && armed) placeShape(armed, local(center(), cam));
@@ -1506,7 +1583,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     } else if (armed) {
       select();
       setDrag({ kind: "create", start, shape: armed });
-    } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
+    } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse" || tool === "text") {
       select();
       setDrag({ kind: "create", start, shape: tool });
     } else if (reconnect) {
@@ -1576,7 +1653,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       else select(drag.add ? undefined : sectionAt(nodes, depths, end, cam.zoom));
     }
     if (drag.kind === "create") {
-      if (moved) {
+      if (drag.shape === "text") placeText(moved ? { x: Math.min(drag.start.x, end.x), y: drag.start.y } : end,
+        moved && Math.abs(x) > 6 ? Math.abs(x) : undefined);
+      else if (moved) {
         placeShape(drag.shape, { x: end.x - x / 2, y: end.y - y / 2 }, {
           width: Math.max(64, Math.abs(x)),
           height: Math.max(44, Math.abs(y)),
@@ -1598,7 +1677,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
     }
     if (drag.kind === "resize" && moved) {
-      const next = resized(drag.node, { x, y }, drag.corner);
+      const next = resizeWithLabel(drag.node, { x, y }, drag.corner);
       const current = doc.current;
       const node = current.nodes.find(node => node.id === drag.node.id);
       if (node && (next.width !== node.width || next.height !== node.height || next.x !== node.x || next.y !== node.y)) {
@@ -1686,6 +1765,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
+  const selectionAppearance = appearanceNodes.length > 0 && (
+    <div className="selection-appearance" key={JSON.stringify([board.id, ...selection])}>
+      <AppearanceTools nodes={appearanceNodes} selectionSize={selection.size} preview={setAppearancePreview}
+        apply={applyAppearance} focusCanvas={() => canvas.current?.focus({ preventScroll: true })} />
+    </div>
+  );
   const ports = (node: BoardNode) => sides.map(side => (
     <button
       key={side}
@@ -1828,15 +1913,18 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </>
             )}
           </svg>
-          {nodes.map((node) => {
-            const section = node.type === "section", code = node.type === "code";
+          {(textDraft ? [...nodes, textDraft] : nodes).map((node) => {
+            const section = node.type === "section", code = node.type === "code", text = node.type === "text";
+            const draft = node === textDraft;
+            const customFrame = node.appearance && [node.appearance.frame, node.appearance.frameColor, node.appearance.frameWidth]
+              .some(value => value !== undefined);
             const hasNotes = section && !!(node.notes?.trim() || node.notion?.ref);
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
-            const path = node.path && pathData(pathPoints({ ...node, x: 0, y: 0 }), node.path.closed);
-            const drawing = node.drawingId && drawings.get(node.drawingId);
+            const drawing = node.drawingId ? drawings.get(node.drawingId) : undefined;
+            const ink = text || node.appearance ? appearanceInk(node, paper) : readableInk(fill);
             const caption = !drawing && (
               <div className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill), ...node.symbol && symbolCaption(node, fill),
+                style={{ color: section && !fill ? undefined : ink, ...node.symbol && symbolCaption(node, fill, ink),
                   fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
                 data-typeface={editing === node.id ? undefined : node.typeface}
                 data-format={editing === node.id ? undefined : node.marks?.join(" ")}>
@@ -1846,9 +1934,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             return <div
               key={node.id}
               data-item={node.id}
-              role={node.type === "link" || code || (review && hasNotes) ? "group" : review ? "img" : "button"}
-              tabIndex={review && !code ? undefined : 0}
-              aria-pressed={!review && node.type !== "link" && !code ? selection.has(node.id) : undefined}
+              data-custom-frame={customFrame || undefined}
+              data-style-target={canStyle(node, "opacity") || undefined}
+              role={node.type === "link" || code || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
+              tabIndex={draft || (review && !code) ? undefined : 0}
+              aria-pressed={!review && !draft && node.type !== "link" && !code && !(text && editing === node.id) ? selection.has(node.id) : undefined}
               aria-label={code ? `Code panel: ${node.label || languageNames[node.language!]}. Enter edits.` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
                 : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
               className={
@@ -1856,7 +1946,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 node.type +
                 (node.framed ? " framed" : "") +
                 (isIcon(shapeAsset(node)) ? " icon" : "") +
-                (shown.has(node.id) ? " selected" : "") +
+                (draft || shown.has(node.id) ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
                 (linked?.id === node.id ? " linked" : "")
               }
@@ -1913,46 +2003,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               : node.type === "link" ? node.notion
                 ? <NotionCard node={node} scope={notionScope(node)} wait={notionWaiting(node)} onError={doc.setError} />
                 : <LinkCard node={node} onError={doc.setError} /> : <>
-              {drawing ? <DrawingArt drawing={drawing} /> : node.path ? <svg className="path-art" width="100%" height="100%">
-                <path className="path-hit" d={path} data-closed={node.path.closed} strokeWidth={Math.max(2.5, 14 / cam.zoom)} />
-                <path d={path} fill={(node.path.closed && fill) || "none"} stroke={node.stroke ?? "var(--wire)"} strokeWidth={2.5}
-                  visibility={reshaping === node.id ? "hidden" : undefined} />
-              </svg> : node.symbol ? <SymbolArt node={node} fill={fill} /> : <svg
-                width="100%"
-                height="100%"
-                className="outline"
-                viewBox={"0 0 " + node.width + " " + node.height}
-                fill={fill ?? (section ? "var(--ink)" : "#fff")}
-                fillOpacity={section ? 0.05 / (1 + depths.get(node.id)! * 0.5) : undefined}
-              >
-                {node.type === "ellipse" ? (
-                  <ellipse cx="50%" cy="50%" rx="50%" ry="50%" />
-                ) : node.type === "diamond" ? (
-                  <polygon
-                    points={[
-                      node.width / 2,
-                      0,
-                      node.width,
-                      node.height / 2,
-                      node.width / 2,
-                      node.height,
-                      0,
-                      node.height / 2,
-                    ].join(" ")}
-                  />
-                ) : (
+              {section ? <>
+                <svg className="outline" width="100%" height="100%" viewBox={`0 0 ${node.width} ${node.height}`}
+                  fill={fill ?? "var(--ink)"} fillOpacity={0.05 / (1 + depths.get(node.id)! * 0.5)}>
                   <rect width="100%" height="100%" rx="8" />
-                )}
-              </svg>}
-              {section ? <div className="section-title">
-                {caption}
-                {(hasNotes || !review) && (
-                  <NoteTab filled={hasNotes} open={noted?.id === node.id}
-                    label={node.label} onOpen={() => openNotes(node.id, true)} />
-                )}
-              </div> : caption}
+                </svg>
+                <div className="section-title">
+                  {caption}
+                  {(hasNotes || !review) && (
+                    <NoteTab filled={hasNotes} open={noted?.id === node.id}
+                      label={node.label} onOpen={() => openNotes(node.id, true)} />
+                  )}
+                </div>
+              </> : <ShapeVisual node={node} drawing={drawing} caption={caption} zoom={cam.zoom}
+                reshaping={reshaping === node.id} editing={editing === node.id} paper={paper} />}
               </>}
-              {!section && !marquee && !carrying && selected === node.id && !picker && ports(node)}
+              {!section && !marquee && !carrying && selected === node.id && !picker && !(text && editing === node.id) && ports(node)}
               </>}
             </div>;
           })}
@@ -2144,7 +2210,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </StatusBarSegment>
         </StatusBar>
       )}
-      {!review && !nodes.length && !paths.length && !drag && tool === "select" && (
+      {!review && (tool === "text" || editing && (textDraft || nodes.some(node => node.id === editing && node.type === "text"))) && (
+        <span className="text-hint" role="status">{tool === "text" ? "Click to type · Enter to place with the keyboard"
+          : `${mac ? "⌘" : "Ctrl"}+Enter to finish · Esc to cancel`}</span>
+      )}
+      {!review && !editing && !nodes.length && !paths.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
             <span />
@@ -2169,7 +2239,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           onFormat={formatLabel}
         />
       )}
-      {active && !active.assetId && active.type !== "drawing" && !editing && (!drag || active.type === "link") && !picker && (
+      {!review && active && !active.assetId && !editing && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? active.notion ? (
@@ -2190,17 +2260,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               <Trash2 />
             </Button>
           ) : <>
+            {active.type !== "drawing" && active.type !== "text" && <>
             {active.path?.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"
               onClick={() => paint(pathPaint === "fill" ? "stroke" : "fill")}>{paintLabel}</Button>}
             <ColorSwatches recent={recentColors} base={paintColors} label={paintLabel}
-              value={active.path ? paintValue : paintValue ?? "#ffffff"} apply={applyNodeSwatch} />
+              value={active.path || fillStyled ? paintValue : paintValue ?? "#ffffff"} apply={applyNodeSwatch} />
             <CustomFill key={`${active.id}:${paintKey}`} label={paintKey === "stroke" ? "Custom line color" : undefined}
               fill={paintValue} preview={setFillPreview} custom={!!paintValue && !paintColors.includes(paintValue.toLowerCase())}
               apply={applyNodeColor} />
+            </>}
+            {selectionAppearance}
+            {active.type === "text" && <Button variant="ghost" iconOnly icon={<Pencil />} title="Edit text (Enter)"
+              aria-label="Edit text" onClick={() => edit(active.id)} />}
             <span className="change-shape">{active.path ? (
               <Button variant="ghost" title="Edit points (Enter)" aria-label="Edit points"
                 onClick={() => { reshape(active.id); canvas.current?.focus({ preventScroll: true }); }}><Spline /></Button>
-            ) : active.type !== "section" && (
+            ) : shapeId(active) && (
               <Button variant="ghost" title="Change shape" aria-label="Change shape" aria-haspopup="dialog"
                 onClick={() => setLibrary(library === "replace" ? undefined : "replace")}><Shapes /></Button>
             )}</span>
@@ -2210,18 +2285,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </>}
         </div>
       )}
-      {alignable && !drag && !library && !namingDrawing && (
-        <Toolbar label="Align selection" className="surface align-actions" onClick={event => {
-          // As with image actions, a pointer click leaves undo and arrow keys on the canvas.
-          if (event.detail) canvas.current?.focus({ preventScroll: true });
+      {(alignable || selection.size > 1 && selectionAppearance) && !drag && !library && !namingDrawing && (
+        <Toolbar label={selectionAppearance ? "Selection actions" : "Align selection"} className="surface align-actions" onClick={event => {
+          // Alignment leaves undo and arrow keys on the canvas. Appearance owns its own focus.
+          if (event.detail && !(event.target as Element).closest(".selection-appearance")) canvas.current?.focus({ preventScroll: true });
         }}>
-          {alignCommands.map(({ align: to, label }) => {
+          {alignable && alignCommands.map(({ align: to, label }) => {
             const Icon = alignIcons[to];
             return <Fragment key={to}>
               {to === "top" && <ToolbarSeparator />}
               <Button variant="ghost" iconOnly icon={<Icon />} title={label} aria-label={label} onClick={() => align(to)} />
             </Fragment>;
           })}
+          {alignable && selectionAppearance && <ToolbarSeparator />}
+          {selectionAppearance}
         </Toolbar>
       )}
       {active?.assetId && !drag && !picker && (

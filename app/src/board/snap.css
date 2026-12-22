@@ -11,7 +11,7 @@
 
 .jam .align-actions { top: 62px; left: 50%; transform: translateX(-50%); z-index: 2 }
 .jam[data-layout="compact"] .align-actions { top: 68px }
-.jam .align-actions .iu-button { width: 34px; padding: 0 }
+.jam .align-actions .iu-toolbar-start > .iu-button { width: 34px; padding: 0 }
 .jam :is(.align-actions, .undo) .iu-toolbar-separator { margin: 6px 3px; background: var(--jam-divider) }
 
 /* Section ports sit in their own layer above the wires, and keep their size when a large frame is zoomed out. */

@@ -118,7 +118,7 @@
 @media(max-width:620px), (max-height:610px), (pointer:coarse) and (max-height:760px) {
   .tool-fills { grid-template-columns:repeat(2,var(--option)) }
 }
-@media(max-width:840px) {
+@media(max-width:1140px) {
   .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:73px }
   .jam[data-layout="compact"] .compact-status { bottom:123px; left:12px }
   .jam .cloud-warning { bottom:147px; left:12px }

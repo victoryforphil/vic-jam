@@ -10,26 +10,6 @@ export const languageNames: Record<CodeLanguage, string> = {
   html: "HTML", css: "CSS", markdown: "Markdown", python: "Python", rust: "Rust", sql: "SQL", yaml: "YAML", shell: "Shell",
 };
 
-const remembered = "vic-jam:code-language";
-
-/** A new panel starts in the last language picked, so smart indent works from the first line. */
-export function preferredLanguage(): CodeLanguage {
-  try {
-    const value = localStorage.getItem(remembered);
-    return codeLanguages.find(language => language === value) ?? "typescript";
-  } catch {
-    return "typescript";
-  }
-}
-
-export function preferLanguage(language: CodeLanguage) {
-  try {
-    localStorage.setItem(remembered, language);
-  } catch {
-    // Storage can be disabled. The panel still keeps its own language.
-  }
-}
-
 export const maxCodeBytes = 128 * 1024;
 export const maxBoardCodeBytes = 512 * 1024;
 /** The hosted service takes one board per request. Leave room for the request around it. */

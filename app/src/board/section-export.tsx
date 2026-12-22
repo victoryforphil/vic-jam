@@ -6,7 +6,7 @@ import { SegmentedControl } from "../components/instrument/controls";
 import { NumberInput } from "../components/instrument/fields";
 import type { Board, BoardNode } from "./model";
 import { downloadFile, fileName } from "./files";
-import { exportSvg, svgLabel } from "./svg-export";
+import { exportSvg, sectionExportFrame, svgLabel } from "./svg-export";
 import { copyPng, fitsPng, rasterizePng, sectionPicture } from "./png-export";
 import "./section-export.css";
 
@@ -43,14 +43,14 @@ export function SectionExport({ board, section, action, close }: {
   useEffect(() => {
     if (!source || !valid) return;
     try {
-      const picture = sectionPicture(source, section, pad, background === "transparent");
+      const picture = sectionPicture(source, sectionExportFrame(board, section), pad, background === "transparent");
       const url = URL.createObjectURL(new Blob([picture.svg], { type: "image/svg+xml" }));
       setPreview({ ...picture, url });
       return () => URL.revokeObjectURL(url);
     } catch (reason) {
       setError(message(reason));
     }
-  }, [source, section, pad, background, valid]);
+  }, [source, board, section, pad, background, valid]);
 
   const width = Math.ceil((preview?.width ?? 0) * Number(scale));
   const height = Math.ceil((preview?.height ?? 0) * Number(scale));
