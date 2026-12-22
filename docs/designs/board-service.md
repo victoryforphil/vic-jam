@@ -7,14 +7,14 @@ status: active
 
 ## Context
 
-[Issue #8](https://github.com/victoryforphil/vic-jam/issues/8) gives both shells a single-author persistence API before adding read links or live editing. A successful save acknowledges a committed [board document](board-format.md). [Local files](portable-files.md) remain independent. No production endpoint, account key or remote binding is needed for development.
+[Issue #8](https://github.com/victoryforphil/vic-jam/issues/8) gives both shells a single-author persistence API. [Issue #9](https://github.com/victoryforphil/vic-jam/issues/9) adds revocable review links independent of live editing. A successful save acknowledges a committed [board document](board-format.md). [Local files](portable-files.md) remain independent. No production endpoint, account key or remote binding is needed for development.
 
 ## Architecture
 
 The [Worker](../../worker/src/index.ts) serves the built web assets and routes `/api/*` before the SPA fallback. Each board ID selects one [SQLite Durable Object](../../worker/src/room.ts). The initial Wrangler migration registers the class. The first authorized create initializes its tables. Add subsequent migrations in order and preserve existing data.
 
 - Creation requires a [verified Cloudflare Access assertion](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/). Configure the trusted team slug in `ACCESS_TEAM` and application audience in `ACCESS_AUDIENCE`. The Worker checks signature, issuer, audience, subject and expiry. Missing configuration denies creation. A loopback-only development override is passed explicitly by the dev script.
-- Create a fresh random owner token for each board before sending the first request. The caller must retain that token separately from the document. Losing it loses access. Never put it in a file export, URL, log, screenshot or build variable. The service stores its SHA-256 digest. Reads and saves require the matching token even for an authenticated creator. Unknown and inaccessible boards return the same denial.
+- Create a fresh random owner token for each board before sending the first request. The caller must retain that token separately from the document. Losing it loses access. Never put it in a file export, URL, log, screenshot or build variable. The service stores its SHA-256 digest. Owner reads and saves require the matching token even for an authenticated creator. Unknown and inaccessible boards return the same denial.
 - An edit can span several local revisions. Save the full validated snapshot with the last acknowledged revision as the baseline. A single synchronous transaction updates the snapshot and saves an idempotency receipt. The last 64 request IDs retain their input fingerprints. Repeating the same request returns its original acknowledgement, even if the board has since changed. A different payload under a retained request ID fails. An evicted retry fails the stale revision check.
 - No user-controlled credential is accepted as a service origin. Both clients use the same [client library](../../app/src/board/cloud.ts). The default is same-origin. For a separate client build, set `VITE_BOARD_SERVICE_ORIGIN` to an approved HTTPS origin or a loopback development origin, with no trailing slash. Cross-origin requests are limited to the explicit Tauri and local Vite origins in the Worker. Keep the native CSP limited to the selected host. Never connect an untrusted PR preview to real board storage.
 
@@ -27,8 +27,23 @@ Every request uses `Authorization: Bearer <64 lowercase hex characters>`. Writes
 | `create(board, ownerToken)` | POST with `{ board }` | Creates once. An exact retry with the same grant returns the saved document. |
 | `read(id, token)` | GET | Reopens the latest committed revision. |
 | `save(board, ownerToken, baseRevision, requestId)` | PUT with `{ board, baseRevision, requestId }` | Requires a matching saved revision and a strictly higher new revision. Reuse the request ID only for the same retry. |
+| `allowViewer(id, ownerToken, viewerToken)` | PUT `/viewer` with `{ viewerToken }` | Owner only. Set or replace the single independent read grant. |
+| `view(id, viewerToken)` | GET `/viewer` | Read the latest published revision. A viewer cannot use any owner endpoint. |
+| `revokeViewer(id, ownerToken)` | DELETE `/viewer` | Owner only. Deny subsequent reads, including after a restart. |
 
 Use `newOwnerToken()` to generate the initial grant and `boardService()` to create the client. A `BoardServiceError` with status 0 means the outcome is uncertain. Preserve the local copy and retry the exact request. On 409, retain the local edits, fetch the saved board and resolve the conflict before retrying. Never silently overwrite the other revision. A 401 or 403 requires valid access. A 413 requires a smaller board or portable file.
+
+### Review a board
+
+The editor starts with a local draft. Opening Share checks for an existing link without uploading edits. **Create link** publishes the current board and assigns a fresh 256-bit viewer credential. **Copy link** copies a URL with the board ID and viewer credential in the fragment. A selectable field appears when the clipboard is unavailable. Treat the URL as sensitive, including in browser history and screenshots.
+
+Reviewers need both site access and the link. Sign in to the protected site first if required. The viewer sends the credential only as a bearer header to the configured service. The Worker stores SHA-256 digests in the board’s Durable Object and checks the viewer digest before reading the document. A missing, wrong or revoked grant gives no document. Keep request bodies, authorization headers and URL fragments out of logs.
+
+**Publish revision** updates the board behind the same link. Local autosave and **Save** keep further edits private until publication. In a separate browser, **Refresh** loads the latest publication. **Revoke** denies future reads. A reviewer can retain what they have already seen. Creating another link leaves the old one revoked.
+
+The owner profile keeps its credentials in separate local storage scoped by service and board. A portable file contains only the board. Revoke links before clearing profile data, since losing the owner token also loses the ability to manage that link. The viewer can pan, zoom, fit and change appearance. It bypasses draft loading and autosave, so a review cannot replace an unrelated local board.
+
+[Owner controls](../verification/share-link.png) · [Review](../verification/review-link.png) · [Narrow screen](../verification/review-narrow.png) · [Revoked](../verification/review-revoked.png)
 
 ### Local development
 
@@ -61,12 +76,12 @@ cargo build --locked -p vic-jam
 npm --prefix worker run test:clients
 ```
 
-The temporary loopback page exercises the same client library in two real processes. Chromium creates a synthetic board. The harness restarts Wrangler with the same SQLite directory. Tauri verifies the initial document and saves revision 1. A fresh browser process checks the saved title and revision. The harness removes its test profile and state afterward. This checks the two runtimes independently of the editor UI.
+The temporary loopback page exercises the same client library in two real processes. Chromium creates a synthetic board. The harness restarts Wrangler with the same SQLite directory. Tauri verifies the initial document, saves revision 1 and grants read access. A fresh browser process checks the saved title and revision using only the viewer grant. The harness removes its test profile and state afterward. This checks the two runtimes independently of the editor UI.
 
 ## Trade-offs
 
-Full snapshots simplify conditional saves. The 1 MiB service bound intentionally accommodates less content than portable files. Uploads and incremental changes need their own limits. The owner token is a bearer capability. Any holder can write. [Issue #9](https://github.com/victoryforphil/vic-jam/issues/9) needs separate revocable, read-only grants checked on GET only. Do not share the owner token. Account recovery, rotation, production Access enrollment in the desktop client, and monitoring are deployment decisions.
+Full snapshots simplify conditional saves. The 1 MiB service bound intentionally accommodates less content than portable files. Uploads and incremental changes need their own limits. The owner token is a bearer capability. Any holder can write. Do not share the owner token. Account recovery, rotation, production Access enrollment in the desktop client, and monitoring are deployment decisions.
 
 ## Current status
 
-Local service and client tests pass, including process restart, duplicate retry, concurrent saves, malformed data, denial and offline recovery. [Verification screenshot](../verification/board-service.png). The client has no embedded production credentials. This change does not wire new editor controls, provision infrastructure, enable public endpoints or exercise a live Access tenant.
+Local service and client tests pass, including process restart, duplicate retry, concurrent saves, malformed data, denial and offline recovery. [Verification screenshot](../verification/board-service.png). The client has no embedded production credentials. Sharing requires the board service. Static PR previews have no bindings. Loopback links only work on the same machine. Production desktop use requires an approved origin, matching CSP and Access enrollment. The checks above run locally and leave the live Access tenant unchanged.

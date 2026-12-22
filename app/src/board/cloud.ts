@@ -26,13 +26,13 @@ export function boardService(origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN
     throw new Error("Board service requires an HTTPS or local development origin.");
   }
 
-  async function request(method: string, id: string, token: string, data?: object): Promise<Board> {
+  async function request(method: string, id: string, token: string, data?: object, path = ""): Promise<Board> {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Unsupported cloud board ID.");
     const headers = new Headers({ Authorization: "Bearer " + token });
     if (data) headers.set("Content-Type", "application/json");
     let response: Response;
     try {
-      response = await fetch(origin + "/api/boards/" + id, {
+      response = await fetch(origin + "/api/boards/" + id + path, {
         method, headers, body: data ? JSON.stringify(data) : undefined,
         signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
       });
@@ -54,6 +54,11 @@ export function boardService(origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN
   }
 
   return {
+    origin,
+    allowViewer: (id: string, ownerToken: string, viewerToken: string) =>
+      request("PUT", id, ownerToken, { viewerToken }, "/viewer"),
+    revokeViewer: (id: string, ownerToken: string) => request("DELETE", id, ownerToken, undefined, "/viewer"),
+    view: (id: string, viewerToken: string) => request("GET", id, viewerToken, undefined, "/viewer"),
     create: (board: Board, ownerToken: string) =>
       request("POST", board.id, ownerToken, { board: validateBoard(board) }),
     read: (id: string, token: string) => request("GET", id, token),
