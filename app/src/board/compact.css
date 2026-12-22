@@ -77,11 +77,10 @@
 .jam .compact-tools .iu-toolbar-group > button:has(+ :popover-open)::after {
   content:""; position:absolute; bottom:3px; width:9px; height:2px; border-radius:3px; background:currentColor;
 }
-/* Keep Instrument's trigger centering and edge clamp. Clear the dock's outer frame. */
+/* Instrument places the panel 8 px above the dock and centres it on the tool.
+   The cap keeps it clear of the file bar and, on narrow screens, the zoom row. */
 .jam .compact-tools .iu-toolbar-popover {
   --option:32px;
-  top:auto !important;
-  bottom:calc(var(--dock-bottom) + var(--dock-height) + 8px);
   max-height:calc(100dvh - 150px) !important;
   padding:7px; gap:6px;
   border-radius:12px;
@@ -133,8 +132,10 @@
   .jam .file-actions .iu-button { height:44px }
   .jam[data-layout="compact"] .surface.share { inset:72px auto auto 8px }
   .jam[data-layout="compact"] .formatting { top:72px }
+  /* Share the 8 px edges of the file bar and zoom row; spread the groups across. */
+  .jam .compact-tools { left:8px; right:8px; width:auto; transform:none; max-width:none }
+  .jam .compact-tools .iu-toolbar-start { flex:1; justify-content:space-between; gap:0 }
   .jam .compact-tools .iu-toolbar-group > .iu-button { width:min(10.4vw,40px) }
-  .jam .compact-tools .iu-toolbar-start { gap:3px }
   .jam .compact-tools .iu-toolbar-group { gap:1px }
 }
 @media(max-width:380px) {

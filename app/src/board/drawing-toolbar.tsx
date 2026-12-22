@@ -85,7 +85,8 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
     const dimensions = `${shape.size.width} × ${shape.size.height}`;
     const title = `${label} (${shortcut})` + (navigation || connector ? "" : ` · ${dimensions}`);
     return (
-      <ToolbarPopover key={value} label={label} pressed={value === tool}
+      <ToolbarPopover key={value} label={label} pressed={value === tool} side="above" anchor="toolbar"
+        aria-keyshortcuts={shortcut}
         icon={<span className="tool-glyph" title={title}>
           <Glyph fill={value === tool && preview ? preview : "none"} />
         </span>}
