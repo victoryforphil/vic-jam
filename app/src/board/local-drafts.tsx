@@ -1,5 +1,5 @@
 import { FolderClock, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../components/instrument/button";
 import type { Draft } from "./files";
@@ -10,9 +10,10 @@ type Props = {
   current: string;
   list: () => Promise<Draft[]>;
   open: (id: string) => Promise<void>;
+  controls?: Ref<{ show: () => void }>;
 };
 
-export function LocalDrafts({ compact, current, list, open }: Props) {
+export function LocalDrafts({ compact, current, list, open, controls }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -33,6 +34,8 @@ export function LocalDrafts({ compact, current, list, open }: Props) {
       setBusy(false);
     }
   }
+
+  useImperativeHandle(controls, () => ({ show: () => void show() }));
 
   async function switchDraft(id: string) {
     heading.current?.focus();

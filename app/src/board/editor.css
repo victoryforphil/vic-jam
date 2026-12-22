@@ -212,3 +212,5 @@ a[data-link]:hover { text-decoration-style:double }
 @media(max-width:560px) {
   .jam:has(.help) :is(.colors,.edge-menu,.formatting) { display:none }
 }
+/* The global input ring would spill past the command palette's edge. */
+.jam .iu-command input:focus-visible { outline-offset:-2px }

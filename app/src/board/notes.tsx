@@ -41,11 +41,12 @@ function ancestors(board: Board, section: BoardNode) {
   return path;
 }
 
-export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect, onLeave }: {
+export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, doc, onSelect, onLeave }: {
   board: Board;
   section: BoardNode;
   readOnly: boolean;
   takeFocus: RefObject<boolean>;
+  takeExport: RefObject<boolean>;
   doc: Pick<ReturnType<typeof useDocument>, "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError" | "snapshotForExport">;
   onSelect: (id: string) => void;
   onLeave: (close?: boolean) => void;
@@ -84,6 +85,13 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
       setExporting(false);
     }
   }
+
+  // The command palette opens the panel, then asks for its export.
+  useEffect(() => {
+    if (!takeExport.current) return;
+    takeExport.current = false;
+    if (!exporting) void exportZip();
+  });
 
   const words = source.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   const unsaved = doc.status === "Unsaved";

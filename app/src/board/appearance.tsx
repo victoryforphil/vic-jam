@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { resolveAppearance, type Appearance } from "./theme";
@@ -23,8 +23,27 @@ function initialChoice(): Appearance {
   return "system";
 }
 
+// One choice for the settings, the appearance menu and the command palette.
+let chosen: Appearance | undefined;
+const listeners = new Set<() => void>();
+const current = () => chosen ??= initialChoice();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function chooseAppearance(value: Appearance) {
+  chosen = value;
+  try {
+    localStorage.setItem(preference, value);
+  } catch {
+    // Keep the selected appearance for this visit even without storage.
+  }
+  listeners.forEach(listener => listener());
+}
+
 export function useAppearance() {
-  const [choice, setChoice] = useState(initialChoice);
+  const choice = useSyncExternalStore(subscribe, current);
 
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -39,16 +58,7 @@ export function useAppearance() {
     return () => media.removeEventListener("change", apply);
   }, [choice]);
 
-  function choose(value: Appearance) {
-    setChoice(value);
-    try {
-      localStorage.setItem(preference, value);
-    } catch {
-      // Keep the selected appearance for this visit even without storage.
-    }
-  }
-
-  return { choice, choose };
+  return { choice, choose: chooseAppearance };
 }
 
 export function AppearanceButton({ choice, choose }: ReturnType<typeof useAppearance>) {
