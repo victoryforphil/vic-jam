@@ -14,7 +14,9 @@ export async function rehearsal(origin: string, id = "agent-rfc-21") {
   const board = validateBoard({ ...fixture, id, nodes: [...fixture.nodes, {
     id: "reference", type: "link", parentId: "outer", x: -40, y: 260, width: 150, height: 80,
     label: "https://example.org/rfc", preview: { title: "Synthetic RFC", description: "Review context" },
-  }] });
+  }], edges: fixture.edges.map((edge: object) => ({
+    ...edge, route: "yarn", color: "#2f6fb3", fromPin: { x: 1, y: 0.5 }, toPin: { x: 0, y: 0.5 },
+  })) });
   await client.create(board, owner);
   await client.allowViewer(id, owner, viewer);
   const endpoint = origin + "/api/boards/" + id;

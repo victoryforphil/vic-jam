@@ -1,5 +1,6 @@
 import { validateBoard, type Board, type BoardNode, type BoardEdge, type Label } from "./model.ts";
 import { sectionBounds, subtree } from "./sections.ts";
+import { threadColor } from "./yarn.ts";
 
 export interface GraphV1 {
   graphVersion: 1;
@@ -8,7 +9,7 @@ export interface GraphV1 {
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
   nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId"> &
     Pick<Label, "label" | "runs"> & { parentId: string | null })[];
-  edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs">[];
+  edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin">[];
   externalNodeIds: string[];
   assets: { id: string; kind: "image" }[];
 }

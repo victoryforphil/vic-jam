@@ -27,6 +27,12 @@ test("scoped agent RFC round trip with durable replay and human conflicts", { ti
     const saved = await client.view(id, viewer);
     assert.equal(saved.nodes.filter(node => node.id === "checks").length, 1);
     assert.equal(saved.edges.find(edge => edge.id === "validation")?.label, "checks");
+    assert.deepEqual(saved.edges.find(edge => edge.id === "request"), board.edges.find(edge => edge.id === "request"));
+    const thread = result.graph.edges.find((edge: { id: string }) => edge.id === "request");
+    assert.equal(thread.route, "yarn");
+    assert.equal(thread.color, "#2f6fb3");
+    assert.deepEqual(thread.fromPin, { x: 1, y: 0.5 });
+    assert.deepEqual(thread.toPin, { x: 0, y: 0.5 });
     assert.deepEqual(saved.nodes.find(node => node.id === "reference"), board.nodes.find(node => node.id === "reference"));
     const reference = result.graph.nodes.find((node: { id: string }) => node.id === "reference");
     assert.equal(reference.type, "link");
