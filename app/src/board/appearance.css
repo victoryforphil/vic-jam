@@ -1,5 +1,20 @@
-/* The chrome stays in Instrument UI's dark theme. Only the drawing surface
-   follows the resolved local appearance. Dot size stays in screen pixels. */
+/* Keep the same dark Instrument controls in both modes. Dialogs render
+   outside .jam, so their control colors belong on the document root. */
+:root[data-appearance] {
+  --jam-divider: var(--iu-line-control);
+  --jam-focus: #9ad5ff;
+  --jam-selected: #b6dcff;
+  --jam-on-selected: #142b42;
+}
+
+:root[data-appearance="dark"] {
+  --jam-divider: #4d4d4d;
+  --jam-focus: #efd9b2;
+  --jam-selected: #dfd4c1;
+  --jam-on-selected: var(--iu-text-on-inverse);
+  --iu-focus-color: var(--jam-focus);
+}
+
 :root[data-appearance] .jam {
   --paper: #f6f8fa;
   --dot: #c7cfd7;
@@ -11,12 +26,12 @@
 }
 
 :root[data-appearance="dark"] .jam {
-  --paper: #161b21;
-  --dot: #495562;
-  --ink: #edf2f7;
-  --muted-ink: #b5c1cd;
-  --wire: #c0cbd6;
-  --accent: #9ad5ff;
+  --paper: #151515;
+  --dot: #505050;
+  --ink: var(--iu-text-1);
+  --muted-ink: var(--iu-text-2);
+  --wire: #bebebe;
+  --accent: var(--jam-focus);
 }
 
 .jam .canvas {
@@ -55,7 +70,7 @@
   padding: var(--iu-space-3);
   background: var(--iu-surface-chrome);
   color: var(--iu-text-1);
-  border: 1px solid var(--iu-line-control);
+  border: 1px solid var(--jam-divider);
   border-radius: var(--iu-radius-2);
   box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
 }
