@@ -34,8 +34,9 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
 import { useDocument } from "./use-document";
+import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
@@ -103,11 +104,20 @@ export function Editor() {
   const active = byId.get(selected);
   const edge = board.edges.find((e) => e.id === selected);
   const formatTarget = active ?? edge;
+  function changeTypography(patch: Typography) {
+    if (active) {
+      const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
+      const bounds = spaceForLabel({ ...active, ...patch }, draft);
+      commit({ type: "updateNode", id: active.id, patch: { ...patch, ...bounds } });
+    }
+    else if (edge) commit({ type: "updateEdge", id: edge.id, patch });
+  }
+
   function toggleFormat(mark: LabelMark) {
     if (!formatTarget) return;
     const before = formatTarget.marks ?? [];
     const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
-    if (active) commit({ type: "updateNode", id: active.id, patch: { marks } });
+    if (active) commit({ type: "updateNode", id: active.id, patch: { marks, ...spaceForLabel({ ...active, marks }) } });
     else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
   }
 
@@ -210,7 +220,11 @@ export function Editor() {
         key={item.id}
         value={item.label}
         onFinish={(text, next) => {
-          if (text !== item.label) commit({ type: "label", id: item.id, label: text });
+          if (text !== item.label) {
+            if ("width" in item) {
+              commit({ type: "updateNode", id: item.id, patch: { label: text, ...spaceForLabel(item, text) } });
+            } else commit({ type: "label", id: item.id, label: text });
+          }
           edit("");
           if (next && "width" in item) extend(item, "right");
         }}
@@ -542,7 +556,8 @@ export function Editor() {
               </svg>
               <div
                 className="caption"
-                style={{ color: readableInk(node.fill) }}
+                style={{ color: readableInk(node.fill), fontSize: node.fontSize }}
+                data-typeface={node.typeface}
                 data-format={node.marks?.join(" ")}
               >
                 {label(node)}
@@ -581,7 +596,8 @@ export function Editor() {
                   key={e.id}
                   className="edge-label"
                   data-format={e.marks?.join(" ")}
-                  style={{ left: p.x, top: p.y }}
+                  style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
+                  data-typeface={e.typeface}
                   onPointerDown={(ev) => {
                     ev.stopPropagation();
                     select(e.id);
@@ -690,7 +706,14 @@ export function Editor() {
         </div>
       )}
       {formatTarget && !drag && !picker && (
-        <FormatToolbar marks={formatTarget.marks} onToggle={toggleFormat} />
+        <FormatToolbar
+          key={formatTarget.id}
+          marks={formatTarget.marks}
+          onToggle={toggleFormat}
+          typeface={formatTarget.typeface}
+          fontSize={formatTarget.fontSize ?? (active ? 16 : 14)}
+          onTypography={changeTypography}
+        />
       )}
       {active && menuPos && !editing && !drag && !picker && (
         <div

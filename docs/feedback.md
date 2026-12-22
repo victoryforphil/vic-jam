@@ -31,3 +31,14 @@ While trying the editor the user found the interface rough and asked for a more 
 ### 2026-12-21 · F07 settings
 
 Give Vic Jam a discoverable FigJam-like home for document settings, theme and related options. Distinguish changes to the board from personal preferences. A theme change must never change shared content. [#45 Settings](https://github.com/victoryforphil/vic-jam/issues/45) follows the shell and theme migration.
+
+### 2026-12-21 · F08 typography
+
+Give text at least as much font choice as FigJam. Use the same options across editable canvas text and preserve them when saving and reopening. Track [families and sizes #48](https://github.com/victoryforphil/vic-jam/issues/48) and [rich formatting #37](https://github.com/victoryforphil/vic-jam/issues/37).
+
+### 2026-12-21 · F11 ongoing Instrument UI contributions
+
+As the app evolves, pass reusable controls and missing behavior to the dedicated Instrument UI chat with screenshots and source paths. That chat owns the framework issues, PRs, review and merges. Adopt official controls once available. Keep board state, placement and tool behavior here. Avoid duplicate framework work.
+
+- [Visual picker](verification/color-dialog.png) in [custom-fill.tsx](../app/src/board/custom-fill.tsx) relates to [Instrument UI #40](https://github.com/victoryforphil/instrument-ui/issues/40). Keep preview and one-step commit separate.
+- [Compact layout #55](https://github.com/victoryforphil/vic-jam/issues/55) should use the upstream toolbar appearance and popover when released. Active tool and expanded options are independent.

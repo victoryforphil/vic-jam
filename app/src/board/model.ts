@@ -7,7 +7,13 @@ export type LabelMark = typeof labelMarks[number];
 
 export type Side = typeof sides[number];
 
-export interface BoardNode {
+export const typefaces = ["Simple", "Bookish", "Technical", "Scribbled"] as const;
+export interface Typography {
+  typeface?: typeof typefaces[number];
+  fontSize?: number;
+}
+
+export interface BoardNode extends Typography {
   id: string;
   type: typeof nodeTypes[number];
   x: number;
@@ -20,7 +26,7 @@ export interface BoardNode {
   fill?: string;
 }
 
-export interface BoardEdge {
+export interface BoardEdge extends Typography {
   id: string;
   from: string;
   to: string;
@@ -98,9 +104,20 @@ function readMarks(raw: unknown, path: string): { marks?: LabelMark[] } {
   return marks.length ? { marks } : {};
 }
 
+function typography(raw: Record<string, unknown>, path: string): Typography {
+  const result: Typography = {};
+  if (raw.typeface !== undefined) result.typeface = choice(raw.typeface, path + ".typeface", typefaces);
+  if (raw.fontSize !== undefined) {
+    const size = coordinate(raw.fontSize, path + ".fontSize");
+    if (!Number.isInteger(size) || size < 8 || size > 256) throw new Error(path + ".fontSize must be an integer from 8 to 256");
+    result.fontSize = size;
+  }
+  return result;
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "marks"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "marks", "typeface", "fontSize"]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -110,6 +127,7 @@ function readNode(value: unknown, index: number): BoardNode {
     height: coordinate(raw.height, path + ".height"),
     label: text(raw.label, path + ".label"),
     ...readMarks(raw.marks, path),
+    ...typography(raw, path),
   };
   if (node.width <= 0 || node.height <= 0) throw new Error(`${path} needs positive width and height`);
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
@@ -119,7 +137,7 @@ function readNode(value: unknown, index: number): BoardNode {
 
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
-  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "label", "marks"]);
+  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "label", "marks", "typeface", "fontSize"]);
   return {
     id: identifier(raw.id, path + ".id"),
     from: identifier(raw.from, path + ".from"),
@@ -129,6 +147,7 @@ function readEdge(value: unknown, index: number): BoardEdge {
     route: choice(raw.route, path + ".route", routes),
     label: text(raw.label, path + ".label"),
     ...readMarks(raw.marks, path),
+    ...typography(raw, path),
   };
 }
 

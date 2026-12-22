@@ -90,3 +90,4 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 - [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
 - [#37 Consistent rich text across canvas elements](https://github.com/victoryforphil/vic-jam/issues/37)
 - [#45 Document settings and personal preferences](https://github.com/victoryforphil/vic-jam/issues/45) uses the shared Instrument UI shell and local appearance preference.
+- [#48 Font families and sizes](https://github.com/victoryforphil/vic-jam/issues/48) follows #32. Apply the same choices to rich runs in #37. See the [source and evidence limits](../learning/figjam/README.md#typography-reference).

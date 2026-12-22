@@ -1,0 +1,48 @@
+@import "@fontsource/ibm-plex-serif/latin-400.css";
+@import "@fontsource/ibm-plex-serif/latin-700.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-700.css";
+@import "@fontsource/caveat/latin-500.css";
+@import "@fontsource/caveat/latin-700.css";
+
+[data-typeface=Simple] { font-family: "IBM Plex Sans", sans-serif }
+[data-typeface=Bookish] { font-family: "IBM Plex Serif", serif }
+[data-typeface=Technical] { font-family: "IBM Plex Mono", monospace }
+[data-typeface=Scribbled] { font-family: Caveat, cursive }
+.jam .edge-label { max-width: max(220px, 7em) }
+.jam .edge-label textarea { width: max(132px, 6em); min-height: 1.4em }
+.jam .formatting, .jam .formatting .iu-toolbar-start { overflow: visible }
+.jam .formatting .font-control .iu-button { width: 100%; padding: 0 9px }
+.font-control { width: 138px; border-right: 1px solid var(--iu-line-control); padding-right: 4px }
+.font-control .iu-button-label, .font-options form, .font-options label {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+}
+.font-control .iu-button-label svg { width: 14px; height: 14px }
+.font-control .font-value { font: 12px var(--iu-font-data); margin-left: auto }
+.font-control [data-typeface=Scribbled] { font-size: 18px }
+.font-options {
+  position: absolute; left: 0; top: calc(100% + 7px);
+  width: min(318px, 95vw); max-height: calc(100dvh - 128px); overflow: auto;
+  background: var(--iu-surface-chrome); color: var(--iu-text-1);
+  box-shadow: 0 8px 24px #0003; border: 1px solid var(--iu-line-control);
+  border-radius: 12px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.font-options strong { display: block; padding: 3px 9px 7px; font-size: 12px; color: var(--iu-text-2) }
+.font-options form { grid-column: span 2; border-top: 1px solid var(--iu-line-control); padding: 10px 0 0 9px }
+.font-options label { font-size: 13px; width: auto }
+.font-options input { width: 68px; height: 32px; padding: 5px; border-radius: 5px; border: 1px solid var(--iu-line-control); background: var(--iu-surface-selected) }
+.jam .formatting .font-control form .iu-button { width: auto; flex: none; padding-inline: 14px }
+.font-options form label { white-space: nowrap }
+.caption[data-typeface], .caption[style*="font-size"] { line-height: 1.35 }
+@media (max-width: 370px) {
+  .jam .formatting .iu-button { width: 28px }
+  .font-control { width: 128px }
+  .font-control .iu-button-label { gap: 4px }
+}
+
+@media (min-width: 1080px) {
+  .font-options { left: auto; right: calc(100% + 8px); top: 0 }
+}
+.font-licenses { grid-column: span 2; padding: 0 9px; color: var(--iu-text-2); font-size: 11px }
+.font-licenses summary { cursor: pointer }
+.font-licenses pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 135px; overflow: auto; user-select: text }

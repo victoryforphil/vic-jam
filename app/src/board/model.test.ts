@@ -135,3 +135,18 @@ test("invalid styles are rejected without mutating unstyled boards", () => {
   }
   assert.deepEqual(validateBoard(board),board);
 });
+
+test("font choices travel with nodes and connectors and reject arbitrary CSS", () => {
+  const before = fixture();
+  const board = run(before,
+    { type: "updateNode", id: gateway.id, patch: { typeface: "Bookish", fontSize: 24, marks: ["Bold"] } },
+    { type: "updateEdge", id: arrow.id, patch: { typeface: "Technical", fontSize: 17 } });
+  assert.deepEqual(validateBoard(JSON.parse(JSON.stringify(board))), board);
+  assert.equal(board.nodes[0].typeface, "Bookish");
+  assert.equal(board.edges[0].fontSize, 17);
+  assert.deepEqual(undoBatch(board, before).nodes, before.nodes);
+  for (const patch of [{ typeface: "url(bad)" }, ...[null, "24", 0, 9.2, 257, Infinity].map(fontSize => ({ fontSize }))]) {
+    assert.throws(() => validateBoard({ ...before, nodes: [{ ...gateway, ...patch }, worker] }), /typeface|fontSize/);
+    assert.throws(() => validateBoard({ ...before, edges: [{ ...arrow, ...patch }] }), /typeface|fontSize/);
+  }
+});
