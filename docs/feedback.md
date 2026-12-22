@@ -18,4 +18,8 @@ Append dated entries with stable IDs, the observed context, user intent and trac
 
 The user chose Instrument UI going forward. This supersedes the exploratory wording in F02. Finish the in-flight batch and land the current board baseline. Pause unrelated pickups for [one coordinated migration](https://github.com/victoryforphil/vic-jam/issues/32), then resume the queue after review, testing and merge. Keep existing boards usable throughout. Formatting must travel with the JSON.
 
-The approved reference has dark controls, a light dotted canvas, a top file bar, shared shape and connector formatting, floating drawing and zoom tools, and a bottom status bar. Full dark mode remains a separate request.
+The approved reference has dark controls, a light dotted canvas, a top file bar, shared shape and connector formatting, floating drawing and zoom tools, and a bottom status bar. See the F04 follow-up below for the night appearance.
+
+### 2026-12-21 · F04 grid and full dark mode
+
+FigJam’s grid in dark mode is a specific pain point. Include [#34](https://github.com/victoryforphil/vic-jam/issues/34) in the [Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32). Keep the grid visible but quiet as the board pans and zooms. Day and night should feel coherent across the canvas, labels, connectors, controls, menus, sidebars, focus and dialogs. Preserve user colors and content. Verify both appearances on web and Tauri with screenshots.

@@ -82,7 +82,7 @@ Initial audit on 2026-12-21: 26 issues, 38 native blocked-by relationships, zero
 
 ### Field feedback
 
-Consult [Product feedback](../feedback.md) before each generation. After the current batch and #3, prioritize a single Instrument UI migration before resuming unrelated issues. Use Instrument Button, Toolbar, StatusBar, typography and theme tokens throughout the shell. Reserve custom controls for canvas hit targets and geometry. Keep the working board and storage keys intact. Persist formatting in the board model, including on connector labels. Each issue separates the request from proposed verification.
+Consult [Product feedback](../feedback.md) before each generation. After the current batch and #3, prioritize a single Instrument UI migration before resuming unrelated issues. Use Instrument Button, Toolbar, StatusBar, typography and theme tokens throughout the shell. Reserve custom controls for canvas hit targets and geometry. Include #34 in the same migration. Verify the grid during pan and zoom in both appearances. Keep the working board and storage keys intact. Persist formatting in the board model, including on connector labels. Each issue separates the request from proposed verification.
 
 - [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31)
 - [#32 Approved Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32)
