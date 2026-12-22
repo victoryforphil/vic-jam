@@ -6,7 +6,18 @@ Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or
 
 **Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
-![A visual RFC with connected services and a labeled request](docs/verification/board.png)
+Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file. The **Appearance** icon at the top right switches between System, Light and Dark for this device.
+
+![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
+
+<details>
+<summary>Night canvas, narrow layout and desktop views</summary>
+
+![Night appearance and grid](docs/verification/board-dark.png)
+
+[Phone-width view](docs/verification/board-narrow.png) · [Tauri day](docs/verification/board-native.png) · [Tauri night](docs/verification/board-native-dark.png) · [Zoomed-out grid](docs/verification/board-grid.png)
+</details>
+
 
 - [Human Requests](docs/human-requests.md) records the product scope and priority order.
 - [Product feedback](docs/feedback.md) carries field feedback across generations.

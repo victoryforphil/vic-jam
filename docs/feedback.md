@@ -23,3 +23,11 @@ The approved reference has dark controls, a light dotted canvas, a top file bar,
 ### 2026-12-21 · F04 grid and full dark mode
 
 FigJam’s grid in dark mode is a specific pain point. Include [#34](https://github.com/victoryforphil/vic-jam/issues/34) in the [Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32). Keep the grid visible but quiet as the board pans and zooms. Day and night should feel coherent across the canvas, labels, connectors, controls, menus, sidebars, focus and dialogs. Preserve user colors and content. Verify both appearances on web and Tauri with screenshots.
+
+### 2026-12-21 · F06 quality of interaction
+
+While trying the editor the user found the interface rough and asked for a more refined, mature and smoother experience. Carry this expectation into future generations. Keep familiar locations, editing speed and existing boards intact. Track the first pass with [#32](https://github.com/victoryforphil/vic-jam/issues/32) and [the Instrument UI migration](https://github.com/victoryforphil/vic-jam/pull/43). Recheck visual hierarchy and real gestures at desktop and narrow widths in both appearances.
+
+### 2026-12-21 · F07 settings
+
+Give Vic Jam a discoverable FigJam-like home for document settings, theme and related options. Distinguish changes to the board from personal preferences. A theme change must never change shared content. [#45 Settings](https://github.com/victoryforphil/vic-jam/issues/45) follows the shell and theme migration.

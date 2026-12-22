@@ -89,3 +89,4 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 - [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
 - [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
 - [#37 Consistent rich text across canvas elements](https://github.com/victoryforphil/vic-jam/issues/37)
+- [#45 Document settings and personal preferences](https://github.com/victoryforphil/vic-jam/issues/45) uses the shared Instrument UI shell and local appearance preference.
