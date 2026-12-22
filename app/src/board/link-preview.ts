@@ -1,7 +1,18 @@
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
+import { boundedRaster } from "./preview-raster.ts";
+
+const WIKIMEDIA = "upload.wikimedia.org";
+const YOUTUBE_IMAGES = "i.ytimg.com";
+const VIMEO_IMAGES = "i.vimeocdn.com";
+
+type Provider = { endpoint: string } & (
+  | { name: "GitHub"; imageHost?: never }
+  | { name: "Wikipedia" | "Vimeo"; imageHost: string }
+  | { name: "YouTube"; imageHost: string; videoId: string }
+);
 
 // Never request the pasted URL. Build a read-only API path from a public identifier.
-export function provider(source: string) {
+export function provider(source: string): Provider | undefined {
   const url = website(source);
   if (!url || url.port) return;
   if (url.hostname === "github.com" && /^\/[\w-]+\/[\w.-]+\/?$/.test(url.pathname)) {
@@ -10,8 +21,25 @@ export function provider(source: string) {
   if (url.hostname === "en.wikipedia.org" && /^\/wiki\/[^/]+$/.test(url.pathname)) {
     const article = url.pathname.slice(6);
     if (!/:|%2f|%5c|%3a/i.test(article)) {
-      return { name: "Wikipedia", endpoint: "https://en.wikipedia.org/api/rest_v1/page/summary/" + article };
+      return { name: "Wikipedia", endpoint: "https://en.wikipedia.org/api/rest_v1/page/summary/" + article,
+        imageHost: WIKIMEDIA };
     }
+  }
+  if (url.hostname === "www.youtube.com" || url.hostname === "youtube.com" || url.hostname === "youtu.be") {
+    const watchIds = url.searchParams.getAll("v");
+    const id = url.hostname === "youtu.be" ? url.pathname.slice(1) :
+      url.pathname === "/watch" && watchIds.length === 1 ? watchIds[0] : "";
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+    const video = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
+    return { name: "YouTube", endpoint: `https://www.youtube.com/oembed?url=${video}&format=json`,
+      imageHost: YOUTUBE_IMAGES, videoId: id };
+  }
+  if ((url.hostname === "vimeo.com" || url.hostname === "www.vimeo.com") && !url.searchParams.has("h")) {
+    const id = /^\/([1-9][0-9]{0,11})\/?$/.exec(url.pathname)?.[1];
+    if (!id) return;
+    const video = encodeURIComponent(`https://vimeo.com/${id}`);
+    return { name: "Vimeo", endpoint: `https://vimeo.com/api/oembed.json?url=${video}&width=480`,
+      imageHost: VIMEO_IMAGES };
   }
 }
 
@@ -39,17 +67,31 @@ async function read(url: string, signal: AbortSignal, limit: number, types: stri
   }
 }
 
-async function thumbnail(source: unknown, signal: AbortSignal) {
-  if (typeof source !== "string") return;
+function imageEndpoint(api: Provider, source: unknown) {
+  if (!api.imageHost || typeof source !== "string") return;
   const url = website(source);
-  if (url?.origin !== "https://upload.wikimedia.org" || !url.pathname.startsWith("/wikipedia/") || url.search) return;
-  const blob = await read(url.href, signal, 256 * 1024, ["image/jpeg", "image/png"]);
-  const bytes = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
-  if (!(bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) &&
-      !(bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71)) return;
+  if (!url || url.origin !== `https://${api.imageHost}`) return;
+  switch (api.name) {
+    case "Wikipedia":
+      if (!url.pathname.startsWith("/wikipedia/") || url.search) return;
+      break;
+    case "YouTube":
+      if (url.pathname !== `/vi/${api.videoId}/hqdefault.jpg`) return;
+      break;
+    case "Vimeo":
+      if (!/^\/video\/[0-9][a-z0-9_-]{0,149}(?:\.jpg)?$/.test(url.pathname)) return;
+      break;
+  }
+  // Vimeo can include a region query. Only the validated asset path is needed.
+  return url.origin + url.pathname;
+}
+
+async function thumbnail(endpoint: string, signal: AbortSignal) {
+  const blob = await read(endpoint, signal, 256 * 1024, ["image/jpeg", "image/png"]);
+  if (!boundedRaster(new DataView(await blob.arrayBuffer()), blob.type) || signal.aborted) return;
   const bitmap = await createImageBitmap(blob);
   try {
-    if (bitmap.width < 140 || bitmap.height < 60) return;
+    if (signal.aborted) return;
     const canvas = document.createElement("canvas");
     canvas.width = 420;
     canvas.height = 180;
@@ -68,9 +110,28 @@ export async function loadPreview(source: string, signal: AbortSignal): Promise<
   if (!api) return;
   const body = await read(api.endpoint, signal, 64 * 1024, ["application/json"]);
   const data = JSON.parse(await body.text());
-  const title = previewText(data?.title ?? data?.full_name, 160);
-  const description = previewText(data?.extract ?? data?.description, 320);
-  const image = api.name === "Wikipedia"
-    ? await thumbnail(data?.thumbnail?.source, signal).catch(() => undefined) : undefined;
-  if (title || description || image) return { title, description, image };
+  let title: string | undefined;
+  let description: string | undefined;
+  let image: string | undefined;
+  switch (api.name) {
+    case "GitHub":
+      title = previewText(data?.full_name, 160);
+      description = previewText(data?.description, 320);
+      break;
+    case "Wikipedia":
+      title = previewText(data?.title, 160);
+      description = previewText(data?.extract, 320);
+      image = imageEndpoint(api, data?.thumbnail?.source);
+      break;
+    default:
+      // A truncated private oEmbed response can still contain a thumbnail URL.
+      title = previewText(data?.title, 160);
+      if (data?.type !== "video" || !title) return;
+      const author = previewText(data?.author_name, 150);
+      description = author && `By ${author}`;
+      image = imageEndpoint(api, data?.thumbnail_url);
+  }
+  // A blocked, missing or invalid image must not throw away usable metadata.
+  const raster = image && await thumbnail(image, signal).catch(() => undefined);
+  if (title || description || raster) return { title, description, image: raster };
 }

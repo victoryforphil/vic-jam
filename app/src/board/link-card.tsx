@@ -67,7 +67,7 @@ export function LinkActions({ node, apply, remove }: {
       <Button variant="ghost" onClick={() => apply({ preview: undefined, height: 68 })}>Remove preview</Button>
     ) : api ? (
       <Button variant="ghost" disabled={status === "loading"} onClick={load}
-        title={`Contact ${api.name} for public details${api.name === "Wikipedia" ? " and Wikimedia for an image" : ""}. Save them on this board.`}>
+        title={`Contact ${api.name} for public details${api.imageHost ? ` and ${api.imageHost} for a thumbnail` : ""}. Save them on this board.`}>
         {status === "loading" ? "Loading…" : status === "failed" ? "Unavailable · Retry" : `Load ${api.name} preview`}
       </Button>
     ) : <span>Link only</span>}
