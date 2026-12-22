@@ -32,7 +32,7 @@ Select multiple shapes or Pen paths, then right-click and choose **Group** or pr
 
 Right-click a selected item to move its layer without losing the selection. **Ctrl/⌘ + ]** brings it forward, **Ctrl/⌘ + [** sends it backward, and **]** or **[** moves it to the front or back. Each command stays within the selected shapes’ or section frames’ sibling stack. Connectors stay attached and above section backgrounds. The order is saved with the board.
 
-Right-click [empty canvas](docs/verification/context-canvas.png) or an object and choose **Start arrow here** or **Start yarn here**, then click to finish. An end on the canvas stays at that spot. On objects, arrows dock to a side; yarn docks near a port or pins to the spot you click. **Esc** cancels the preview. Use **Connect right** to create a neighboring shape instead, or right-click a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
+Right-click empty canvas or a section for [**Create**](docs/verification/create-menu.png): shapes, lines and sections appear where you clicked. Each category row repeats the last one you used there, and **▸** or **→** opens the others. For a connector choose **Lines**, then click to finish; on an object, choose **Start arrow here** or **Start yarn here**. An end on the canvas stays at that spot. On objects, arrows dock to a side; yarn docks near a port or pins to the spot you click. **Esc** cancels the preview. Use **Connect right** to create a neighboring shape instead, or right-click a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
 
 Paste one HTTP(S) URL on the canvas to add a [movable link card](docs/verification/link-cards.png). Drag the card or use its arrow to open the source. Paste in a label still inserts text. A copied image takes precedence over its source URL. **The full URL, including query and fragment, travels with the editable board.** Remove private information before sharing.
 
@@ -46,13 +46,13 @@ Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it
 
 Open the **File menu** with the down arrow beside the board name. **Save JSON** (**Ctrl/⌘ + S**) writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
-For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
+For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.
 
-To point reviewers at one decision, right-click a section title and choose [**Copy link to section**](docs/verification/section-link.gif), or select the section and choose [**Share**](docs/verification/section-link-share.png) from the file menu. The link [opens at that section](docs/verification/section-link-review.png) and keeps working after you rename, move or nest it elsewhere. It is the same read-only link with a starting point, so reviewers can still see the whole board. If no link exists yet, Share asks you to create one first. [Phone width](docs/verification/section-link-narrow.png) · [Desktop](docs/verification/section-link-tauri.png)
+To point reviewers at one decision, right-click a section title and choose [**Copy section review link**](docs/verification/section-link.gif), or select the section and choose [**Share**](docs/verification/section-link-share.png) from the file menu. The link [opens at that section](docs/verification/section-link-review.png) and keeps working after you rename, move or nest it elsewhere. It is the same read-only link with a starting point, so reviewers can still see the whole board. If no link exists yet, Share asks you to create one first. [Phone width](docs/verification/section-link-narrow.png) · [Desktop](docs/verification/section-link-tauri.png)
 
 Agents can [read graph v1, preview validated edits and commit a labeled connected shape](docs/designs/agent-interface.md) through the same private board service. Viewer and owner grants remain separate; revisions and retained request IDs protect human edits and retries. The executable loopback example uses only synthetic data.
 
-**Desktop sharing (macOS and Linux):** Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
+**Desktop sharing (macOS and Linux):** Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create review link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 
@@ -107,6 +107,12 @@ The charcoal canvas uses gray dots and connectors. Changing appearance keeps the
 - [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.
 - [Setup record](docs/designs/scaffold.md) covers provenance, verification and limitations.
 
+## Get started with an agent
+
+Run `./cli/vicjam.mts --help` from the checkout (Node ≥22.19, no install). Start with the [board-files skill](.agents/skills/vicjam-board-files/SKILL.md) to inspect, validate, edit and reopen a synthetic `.vicjam.json` without publishing it.
+
+For published boards, load the [board-operations skill](.agents/skills/vicjam-board-operations/SKILL.md). The [MCP client guide](docs/agent-clients/README.md) has copyable configs for OMP, Pi, Codex, Claude Code and OpenCode2, plus a loopback-only rehearsal. Hosted use is a separate opt-in; site Access and board grants serve different purposes.
+
 ## Run it
 
 Use Node.js 24 and Rust 1.95. Install the platform's [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the desktop build.
@@ -149,4 +155,5 @@ The gateway serves `app/dist` and `/api` at `http://127.0.0.1:8787`. `BRIDGE_BIN
 | `app/src-tauri` | Native shell, Save/Open dialogs and demo bridge |
 | `app/src/bridge.ts` | Transport selection and shared response validation |
 | `app/src/components/instrument` | Shared React source installed by the Instrument UI shadcn registry |
-| `.agent/skills` | Agent workflows for the bridge, desktop, Compose and workspace UI |
+| `.agent/skills` | Contributor workflows for the bridge, desktop, Compose and workspace UI |
+| `.agents/skills` | Reusable product skills for board files and board operations |

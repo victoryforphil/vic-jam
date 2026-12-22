@@ -1,0 +1,13 @@
+{
+  "settings": { "autoAuth": false, "sampling": false },
+  "mcpServers": {
+    "vicjam": {
+      "url": "http://127.0.0.1:48765/mcp",
+      "lifecycle": "eager",
+      "headers": {
+        "X-Vic-Jam-Board-ID": "${VICJAM_MCP_BOARD_ID}",
+        "Authorization": "${VICJAM_MCP_AUTHORIZATION}"
+      }
+    }
+  }
+}

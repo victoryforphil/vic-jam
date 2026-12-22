@@ -73,6 +73,8 @@ import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { linkCardHeight, website } from "./links";
 import { ContextMenu } from "./context-menu";
+import type { CreateCategory, CreateEntry } from "./create-menu";
+import { rememberCreated } from "./create-preference";
 import { downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
 import { SectionExport, type ExportAction } from "./section-export";
@@ -89,8 +91,8 @@ import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
-import { ShapeLibrary, SymbolArt, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
-import { isIcon, replacement, shapeAsset, shapeId, shapeSize } from "./shapes";
+import { ShapeArt, ShapeLibrary, SymbolArt, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
+import { isIcon, replacement, shapeAsset, shapeId, shapeKind, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
 
 type Camera = Point & { zoom: number };
@@ -103,6 +105,8 @@ type Connection = {
   reconnect?: { edge: BoardEdge; end: EdgeEnd };
   /** From the pointer to the center of the pin it grabbed. */
   grip: Point;
+  /** Runs once a new connector is saved. */
+  done?: () => void;
 };
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
@@ -162,7 +166,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [upload, setUpload] = useState<ImageUpload>();
-  const [share, setShare] = useState<false | "open" | "copy">(false);
+  const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const [exportAction, setExportAction] = useState<ExportAction>();
@@ -177,6 +181,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
+  const [ghost, setGhost] = useState<CreateEntry>();
   const connection = drag?.kind === "connect" ? drag : undefined;
   const cursor = connection?.quick ? local(pos, cam) : pos;
   const delta = drag ? difference(cursor, drag.start) : zero;
@@ -234,7 +239,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setPicker(undefined);
     endDrag();
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     edit("");
     select();
   }
@@ -285,13 +290,17 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }, []);
 
   // Compact presets apply to shapes; sections keep their own size and translucent fill.
-  function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
+  function draftShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
     const presets = compact && type !== "section";
     // Library shapes have natural sizes of their own.
     if (presets && ["box", "ellipse", "diamond"].includes(type)) size ??= shape.size;
     const node = type === "section" ? makeNode(type, at, size?.width, size?.height) : makeShape(type, at, size);
     if (presets) node.fill = shape.fill;
-    add(node);
+    return node;
+  }
+
+  function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
+    add(draftShape(type, at, size));
   }
 
   function add(node: BoardNode, connection?: BoardEdge) {
@@ -474,7 +483,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     endDrag();
     setPicker(undefined);
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     if (id !== undefined && !selection.has(id)) select(id);
     setContext({ at, origin });
   }
@@ -534,11 +543,52 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
   }
 
-  function startConnection(route: "straight" | "yarn", at: Point, node?: BoardNode) {
+  function startConnection(route: "straight" | "yarn", at: Point, node?: BoardNode, done?: () => void) {
     const start = local(at, cam);
     choose();
     setPos(at);
-    setDrag({ kind: "connect", start, fixed: endpointAt(node, start, cam.zoom, route), route, quick: true, grip: zero });
+    setDrag({ kind: "connect", start, fixed: endpointAt(node, start, cam.zoom, route), route, quick: true, grip: zero, done });
+  }
+
+  function createCategories(at: Point, node?: BoardNode): CreateCategory[] {
+    const origin = local(at, cam);
+    const shapeEntry = (category: string, type: string, name?: string): CreateEntry => {
+      const asset = shapeAsset(shapeKind(type));
+      const art = shapeAsset({ type: "symbol", symbol: type === "box" ? "rectangle" : type });
+      const label = name ?? (asset ?? art)!.name;
+      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : undefined;
+      const draft = draftShape(type, origin);
+      return {
+        id: type, label, action: `Place ${label}`,
+        icon: Icon ? <Icon /> : <ShapeArt asset={art!} />,
+        ghost: <div className={"create-ghost" + (Icon ? " section-ghost" : "")}
+          style={{ left: draft.x, top: draft.y, width: draft.width, height: draft.height }}>
+          {art && <ShapeArt asset={art} />}
+        </div>,
+        run: () => { placeShape(type, origin); rememberCreated(category, type); },
+      };
+    };
+    const lineEntry = (route: "straight" | "yarn", label: string): CreateEntry => {
+      const Icon = routeActions[route].icon;
+      return {
+        id: route, label, action: `Start ${label}`, icon: <Icon />,
+        ghost: <svg className="wires" width="1" height="1">
+          <circle className="snap" cx={origin.x} cy={origin.y} r={5 / cam.zoom} />
+          <path className="line preview" d={`M${origin.x} ${origin.y}l${64 / cam.zoom} ${-32 / cam.zoom}`} />
+        </svg>,
+        run: () => startConnection(route, at, node, () => rememberCreated("lines", route)),
+      };
+    };
+    const group = (id: string, label: string, types: string[]) =>
+      ({ id, label, entries: types.map(type => shapeEntry(id, type)) });
+    return [
+      { id: "basic", label: "Basic", entries: [shapeEntry("basic", "box", "Rectangle"), shapeEntry("basic", "rounded-rectangle")] },
+      group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]),
+      { id: "lines", label: "Lines", entries: [lineEntry("straight", "Arrow"), lineEntry("yarn", "Yarn")] },
+      { id: "sections", label: "Sections", entries: [shapeEntry("sections", "section", "Section")] },
+      group("flowchart", "Flowchart", ["document", "predefined-process", "delay"]),
+      group("callouts", "Callouts", ["speech-bubble", "note", "annotation"]),
+    ];
   }
 
   function contextMenu(at: Point) {
@@ -575,16 +625,16 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     ]} />;
     if (active?.type === "section") {
       const count = subtree(board, active.id).size - 1;
-      return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
+      return <ContextMenu at={at} label="Section actions" close={closeContext}
+        create={{ categories: createCategories(at, active), preview: setGhost }} actions={[
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
-        { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
+        { label: "Copy section review link", icon: Link2, run: () => setShare({ sectionId: active.id, copyNow: true }) },
         { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
         { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
-        ...starts,
         ...layers,
         { ...deleteItem, label: "Delete Section Only" },
         { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
@@ -609,13 +659,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       })),
       deleteItem,
     ]} />;
-    return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
-      ...tools.slice(2, 5).map(([kind, icon, name]) => ({
-        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind, local(at, cam)),
-      })),
-      ...starts,
-      ...(nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
-    ]} />;
+    return <ContextMenu at={at} label="Canvas actions" close={closeContext}
+      create={{ categories: createCategories(at), preview: setGhost }} actions={
+        nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []} />;
   }
 
   useEffect(() => {
@@ -802,7 +848,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     setPicker(undefined);
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     if (tool === "symbol" ? !armed : library) choose();
     const start = local(point(e), cam);
     setPos(start);
@@ -911,7 +957,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
   }
 
-  function finishConnection({ fixed, route, grip, quick, reconnect }: Connection, end: Point, moved: boolean) {
+  function finishConnection({ fixed, route, grip, quick, reconnect, done }: Connection, end: Point, moved: boolean) {
     if (quick) didDrag.current = true;
     else if (!moved) {
       if (!reconnect && "node" in fixed) extend(fixed.node, fixed.side, undefined, "box", route, fixed.pin);
@@ -953,6 +999,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       const edge = existing || { ...makeEdge(from, fromSide, to, toSide, route), fromPin, toPin };
       if (!existing) commit({ type: "connect", edge });
       select(edge.id);
+      done?.();
     }
     setTool("select");
   }
@@ -1273,6 +1320,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               {connection?.route !== "yarn" && <circle className="snap" cx={preview.moving.x} cy={preview.moving.y} r={6 / cam.zoom} />}
             </svg>
           )}
+          {context && ghost?.ghost}
           {drag?.kind === "create" && (
             <div
               className="ghost"
@@ -1348,8 +1396,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
-          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
-            aria-expanded={!!share} onClick={() => setShare(share ? false : "open")}>
+          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" aria-haspopup="dialog"
+            aria-expanded={!!share} onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -1358,10 +1406,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       </header>
       )}
       {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
-        section={active?.type === "section" ? active : undefined} copyNow={share === "copy"} close={() => {
-        setShare(false);
-        if (share === "copy") canvas.current?.focus({ preventScroll: true });
-        else (fileTrigger.current ?? shareButton.current)?.focus();
+        section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow} close={() => {
+        setShare(undefined);
+        const target = share.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
+        target?.focus({ preventScroll: true });
       }} save={doc.save} />}
 
       {noted && (

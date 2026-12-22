@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "vicjam": {
+      "url": "http://127.0.0.1:48765/mcp",
+      "exposure": "direct",
+      "timeout": 8,
+      "headers": {
+        "X-Vic-Jam-Board-ID": "${VICJAM_MCP_BOARD_ID}",
+        "Authorization": "${VICJAM_MCP_AUTHORIZATION}"
+      }
+    }
+  }
+}
