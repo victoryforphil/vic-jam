@@ -35,7 +35,7 @@ Use `newOwnerToken()` to generate the initial grant and `boardService()` to crea
 
 ### Review a board
 
-The editor starts with a local draft. Opening Share checks for an existing link without uploading edits. **Create link** publishes the current board and assigns a fresh 256-bit viewer credential. **Copy link** copies a URL with the board ID and viewer credential in the fragment. A selectable field appears when the clipboard is unavailable. Treat the URL as sensitive, including in browser history and screenshots.
+The editor starts with a local draft. Opening Share checks for an existing link without uploading edits. **Create review link** publishes the current board and assigns a fresh 256-bit viewer credential. **Copy review link** copies a URL with the board ID and viewer credential in the fragment. A selectable field appears when the clipboard is unavailable. Treat the URL as sensitive, including in browser history and screenshots.
 
 Reviewers need both site access and the link. Sign in to the protected site first if required. The viewer sends the credential only as a bearer header to the configured service. The Worker stores SHA-256 digests in the board’s Durable Object and checks the viewer digest before reading the document. A missing, wrong or revoked grant gives no document. Keep request bodies, authorization headers and URL fragments out of logs.
 
@@ -49,7 +49,7 @@ The owner profile keeps its credentials in separate local storage scoped by serv
 
 A section link is the review link plus a target: `#view=<board>.<viewer token>&at=<section ID>`. The ID is percent-encoded and stays in the fragment, so neither the target nor the credential reaches a server log. The URL never contains the section title.
 
-- **Access and navigation are separate.** The target adds and removes no access. Anyone holding a section link can view the whole published board. Copying makes one `GET /viewer` and never writes. With no active link, Share opens with the section named and leaves **Create link** to the owner. A section missing from the published revision needs **Publish revision** first.
+- **Access and navigation are separate.** The target adds and removes no access. Anyone holding a section link can view the whole published board. Copying makes one `GET /viewer` and never writes. With no active link, Share opens with the section named and leaves **Create review link** to the owner. A section missing from the published revision needs **Publish revision** first.
 - **Grant first, target second.** The viewer loads the board with its credential before looking up the section. Missing, wrong and revoked grants show the same message whether or not the section exists, without echoing the target.
 - **Stable by ID.** Rename, move and reparent keep the link working once published. A deleted or unknown target opens the whole board with a dismissible notice. Revoking the board link revokes every section link made from it, and a replacement link does not revive them.
 

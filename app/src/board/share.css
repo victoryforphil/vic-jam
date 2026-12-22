@@ -1,18 +1,24 @@
 .jam .surface.share {
-  width:min(350px,calc(100vw - 24px)); max-height:calc(100vh - 80px);
-  overflow:auto; padding:12px 16px; line-height:1.45;
+  display:none; position:fixed; inset:56px 12px auto auto; margin:0;
+  width:min(350px,calc(100vw - 24px)); max-height:calc(100dvh - 80px);
+  overflow:hidden; padding:0; line-height:1.45;
 }
-.share-row,.share-actions,.share-file { display:flex; align-items:center; gap:8px }
+.jam .surface.share[open] { display:flex; flex-direction:column; align-items:stretch; gap:0 }
+.share::backdrop { background:#0002 }
+.share-header { padding:8px 12px 6px 16px }
+.share-body { overflow:auto; padding:2px 16px 12px; min-height:0 }
+.share h2,.share h3,.share h4 { margin:0; font-weight:600 }
+.share h2 { font-size:16px; flex:1 }
+.share h3,.share h4 { font-size:14px }
+.share p { color:var(--iu-text-2); margin:6px 0 8px }
+.share-row,.share-actions { display:flex; align-items:center; gap:8px }
 .share-actions { flex-wrap:wrap; gap:5px }
-.share-row strong,.share-file span { flex:1 }
-.share-row > svg { color:#9ad5ff }
-.share-file { border-top:1px solid var(--iu-line-control); margin-top:14px; padding-top:10px }
+.share-target,.share-file { border-top:1px solid var(--iu-line-control); margin-top:12px; padding-top:8px }
+.share-target { margin-bottom:6px }
+.share-target h4 span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.share-target svg { flex-shrink:0 }
+.share-file span { flex:1; color:var(--iu-text-2) }
 .share input { width:100%; padding:5px }
-.jam .share .share-section { color:var(--iu-text-1) }
-.share-section strong { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.jam .share-target { border-bottom:1px solid var(--iu-line-control); margin-bottom:12px; padding-bottom:12px }
-.jam .share .share-target p:first-child { margin-top:0 }
-.jam .share .share-target [role=status] { margin-bottom:0 }
 .jam .link-target { top:62px; left:50%; transform:translateX(-50%); z-index:2; max-width:calc(100vw - 24px) }
 .link-target p { margin:0; padding:4px 8px; line-height:1.4 }
 .link-target .iu-button { flex-shrink:0 }

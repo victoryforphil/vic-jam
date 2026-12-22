@@ -161,7 +161,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [upload, setUpload] = useState<ImageUpload>();
-  const [share, setShare] = useState<false | "open" | "copy">(false);
+  const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const [exportAction, setExportAction] = useState<ExportAction>();
@@ -233,7 +233,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setPicker(undefined);
     endDrag();
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     edit("");
     select();
   }
@@ -473,7 +473,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     endDrag();
     setPicker(undefined);
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     if (id !== undefined && !selection.has(id)) select(id);
     setContext({ at, origin });
   }
@@ -578,7 +578,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
-        { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
+        { label: "Copy section review link", icon: Link2, run: () => setShare({ sectionId: active.id, copyNow: true }) },
         { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
@@ -801,7 +801,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     setPicker(undefined);
     setHelp(undefined);
-    setShare(false);
+    setShare(undefined);
     if (tool === "symbol" ? !armed : library) choose();
     const start = local(point(e), cam);
     setPos(start);
@@ -1334,8 +1334,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
-          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
-            aria-expanded={!!share} onClick={() => setShare(share ? false : "open")}>
+          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" aria-haspopup="dialog"
+            aria-expanded={!!share} onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -1344,10 +1344,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       </header>
       )}
       {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
-        section={active?.type === "section" ? active : undefined} copyNow={share === "copy"} close={() => {
-        setShare(false);
-        if (share === "copy") canvas.current?.focus({ preventScroll: true });
-        else (fileTrigger.current ?? shareButton.current)?.focus();
+        section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow} close={() => {
+        setShare(undefined);
+        const target = share.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
+        target?.focus({ preventScroll: true });
       }} save={doc.save} />}
 
       {noted && (
