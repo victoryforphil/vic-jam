@@ -860,7 +860,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       place("box", "Box", "new shape rectangle square", <BoxIcon />);
       place("section", "Section", "new frame area", <SectionIcon />);
       for (const group of searchShapes("")) for (const asset of group.assets) {
-        place(asset.id, asset.name, ["shape symbol", group.name, ...asset.aliases, ...asset.aws ?? []].join(" "), <ShapeArt asset={asset} />);
+        place(asset.id, asset.name, ["shape symbol", group.name, ...asset.aliases, ...asset.aws ?? []].join(" "), <ShapeArt asset={asset} className="command-shape" />);
       }
 
       // Unavailable exports stay listed, so it is clear what they need.
