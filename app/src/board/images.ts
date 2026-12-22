@@ -78,12 +78,13 @@ export function resized(node: BoardNode, delta: Point, corner: Corner = "se") {
     return { width: size, height: size };
   }
   if (node.type === "path") return { width: Math.max(1, node.width + delta.x), height: Math.max(1, node.height + delta.y) };
-  if (!node.assetId) return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
+  if (!node.assetId && node.type !== "drawing") return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
   const { width, height } = node;
   const box = bounds(node), mat = node.x - box.x;
   const west = corner.endsWith("w"), north = corner.startsWith("n");
   const distance = (west ? -delta.x : delta.x) * box.width + (north ? -delta.y : delta.y) * box.height;
-  const scale = Math.max(48 / Math.min(width, height), 1 + distance / (box.width ** 2 + box.height ** 2));
+  const minScale = node.type === "drawing" ? 8 / Math.max(width, height) : 48 / Math.min(width, height);
+  const scale = Math.max(minScale, 1 + distance / (box.width ** 2 + box.height ** 2));
   return {
     width: width * scale, height: height * scale,
     x: box.x + mat * scale + (west ? box.width * (1 - scale) : 0),

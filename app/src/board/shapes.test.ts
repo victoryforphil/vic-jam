@@ -22,10 +22,11 @@ const board: Board = validateBoard({ ...createBoard("Mixed", "mixed"), nodes, ed
 ] });
 const first = (query: string) => searchShapes(query)[0]?.assets[0]?.id;
 
-test("the bundled library matches the 103 shipped assets", () => {
+test("the picker includes the native Box alongside the 103 shipped assets", () => {
   assert.equal(readFileSync(new URL("shape-assets.ts", import.meta.url), "utf8"), bundle());
   assert.equal(assets.length, 103);
-  assert.equal(searchShapes("").reduce((sum, group) => sum + group.assets.length, 0), 103);
+  assert.equal(searchShapes("").reduce((sum, group) => sum + group.assets.length, 0), 104);
+  assert.equal(first("box"), "box");
 });
 
 test("search covers names, synonyms, several words and AWS services", () => {

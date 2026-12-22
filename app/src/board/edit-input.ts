@@ -3,7 +3,8 @@ import type { Edit } from "./model.ts";
 const fields: Record<Edit["type"], readonly string[]> = {
   create: ["node"], connect: ["edge"], move: ["id", "x", "y"], reorderNodes: ["ids"],
   label: ["id", "label"], delete: ["id"], updateNode: ["id", "patch"],
-  updateEdge: ["id", "patch"], title: ["title"],
+  updateEdge: ["id", "patch"], title: ["title"], saveDrawing: ["drawing"],
+  renameDrawing: ["id", "name"], toggleShapeFave: ["key"],
 };
 
 // Check untyped JSON envelopes before passing them to the model's atomic editor.

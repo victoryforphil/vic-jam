@@ -5,6 +5,7 @@ import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
+  BookmarkPlus,
   BringToFront,
   Check,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Download,
   FolderOpen,
   FileJson,
+  History,
   Link2,
   Maximize,
   Minus,
@@ -88,7 +90,9 @@ import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
-import { ShapeLibrary, SymbolArt, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
+import { DrawingArt, ShapeLibrary, SymbolArt, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
+import { captureDrawing, drawingKey, drawingSources } from "./custom-drawings";
+import { DrawingName } from "./drawing-name";
 import { isIcon, replacement, shapeAsset, shapeId, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
 
@@ -135,6 +139,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
   const [library, setLibrary] = useState<LibraryMode>();
+  const [libraryOrigin, setLibraryOrigin] = useState<Point>();
+  const [namingDrawing, nameDrawing] = useState<BoardNode[]>();
   // The library shape waiting to be placed.
   const [armed, arm] = useState<string>();
   const [tool, setTool] = useState<Tool>("select");
@@ -175,7 +181,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   // The notes panel narrows the canvas, so measure it rather than the window.
   const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
-  const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
+  const [context, setContext] = useState<{ at: Point; world: Point; origin: HTMLElement | SVGElement; recent?: boolean }>();
+  const drawings = useMemo(() => new Map(board.customDrawings?.map(drawing => [drawing.id, drawing])), [board.customDrawings]);
   const connection = drag?.kind === "connect" ? drag : undefined;
   const cursor = connection?.quick ? local(pos, cam) : pos;
   const delta = drag ? difference(cursor, drag.start) : zero;
@@ -196,7 +203,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const edge = board.edges.find((e) => e.id === selected);
   const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
-  const formatTarget = active?.assetId || active?.type === "link" || active?.type === "path" ? undefined : active ?? edge;
+  const formatTarget = active?.assetId || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
       const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
@@ -229,6 +236,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setPenDraft([]);
     reshape("");
     setLibrary(next === "symbol" ? "place" : undefined);
+    setLibraryOrigin(undefined);
+    nameDrawing(undefined);
     arm(undefined);
     setPicker(undefined);
     endDrag();
@@ -284,23 +293,30 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }, []);
 
   // Compact presets apply to shapes; sections keep their own size and translucent fill.
-  function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
+  function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, instant = false) {
+    const drawing = board.customDrawings?.find(item => drawingKey(item.id) === type);
+    if (drawing) {
+      const factor = size ? Math.min(size.width / drawing.width, size.height / drawing.height) : 1;
+      const node = makeNode("drawing", at, drawing.width * factor, drawing.height * factor);
+      add({ ...node, fill: undefined, drawingId: drawing.id }, undefined, instant);
+      return;
+    }
     const presets = compact && type !== "section";
     // Library shapes have natural sizes of their own.
     if (presets && ["box", "ellipse", "diamond"].includes(type)) size ??= shape.size;
     const node = type === "section" ? makeNode(type, at, size?.width, size?.height) : makeShape(type, at, size);
     if (presets) node.fill = shape.fill;
-    add(node);
+    add(node, undefined, instant);
   }
 
-  function add(node: BoardNode, connection?: BoardEdge) {
+  function add(node: BoardNode, connection?: BoardEdge, instant = false) {
     const edits = placementEdits(doc.current, node);
     if (connection) doc.createConnected(edits, connection);
     else commit(...edits);
     choose();
     select(node.id);
-    if (node.type !== "link") edit(node.id);
-    reveal(node);
+    if (!instant && node.type !== "link" && node.type !== "drawing") edit(node.id);
+    if (!instant) reveal(node);
   }
 
   function reveal(node: BoardNode) {
@@ -399,8 +415,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
 
   /** Text on most shapes, points on a path. */
   function openItem(id: string) {
-    if (byId.get(id)?.type === "path") reshape(id);
-    else edit(id);
+    const node = byId.get(id);
+    if (node?.type === "path") reshape(id);
+    else if (node?.type !== "drawing") edit(id);
   }
 
   function remove() {
@@ -423,7 +440,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     canvas.current?.focus({ preventScroll: true });
     if (library === "place") {
-      arm(id);
+      if (libraryOrigin) placeShape(id, libraryOrigin, undefined, true);
+      else arm(id);
       return;
     }
     setLibrary(undefined);
@@ -475,7 +493,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setHelp(undefined);
     setShare(undefined);
     if (id !== undefined && !selection.has(id)) select(id);
-    setContext({ at, origin });
+    if (libraryOrigin) {
+      setLibrary(undefined);
+      setLibraryOrigin(undefined);
+    }
+    setContext({ at, world: local(at, cam), origin });
   }
 
   function cancelNotesClick() {
@@ -540,7 +562,20 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setDrag({ kind: "connect", start, fixed: endpointAt(node, start, cam.zoom, route), route, quick: true, grip: zero });
   }
 
-  function contextMenu(at: Point) {
+  function contextMenu(menu: NonNullable<typeof context>) {
+    const { at, world } = menu;
+    if (menu.recent) {
+      const { recents } = pickerEntries(board);
+      return <ContextMenu at={at} label="Recent shapes" close={closeContext} back={() => setContext({ ...menu, recent: false })}
+        actions={[
+          ...recents.map(item => ({ id: item.id, label: item.name, icon: Shapes, run: () => placeShape(item.id, world, undefined, true) })),
+          { label: "More shapes…", icon: Shapes, separate: !!recents.length, run: () => {
+            choose();
+            setLibraryOrigin(world);
+            setLibrary("place");
+          } },
+        ]} />;
+    }
     const starts = (["straight", "yarn"] as const).map(route => ({
       label: route === "straight" ? "Start arrow here" : "Start yarn here",
       icon: routeActions[route].icon,
@@ -561,8 +596,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       ...(groupCandidates(nodes, selection).length ? [{ label: "Group", icon: Group, shortcut: mac ? "⌘ G" : "Ctrl G", run: group }] : []),
       ...(ungroupEdits(nodes, selection).length ? [{ label: "Ungroup", icon: Ungroup, shortcut: mac ? "⌘ ⇧ G" : "Ctrl Shift G", run: ungroup }] : []),
     ];
+    const sources = drawingSources(doc.current.nodes, selection);
+    const saveDrawing = sources.length ? [{ label: "Save as custom drawing…", icon: BookmarkPlus, run: () => nameDrawing(sources) }] : [];
     if (selection.size > 1) return <ContextMenu at={at} label="Selection actions" close={closeContext} actions={[
       ...grouping,
+      ...saveDrawing,
       ...(hasLayers ? layers : []),
       { ...deleteItem, separate: hasLayers, label: "Delete selection" },
     ]} />;
@@ -592,12 +630,12 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
       ...grouping,
-      ...(active.type === "link" ? [] : active.type === "path"
-        ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }] : [editLabel]),
+      ...(active.type === "link" || active.type === "drawing" ? [] : active.type === "path"
+        ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }, ...saveDrawing] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       ...starts,
-      ...(active.type === "link" || active.type === "path" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
+      ...(active.type === "link" || active.type === "path" || active.type === "drawing" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
       ...layers,
       deleteItem,
     ]} />;
@@ -608,10 +646,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       })),
       deleteItem,
     ]} />;
-    return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
+    return <ContextMenu at={at} label="Canvas actions" close={closeContext} initial={menu.recent === false ? "Recent shapes" : undefined} actions={[
       ...tools.slice(2, 5).map(([kind, icon, name]) => ({
-        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind, local(at, cam)),
+        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind, world),
       })),
+      { label: "Recent shapes", icon: History, submenu: true, run: () => setContext({ ...menu, recent: true }) },
       ...starts,
       ...(nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
     ]} />;
@@ -979,12 +1018,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const fillPosition = useFillPosition(canvas);
   return (
     <main className="jam" data-layout={compact && !review ? "compact" : "full"} data-notes={noted ? "" : undefined} onPointerDownCapture={event => {
-      if (!context || (event.target as Element).closest(".context-menu")) return;
-      if (canvas.current?.contains(event.target as Node)) {
+      const target = event.target as Element;
+      if (context ? target.closest(".context-menu") : !libraryOrigin || target.closest(".shape-library")) return;
+      if (canvas.current?.contains(target)) {
         event.preventDefault();
         event.stopPropagation();
       }
-      closeContext();
+      if (context) closeContext();
+      else closeLibrary();
     }}>
       <div
         ref={canvas}
@@ -1097,7 +1138,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             const section = node.type === "section";
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             const path = node.path && pathData(pathPoints({ ...node, x: 0, y: 0 }), node.path.closed);
-            const caption = (
+            const drawing = node.drawingId && drawings.get(node.drawingId);
+            const caption = !drawing && (
               <div className="caption"
                 style={{ color: section && !fill ? undefined : readableInk(fill), ...node.symbol && symbolCaption(node, fill),
                   fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
@@ -1113,7 +1155,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               role={node.type === "link" || (review && node.notes) ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
               aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
-              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.symbol ? symbolName(node) : node.path ? "Drawn path" : node.label || "Empty " + node.type}
+              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
@@ -1152,7 +1194,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   className={"image-corner " + corner} onPointerDown={event => begin(event, node, { corner })} />)}
               </> : <>
               {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
-              {node.path ? <svg className="path-art" width="100%" height="100%">
+              {drawing ? <DrawingArt drawing={drawing} /> : node.path ? <svg className="path-art" width="100%" height="100%">
                 <path className="path-hit" d={path} data-closed={node.path.closed} strokeWidth={Math.max(2.5, 14 / cam.zoom)} />
                 <path d={path} fill={(node.path.closed && fill) || "none"} stroke={node.stroke ?? "var(--wire)"} strokeWidth={2.5}
                   visibility={reshaping === node.id ? "hidden" : undefined} />
@@ -1288,7 +1330,17 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
       </div>
       <span className="selection-status" role="status">{selection.size > 1 ? `${selection.size} items selected` : ""}</span>
-      {context && contextMenu(context.at)}
+      {context && contextMenu(context)}
+      {namingDrawing && <DrawingName title="Save custom drawing" initial=""
+        close={() => nameDrawing(undefined)} submit={name => {
+          try {
+            commit({ type: "saveDrawing", drawing: captureDrawing(namingDrawing, name) });
+          } catch (reason) {
+            doc.setError(String(reason));
+          }
+          nameDrawing(undefined);
+          canvas.current?.focus({ preventScroll: true });
+        }} />}
       {exportAction && active?.type === "section" && <SectionExport board={board} section={active}
         action={exportAction} close={() => setExportAction(undefined)} />}
       {review && section && <LinkTarget target={linked} revision={board.revision}
@@ -1392,7 +1444,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           onFormat={formatLabel}
         />
       )}
-      {active && !active.assetId && !editing && (!drag || active.type === "link") && !picker && (
+      {active && !active.assetId && active.type !== "drawing" && !editing && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? (
@@ -1482,7 +1534,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </div>
       )}
       {!review && library && !editing && (library !== "replace" || active) && (library !== "connect" || picker) && (
-        <ShapeLibrary mode={library} right={innerWidth - canvasWidth() + 14} side={anchored && cam.x + anchored.x * cam.zoom < 340 ? "right" : "left"} current={library === "replace" ? shapeId(active!) : armed} pick={pickShape} close={closeLibrary} />
+        <ShapeLibrary key={board.id} board={board} mode={library} right={innerWidth - canvasWidth() + 14}
+          side={anchored && cam.x + anchored.x * cam.zoom < 340 ? "right" : "left"}
+          current={library === "replace" ? shapeId(active!) : armed} fixedOrigin={!!libraryOrigin} pick={pickShape} close={closeLibrary}
+          fave={key => commit({ type: "toggleShapeFave", key })}
+          rename={(id, name) => commit({ type: "renameDrawing", id, name })} />
       )}
       {picker && (
         <div

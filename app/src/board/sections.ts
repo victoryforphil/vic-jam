@@ -96,7 +96,7 @@ function enclose(board: Board, section: BoardNode, edits: Edit[]) {
 
 export function placementEdits(board: Board, node: BoardNode): Edit[] {
   const placed = { ...node, parentId: parentFor(board.nodes, node) };
-  const edits: Edit[] = [{ type: "create", node: placed }];
+  const edits: Edit[] = [{ type: "create", node: placed, rememberShape: true }];
   if (placed.type === "section") enclose(board, placed, edits);
   return edits;
 }
