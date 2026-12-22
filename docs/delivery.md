@@ -29,13 +29,21 @@ Check the returned terminal handle, prompt delivery, model and effort. Record th
 
 ## Dock the workspace
 
-Only the ORCA layout owner arranges the main view. Prefer docked splits to extra tabs. Keep agent sessions intact and leave other workers' panes alone.
+Only the ORCA layout owner arranges the main view. Reuse existing panes before creating docked splits. Avoid extra tabs, especially on main. Keep agent sessions intact and leave other workers' panes alone.
 
-Prefer two agent conversations stacked vertically in the left column, with the console above the browser in the right column. Give the primary conversation the most space. Use `terminal split --direction vertical` for columns and `--direction horizontal` for stacked terminals. Dock the browser below the console with `tab create --split down`. Split the console into progressively smaller panes for actions, background jobs or dev servers as needed.
+Prefer two agent conversations stacked vertically on the left, with the console above the browser on the right. Give the primary conversation the most space. For a denser layout, keep the agents on the left and place a browser or console at top right with a 2×2 grid of shells below it. Add only the panes needed for concurrent work.
+
+Use `terminal split --direction vertical` for columns and `--direction horizontal` for stacked terminals. Dock the browser below the console with `tab create --split down`.
 
 When ORCA keeps worktree layouts separate, leave each interactive agent in its own worktree. Label a read-only view of another worker **Live status mirror** with its issue and worktree. Use the original conversation or `orchestration send` to reach that worker. Never launch a duplicate agent to fill a pane.
 
 Verify with `terminal list --worktree current --include-visual-layouts --json`. Match handles to the intended worktree and inspect the split tree and visible pane sizes. Check the browser page and server URL together. Correct misplaced panes before reporting the layout ready.
+
+## Reuse and close task shells
+
+Before short commands or background checks, inspect the workspace, pane handles and recent terminal output. Confirm the working directory, task ownership and an idle shell prompt. Reuse that shell rather than opening a duplicate. Never type into a busy terminal, an agent or a user's shell. If ownership or activity is uncertain, leave the pane alone.
+
+Save necessary results and evidence, then stop your finished helper processes and close only your completed helper terminals by handle. Preserve active or shared servers and user sessions. The lead closes the worker's agent terminal after collecting the handoff. See [terminal reuse and cleanup skill proposal](https://github.com/victoryforphil/skill_issue/issues/4).
 
 ## Design pass
 

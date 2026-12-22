@@ -15,6 +15,8 @@ Use ORCA directly, never new Codex chats or subagents. Hand existing work to its
 
 ## Implement and coordinate
 
+[Reuse idle task shells](../../../docs/delivery.md#reuse-and-close-task-shells) in the correct workspace for short commands and background checks. Avoid extra tabs, especially on main. Never type into busy, agent or user terminals. Save results, then close only your finished helper processes and terminals. Preserve active and shared servers and user sessions. The lead closes the agent terminal after handoff.
+
 For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focused Claude pass](../../../docs/delivery.md#design-pass). After each call the parent preserves every visual artifact and sends the lead a concise takeaway plus exact file paths or original inline text for the user. OMP owns wiring and tests.
 
 - Each agent reads its acceptance criteria, confirms its contract with affected peers and flags blockers immediately to the lead and dependent agents. Share changes to IDs, data format, events, permissions, migrations or test fixtures before building on them. Reassign blocked capacity to ready work.
