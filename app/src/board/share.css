@@ -15,3 +15,9 @@
 .review-message p { line-height:1.5 }
 .review-message .iu-button { margin-right:6px }
 .jam .world[data-review], .jam .world[data-review] * { pointer-events:none }
+.desktop-pair input, .share .pair-code {
+  display:block; box-sizing:border-box; width:100%; margin:6px 0 14px;
+  padding:8px; color:var(--iu-text-1); background:transparent;
+  border:1px solid var(--iu-line-control); font:16px monospace;
+}
+.desktop-pair [role=alert] { color:var(--iu-state-warning) }
