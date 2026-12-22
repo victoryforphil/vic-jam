@@ -6,6 +6,8 @@ Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or
 
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 
+Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
+
 **Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Drafts** beside **Open** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.

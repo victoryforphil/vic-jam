@@ -51,7 +51,18 @@ test("reconnect either end without losing direction, label or undo history", asy
   await keyboard.type("Accepted");
   await keyboard.press("Enter");
   await attached(0, 1);
-  await page.getByRole("button", { name: "Bent", exact: true }).click();
+  const actions = page.getByRole("menu", { name: "Connector actions" });
+  await mouse.click(440, 250, { button: "right" });
+  await actions.getByRole("menuitem", { name: "Make bent" }).click();
+  await mouse.click(334, 250, { button: "right" });
+  await actions.waitFor();
+  await keyboard.press("Escape");
+  await label.click({ button: "right" });
+  await actions.waitFor();
+  await keyboard.press("Escape");
+  await keyboard.press("Shift+F10");
+  await actions.waitFor();
+  await keyboard.press("Escape");
   const original = await line.getAttribute("d");
   for (const cancel of ["Escape", "pointercancel", "empty", "unchanged"]) {
     await drag(334, 250, 330, 530);
@@ -70,6 +81,10 @@ test("reconnect either end without losing direction, label or undo history", asy
   assert.doesNotMatch(await line.getAttribute("d"), /[HV]/);
   await keyboard.press("Control+y");
   await label.click();
+  await page.getByRole("button", { name: "Straight", exact: true }).click();
+  assert.doesNotMatch(await line.getAttribute("d"), /[HV]/);
+  await page.getByRole("button", { name: "Bent", exact: true }).click();
+  assert.equal(await line.getAttribute("d"), original);
   await drag(334, 250, 330, 530);
   await mouse.up();
   await attached(2, 1);

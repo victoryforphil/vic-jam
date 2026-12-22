@@ -565,7 +565,7 @@ export function Editor({ review }: { review?: Board }) {
             {paths.map(({ link, path, original }) => {
               const chosen = link.id === selected;
               return (
-                <g key={link.id} className={chosen ? "chosen" : ""}>
+                <g key={link.id} data-item={link.id} className={chosen ? "chosen" : ""}>
                   {path !== original && <path d={original.d} className="previous-route" />}
                   <path d={path.d} className="line"
                     markerEnd={chosen && !editing && (!connection || target && connection.node.id === link.from)
@@ -696,7 +696,7 @@ export function Editor({ review }: { review?: Board }) {
               );
             })}
           {edge && !editing && !connection && (
-            <svg className="wires" width="1" height="1">
+            <svg className="wires" data-item={edge.id} width="1" height="1">
               {[edge.from, edge.to].map(id => {
                 const start = id === edge.from;
                 const p = anchor(byId.get(id)!, start ? edge.fromSide : edge.toSide);
