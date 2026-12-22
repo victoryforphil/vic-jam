@@ -90,11 +90,13 @@ export function Editor() {
     route: BoardEdge["route"];
   }>();
   const [space, setSpace] = useState(false);
+  const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
   const [help, setHelp] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
+    if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
     if (drag?.kind === "move" && drag.node.id === n.id) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (drag?.kind === "resize" && drag.node.id === n.id)
       return { ...n, width: Math.max(64, n.width + delta.x), height: Math.max(44, n.height + delta.y) };
@@ -102,6 +104,7 @@ export function Editor() {
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = byId.get(selected);
+  const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const formatTarget = active ?? edge;
   function toggleFormat(mark: LabelMark) {
@@ -716,7 +719,8 @@ export function Editor() {
           ))}
           <CustomFill
             key={active.id}
-            fill={active.fill}
+            fill={originalFill}
+            preview={setFillPreview}
             custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
             apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })}
           />
