@@ -27,6 +27,7 @@ import {
   Workflow,
 } from "lucide-react";
 import {
+  adjacentCenter,
   anchor,
   edgePath,
   makeEdge,
@@ -134,14 +135,18 @@ export function Editor({ review }: { review?: Board }) {
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
-  const formatTarget = active?.assetId || active?.type === "link" ? undefined : active ?? edge;
-  function applyLabel(item: BoardNode | BoardEdge, label: Label) {
+  const formatTarget = active?.assetId ? undefined : active ?? edge;
+  function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
-      const patch = { ...label, ...spaceForLabel({ ...item, ...label }) };
-      commit({ type: "updateNode", id: item.id, patch });
-      return { ...item, ...patch };
+      const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
+      const restored = doc.finishNodeLabel(item.id, patch, cancel);
+      if (restored) {
+        select(restored);
+        reveal(byId.get(restored)!);
+      }
+      return patch ? { ...item, ...patch } : item;
     }
-    commit({ type: "updateEdge", id: item.id, patch: label });
+    if (label) commit({ type: "updateEdge", id: item.id, patch: label });
   }
 
   function formatLabel(change: Format) {
@@ -207,12 +212,16 @@ export function Editor({ review }: { review?: Board }) {
   }, []);
 
   function add(node: BoardNode, connection?: BoardEdge) {
-    const edits = placementEdits(board, node);
-    if (connection) edits.push({ type: "connect", edge: connection });
-    commit(...edits);
+    const edits = placementEdits(doc.current, node);
+    if (connection) doc.createConnected(edits, connection);
+    else commit(...edits);
     choose();
     select(node.id);
-    if (node.type !== "link") edit(node.id);
+    edit(node.id);
+    reveal(node);
+  }
+
+  function reveal(node: BoardNode) {
     const right = cam.x + (node.x + node.width) * cam.zoom;
     const bottom = cam.y + (node.y + node.height) * cam.zoom;
     const left = cam.x + node.x * cam.zoom,
@@ -226,23 +235,14 @@ export function Editor({ review }: { review?: Board }) {
     source: BoardNode,
     side: Side,
     end?: Point,
-    type: BoardNode["type"] = source.type === "link" ? "box" : source.type,
+    type: Shape = "box",
     route: BoardEdge["route"] = "bent",
   ) {
-    const v = vectors[side],
-      width = source.type === "link" ? 168 : source.width,
-      height = source.type === "link" ? 96 : source.height;
-    const p = end ?? anchor(source, side, 96);
-    const destination = { x: p.x + (v.x * width) / 2, y: p.y + (v.y * height) / 2 };
-    if (!end) {
-      const occupied = (n: BoardNode) => n.type !== "section" && n.id !== source.id &&
-        destination.x >= n.x - 12 && destination.x <= n.x + n.width + 12 &&
-        destination.y >= n.y - 12 && destination.y <= n.y + n.height + 12;
-      for (let i = 0; i < nodes.length && nodes.some(occupied); i++) {
-        destination.x += v.x * (width + 96);
-        destination.y += v.y * (height + 96);
-      }
-    }
+    const { width, height } = source;
+    const v = vectors[side];
+    const destination = end
+      ? { x: end.x + v.x * width / 2, y: end.y + v.y * height / 2 }
+      : adjacentCenter(nodes, source, side);
     const node = { ...makeNode(type, destination, width, height), fill: source.fill };
     add(node, makeEdge(source.id, side, node.id, opposite[side], route));
   }
@@ -255,9 +255,9 @@ export function Editor({ review }: { review?: Board }) {
         value={item}
         defaultSize={"width" in item ? 16 : 14}
         onFinish={(patch, reason) => {
-          const source = patch ? applyLabel(item, patch) ?? item : item;
+          const source = applyLabel(item, patch, reason === "cancel");
           edit("");
-          if (reason === "extend" && "width" in source && source.type !== "section") extend(source, "right");
+          if (reason === "extend" && source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
         }}
       />
@@ -534,7 +534,10 @@ export function Editor({ review }: { review?: Board }) {
     }
     if (drag.kind === "connect") {
       const { node, side, route, reconnect } = drag;
-      if (reconnect && !moved) return;
+      if (!moved) {
+        if (!reconnect) extend(node, side, undefined, "box", route);
+        return;
+      }
       const hit = snapTarget(nodes, node.id, end, cam.zoom);
       if (hit) {
         const toSide = nearest(hit, end);
@@ -545,14 +548,15 @@ export function Editor({ review }: { review?: Board }) {
               toSide === (movingStart ? reconnect.fromSide : reconnect.toSide)) return;
           commit({ type: "updateEdge", id: reconnect.id, patch });
         } else {
-          const edge = makeEdge(node.id, side, hit.id, toSide, route);
-          commit({ type: "connect", edge });
+          const existing = board.edges.find(link => link.from === node.id && link.fromSide === side &&
+            link.to === hit.id && link.toSide === toSide && link.route === route);
+          const edge = existing ?? makeEdge(node.id, side, hit.id, toSide, route);
+          if (!existing) commit({ type: "connect", edge });
           select(edge.id);
         }
         setTool("select");
-      } else if (!reconnect) {
-        if (!moved) extend(node, side, undefined, node.assetId ? "box" : undefined, route);
-        else setPicker({ source: node, side, end, route });
+      } else if (!reconnect && !snapTarget([node], undefined, end, cam.zoom)) {
+        setPicker({ source: node, side, end, route });
       }
     }
     if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
@@ -758,7 +762,11 @@ export function Editor({ review }: { review?: Board }) {
                       className={"port " + side}
                       title={"Connect " + side}
                       aria-label={"Connect " + side}
-                      onPointerDown={(e) => begin(e, node, side)}
+                      onPointerDown={(e) => {
+                        // Keep Escape and undo on the canvas when this handle disappears.
+                        if (e.button === 0) e.preventDefault();
+                        begin(e, node, side);
+                      }}
                       onClick={(e) => {
                         if (!e.detail) extend(node, side);
                       }}
