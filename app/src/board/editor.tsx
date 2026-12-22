@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Check,
   CircleHelp,
+  Copy,
   Download,
   FolderOpen,
   FileJson,
@@ -54,9 +55,9 @@ import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { website } from "./links";
 import { ContextMenu } from "./context-menu";
-import { downloadFile, fileName } from "./files";
+import { downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
-import { exportSvg, svgLabel } from "./svg-export";
+import { SectionExport, type ExportAction } from "./section-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
@@ -127,6 +128,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const [share, setShare] = useState<false | "open" | "copy">(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
+  const [exportAction, setExportAction] = useState<ExportAction>();
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
   const [notes, setNotes] = useState("");
@@ -307,6 +309,12 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     choose();
   }
 
+  function deleteSectionWithContent() {
+    if (active?.type !== "section") return;
+    commit({ type: "delete", id: active.id, withContents: true });
+    choose();
+  }
+
   function toggleFrame() {
     if (active?.assetId) commit({ type: "updateNode", id: active.id, patch: { framed: active.framed ? undefined : true } });
   }
@@ -376,15 +384,6 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
   }
 
-  async function saveSvg(section: BoardNode) {
-    try {
-      const svg = await exportSvg(board, section.id);
-      await downloadFile(fileName(svgLabel(section.label) || "Section", ".svg"), svg);
-    } catch (error) {
-      if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
-    }
-  }
-
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -395,15 +394,22 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
       deleteItem,
     ]} />;
-    if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
-      { ...editLabel, label: "Rename section" },
-      { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
-      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
-      { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
-      { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
-      { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
-      { ...deleteItem, label: active.notes ? "Remove section and notes, keep contents" : "Remove section, keep contents" },
-    ]} />;
+    if (active?.type === "section") {
+      const count = subtree(board, active.id).size - 1;
+      return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
+        { ...editLabel, label: "Rename section" },
+        { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
+        { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
+        { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
+        { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
+        { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
+        { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
+        { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
+        { ...deleteItem, label: "Delete Section Only" },
+        { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
+          run: deleteSectionWithContent },
+      ]} />;
+    }
     if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
       ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
@@ -955,6 +961,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </div>
       </div>
       {context && contextMenu(context.at)}
+      {exportAction && active?.type === "section" && <SectionExport board={board} section={active}
+        action={exportAction} close={() => setExportAction(undefined)} />}
       {review && section && <LinkTarget target={linked} revision={board.revision}
         fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
       {review ? <ReviewBar board={board} /> : (

@@ -54,6 +54,23 @@ test("canvas undo keeps current notes and restores a deleted section with its ow
   assert.equal(notesOf(keepNotes(written, run(written, { type: "delete", id: section.id }))), "First and second");
 });
 
+test("both section deletion choices preserve the right notes on undo", () => {
+  const before = run(board, note("rfc", "Parent"), note(section.id, markdown));
+  const only = run(before, { type: "delete", id: "rfc" });
+  assert.equal(notesOf(only, "rfc"), undefined);
+  assert.equal(notesOf(only), markdown);
+  const edited = run(only, note(section.id, "Changed after deletion"));
+  const restored = keepNotes(before, edited);
+  assert.equal(notesOf(restored, "rfc"), "Parent");
+  assert.equal(notesOf(restored), "Changed after deletion");
+
+  const withContents = run(before, { type: "delete", id: "rfc", withContents: true });
+  assert.equal(withContents.nodes.length, 0);
+  const allRestored = keepNotes(before, withContents);
+  assert.equal(notesOf(allRestored, "rfc"), "Parent");
+  assert.equal(notesOf(allRestored), markdown);
+});
+
 test("a second tab cannot replace newer notes and can keep its own copy", async () => {
   const store = storage();
   const [a, b] = [createBoardFiles(validateBoard, store), createBoardFiles(validateBoard, store)];

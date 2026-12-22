@@ -17,10 +17,10 @@ fn read_json(path: &Path) -> io::Result<String> {
     String::from_utf8(bytes).map_err(|_| io::Error::other("Expected a UTF-8 board file."))
 }
 
-fn write_json(path: &Path, contents: &str) -> io::Result<()> {
+fn write_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut file = NamedTempFile::new_in(directory)?;
-    file.write_all(contents.as_bytes())?;
+    file.write_all(contents)?;
     file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())
@@ -62,7 +62,16 @@ pub async fn save_board_file(
     name: String,
     contents: String,
 ) -> Result<bool, String> {
-    let (label, extension) = save_filter(&name, contents.len())?;
+    let filter = save_filter(&name, contents.len())?;
+    save_as(app, name, contents.as_bytes(), filter)
+}
+
+fn save_as(
+    app: tauri::AppHandle,
+    name: String,
+    contents: &[u8],
+    (label, extension): (&str, &str),
+) -> Result<bool, String> {
     let Some(file) = app
         .dialog()
         .file()
@@ -73,8 +82,45 @@ pub async fn save_board_file(
         return Ok(false);
     };
     let path = file.into_path().map_err(|err| err.to_string())?;
-    write_json(&path, &contents).map_err(|err| format!("Cannot save board: {err}"))?;
+    write_file(&path, contents).map_err(|err| format!("Cannot save {extension} file: {err}"))?;
     Ok(true)
+}
+
+fn png_name(header: &str) -> Result<String, String> {
+    let name = percent_encoding::percent_decode_str(header)
+        .decode_utf8()
+        .map_err(|_| "Invalid PNG filename.")?;
+    let stem = name.strip_suffix(".png").ok_or("Invalid PNG extension.")?;
+    if stem.is_empty()
+        || stem.len() > 240
+        || !stem
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_ -".contains(c))
+    {
+        return Err("Invalid PNG filename.".into());
+    }
+    Ok(name.into_owned())
+}
+
+#[tauri::command]
+pub async fn save_png_file(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected PNG bytes.".into());
+    };
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() > 72 * 1024 * 1024 {
+        return Err("Invalid or oversized PNG.".into());
+    }
+    let name = png_name(
+        request
+            .headers()
+            .get("x-file-name")
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or("Section.png"),
+    )?;
+    save_as(app, name, bytes, ("PNG image", "png"))
 }
 
 #[cfg(test)]
@@ -96,10 +142,25 @@ mod tests {
     fn replaces_json_and_reads_unicode() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("board.json");
-        write_json(&path, r#"{"title":"Original"}"#).unwrap();
+        write_file(&path, br#"{"title":"Original"}"#).unwrap();
         let text = r#"{"title":"Gateway → Worker"}"#;
-        write_json(&path, text).unwrap();
+        write_file(&path, text.as_bytes()).unwrap();
         assert_eq!(read_json(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn png_suggestions_are_names_not_paths() {
+        assert_eq!(png_name("Flow%20%C3%A9.png").unwrap(), "Flow é.png");
+        for invalid in [
+            "..%2Fboard.png",
+            "a%5Cb.png",
+            "C%3Aimage.png",
+            "a.json",
+            ".png",
+            "a%00.png",
+        ] {
+            assert!(png_name(invalid).is_err());
+        }
     }
 
     #[test]
