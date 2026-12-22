@@ -90,3 +90,15 @@ The user wants shape search to feel like FigJam: familiar tools keep their place
 ### 2026-12-21 · F19 Custom drawings
 
 Draw precise paths with the canvas Pen and keep them editable after saving and reopening. Group separate paths and shapes without flattening or restacking them. Reusing a drawing from the shape picker is a separate step. Track [#98 Pen](https://github.com/victoryforphil/vic-jam/issues/98), [#96 Groups](https://github.com/victoryforphil/vic-jam/issues/96) and [#99 Reuse drawings](https://github.com/victoryforphil/vic-jam/issues/99).
+
+### 2026-12-22 · F20 section title rename
+
+Double-clicking a section title should select the entire title immediately, with a legible highlight in both appearances. Typing replaces it, Escape cancels, and later clicks can still place the caret. Keep single-click notes. [#108 Section title rename](https://github.com/victoryforphil/vic-jam/issues/108)
+
+### 2026-12-22 · F21 section Notes action
+
+Make Notes easy to find without competing with the section title. Keep it distinct from renaming, and keep the fill palette away from nested title rows and their Notes actions. [#111 Section Notes action](https://github.com/victoryforphil/vic-jam/issues/111)
+
+### 2026-12-22 · F22 section selection targets
+
+Clicking empty space in a section should select the innermost section without opening Notes. Make the border forgiving on both sides at any zoom. Actual objects and controls take priority, and empty-space drag still supports marquee selection or pan. [#112 Section selection targets](https://github.com/victoryforphil/vic-jam/issues/112)

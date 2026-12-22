@@ -2,7 +2,7 @@ import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as Pointer } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
   BringToFront,
@@ -61,7 +61,7 @@ import { connectorPreview, endpointAt, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
-import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
+import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
 import { groupCandidates, groupEdits, toggleGroup, ungroupEdits, withGroups } from "./groups";
 import { PenLayer } from "./pen-layer";
@@ -120,6 +120,7 @@ const home = { ...zero, zoom: 1 };
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
+const labelSize = (item: BoardNode | BoardEdge) => "type" in item ? item.type === "section" ? 20 : 16 : 14;
 const openKey = menuShortcut("O");
 const saveKey = menuShortcut("S");
 const mac = /Mac/.test(navigator.platform);
@@ -167,6 +168,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
   const [notes, setNotes] = useState("");
+  const [hoveredSection, setHoveredSection] = useState<string>();
+  const pendingNotes = useRef<number | undefined>(undefined);
   const focusNotes = useRef(false);
   const [, requestFocus] = useReducer((count: number) => count + 1, 0);
   // The notes panel narrows the canvas, so measure it rather than the window.
@@ -220,6 +223,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const { moves } = useYarnPhysics();
 
   function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
+    cancelNotesClick();
     if (focus === "canvas") canvas.current?.focus({ preventScroll: true });
     setTool(next);
     setPenDraft([]);
@@ -332,7 +336,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       <LabelEditor
         key={item.id}
         value={item}
-        defaultSize={"width" in item ? 16 : 14}
+        defaultSize={labelSize(item)}
         onFinish={(patch, reason) => {
           const source = applyLabel(item, patch, reason === "cancel");
           edit("");
@@ -474,7 +478,15 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setContext({ at, origin });
   }
 
+  function cancelNotesClick() {
+    clearTimeout(pendingNotes.current);
+    pendingNotes.current = undefined;
+  }
+
+  useEffect(() => cancelNotesClick, [board.id]);
+
   function openNotes(id: string, focus = false) {
+    cancelNotesClick();
     doc.flush();
     focusNotes.current = focus;
     if (focus) requestFocus();
@@ -483,6 +495,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   function leaveNotes(close = false) {
+    cancelNotesClick();
     doc.flush();
     if (close) setNotes("");
     canvas.current?.focus({ preventScroll: true });
@@ -491,10 +504,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   // An open panel follows the selected section once a drag ends. Anything else keeps the
   // current notes in place, so the author can still work on the diagram beside them.
   useEffect(() => {
-    if (!noted || drag || notes === selected || active?.type !== "section") return;
+    if (!noted || drag || editing || pendingNotes.current !== undefined || notes === selected || active?.type !== "section") return;
     doc.flush();
     setNotes(active.id);
-  }, [selected, drag, noted, active]);
+  }, [selected, drag, editing, noted, active]);
 
   // Bring the section out from under the panel when it opens.
   useLayoutEffect(() => {
@@ -677,6 +690,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
         if (e.repeat || drag || active?.assetId || selection.size > 1) return;
+        cancelNotesClick();
         if (mod && active && active.type !== "section") extend(active, "right");
         else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) openItem(selected);
@@ -769,14 +783,16 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   function begin(e: Pointer, item?: BoardNode | BoardEdge,
     handle?: { side: Side } | { corner: Corner } | { edge: BoardEdge; end: EdgeEnd }) {
     if ((e.button !== 0 && e.button !== 1) || captured.current !== undefined) return;
+    cancelNotesClick();
     // Otherwise the browser focuses the pressed item after pointerdown and its Tab handler collapses the set.
     e.preventDefault();
     e.stopPropagation();
     canvas.current?.focus({ preventScroll: true });
     const reconnect = handle && "edge" in handle ? handle : undefined;
     const quickDrop = connection?.quick && !space && e.button === 0;
+    const title = (e.target as Element).closest(".section .caption");
     // Quick placement and reconnect can hide the item under the pointer.
-    (reconnect || quickDrop ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
+    (reconnect || quickDrop ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
     captured.current = e.pointerId;
     didDrag.current = false;
     if (quickDrop) {
@@ -829,7 +845,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       setPos(point(e));
       return;
     }
-    if (!drag || e.pointerId !== captured.current) return;
+    if (!drag) {
+      const target = e.target as Element;
+      const empty = target === canvas.current || !!target.closest(".section .outline");
+      setHoveredSection(!review && !space && tool === "select" && empty
+        ? sectionAt(nodes, depths, local(pointer.current, cam), cam.zoom) : undefined);
+      return;
+    }
+    if (e.pointerId !== captured.current) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
       setCam({ ...drag.origin, x: drag.origin.x + d.x, y: drag.origin.y + d.y });
@@ -857,7 +880,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     didDrag.current = moved;
     if (drag.kind === "marquee") {
       if (moved) setSelection(marqueeItems(nodes, paths, dragRect(drag.start, end), drag.add ? selection : undefined));
-      else select();
+      else select(drag.add ? undefined : sectionAt(nodes, depths, end, cam.zoom));
     }
     if (drag.kind === "create") {
       if (moved) {
@@ -871,7 +894,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     if (drag.kind === "move") {
       if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleGroup(nodes, selection, drag.toggle));
       if (moved && drag.ids.size) commit(...moveEdits(doc.current, drag.ids, { x, y }));
-      if (!moved && drag.noteSection) openNotes(drag.noteSection);
+      const noteSection = drag.noteSection;
+      if (!moved && noteSection && noteSection !== notes) {
+        // Opening the sidebar can move or cover the title before the second click lands.
+        pendingNotes.current = window.setTimeout(() => openNotes(noteSection), 500);
+      }
     }
     if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }
@@ -988,7 +1015,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
-        onPointerLeave={() => { pointer.current = null; }}
+        onPointerLeave={() => { pointer.current = null; setHoveredSection(undefined); }}
         onPointerUp={finish}
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
@@ -1000,7 +1027,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         <div
           className="world"
           data-review={review ? "" : undefined}
-          style={{ transform: "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.zoom + ")" }}
+          style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})`,
+            "--note-unit": `${Math.max(1, 1 / cam.zoom)}px` } as CSSProperties}
         >
           <svg className="wires" width="1" height="1">
             <defs>
@@ -1069,9 +1097,19 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             const section = node.type === "section";
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             const path = node.path && pathData(pathPoints({ ...node, x: 0, y: 0 }), node.path.closed);
+            const caption = (
+              <div className="caption"
+                style={{ color: section && !fill ? undefined : readableInk(fill), ...node.symbol && symbolCaption(node, fill),
+                  fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
+                data-typeface={editing === node.id ? undefined : node.typeface}
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}>
+                {label(node) || (section ? "Section" : node.symbol && !shapeAsset(node) && node.symbol)}
+              </div>
+            );
             return <div
               key={node.id}
               data-item={node.id}
+              data-hovered={hoveredSection === node.id && !drag && !space && tool === "select" ? "" : undefined}
               role={node.type === "link" || (review && node.notes) ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
               aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
@@ -1094,10 +1132,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               onFocus={review ? undefined : (e) => {
                 if (e.target === e.currentTarget) select(node.id);
               }}
-              onPointerDown={review ? undefined : (e) => begin(e, node)}
+              onPointerDown={review ? undefined : (e) => begin(e,
+                section && (e.target as Element).closest(".outline") ? undefined : node)}
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
+                if (section && !(e.target as Element).closest(".caption")) return;
                 if (!e.shiftKey && !space && !didDrag.current && tool === "select" && !node.assetId && node.type !== "link") {
+                  cancelNotesClick();
                   const next = withGroups(nodes, new Set([node.id]));
                   setSelection(next);
                   if (next.size === 1) openItem(node.id);
@@ -1142,19 +1183,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   <rect width="100%" height="100%" rx="8" />
                 )}
               </svg>}
-              <div
-                className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill), ...node.symbol && symbolCaption(node, fill),
-                  fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
-                data-typeface={editing === node.id ? undefined : node.typeface}
-                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
-              >
-                {label(node) || (section ? "Section" : node.symbol && !shapeAsset(node) && node.symbol)}
-              </div>
+              {section ? <div className="section-title">
+                {caption}
+                {(node.notes || !review) && (
+                  <NoteTab filled={!!node.notes} open={noted?.id === node.id} iconOnly={node.width * cam.zoom < 220}
+                    label={node.label} onOpen={() => openNotes(node.id, true)} />
+                )}
+              </div> : caption}
               </>}
-              {section && editing !== node.id && (node.notes || (!review && (selected === node.id || notes === node.id))) && (
-                <NoteTab filled={!!node.notes} open={noted?.id === node.id} label={node.label} onOpen={() => openNotes(node.id, true)} />
-              )}
               {!marquee && selected === node.id && !picker && (
                 <>
                   {node.type !== "section" && sides.map((side) => (
@@ -1352,7 +1388,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         <FormatToolbar
           key={formatTarget.id}
           styles={labelRuns(formatTarget)}
-          defaultSize={active ? 16 : 14}
+          defaultSize={labelSize(formatTarget)}
           onFormat={formatLabel}
         />
       )}
