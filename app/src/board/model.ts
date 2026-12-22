@@ -25,6 +25,8 @@ export interface BoardNode extends Typography {
   parentId?: string;
   fill?: string;
   assetId?: string;
+  /** Exact Markdown source. Only sections carry notes today. */
+  notes?: string;
 }
 
 export interface BoardEdge extends Typography {
@@ -122,7 +124,7 @@ function typography(raw: Record<string, unknown>, path: string): Typography {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize", "notes"]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -141,6 +143,12 @@ function readNode(value: unknown, index: number): BoardNode {
   } else if (raw.assetId !== undefined) throw new Error(`${path} cannot reference an image`);
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  if (raw.notes !== undefined) {
+    if (node.type !== "section") throw new Error(`${path} cannot carry notes. Only sections do.`);
+    // Never trim or normalize. Line endings and trailing spaces belong to the author.
+    const notes = text(raw.notes, path + ".notes");
+    if (notes) node.notes = notes;
+  }
   return node;
 }
 
@@ -264,6 +272,16 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   return validateBoard({
     ...board, title, revision: board.revision + 1, nodes: [...nodes.values()], edges: [...edges.values()],
   });
+}
+
+// Canvas undo swaps whole snapshots. Notes have their own undo in the sidebar, so the
+// current text stays with every section that survives. A restored section brings back its own.
+export function keepNotes(restored: Board, current: Board): Board {
+  const sections = new Map(current.nodes.filter(node => node.type === "section").map(node => [node.id, node.notes]));
+  return {
+    ...restored,
+    nodes: restored.nodes.map(node => sections.has(node.id) ? { ...node, notes: sections.get(node.id) } : node),
+  };
 }
 
 export function undoBatch(current: Board, previous: Board): Board {
