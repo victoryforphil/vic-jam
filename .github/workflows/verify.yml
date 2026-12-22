@@ -41,3 +41,20 @@ jobs:
       - run: npm run tauri -- build --debug --bundles app
         env:
           RUSTUP_TOOLCHAIN: 1.95.0
+
+  board-service:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm --prefix app ci
+      - run: npm --prefix app run build
+      - run: npm --prefix worker ci
+      - run: npm --prefix worker run check
+      - run: npm --prefix worker test

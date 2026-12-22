@@ -1,0 +1,72 @@
+---
+title: Private board service
+tags: [boards, workers, durable-objects, persistence]
+status: active
+---
+# Private board service
+
+## Context
+
+[Issue #8](https://github.com/victoryforphil/vic-jam/issues/8) gives both shells a single-author persistence API before adding read links or live editing. A successful save acknowledges a committed [board document](board-format.md). [Local files](portable-files.md) remain independent. No production endpoint, account key or remote binding is needed for development.
+
+## Architecture
+
+The [Worker](../../worker/src/index.ts) serves the built web assets and routes `/api/*` before the SPA fallback. Each board ID selects one [SQLite Durable Object](../../worker/src/room.ts). The initial Wrangler migration registers the class. The first authorized create initializes its tables. Add subsequent migrations in order and preserve existing data.
+
+- Creation requires a [verified Cloudflare Access assertion](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/). Configure the trusted team slug in `ACCESS_TEAM` and application audience in `ACCESS_AUDIENCE`. The Worker checks signature, issuer, audience, subject and expiry. Missing configuration denies creation. A loopback-only development override is passed explicitly by the dev script.
+- Create a fresh random owner token for each board before sending the first request. The caller must retain that token separately from the document. Losing it loses access. Never put it in a file export, URL, log, screenshot or build variable. The service stores its SHA-256 digest. Reads and saves require the matching token even for an authenticated creator. Unknown and inaccessible boards return the same denial.
+- An edit can span several local revisions. Save the full validated snapshot with the last acknowledged revision as the baseline. A single synchronous transaction updates the snapshot and saves an idempotency receipt. The last 64 request IDs retain their input fingerprints. Repeating the same request returns its original acknowledgement, even if the board has since changed. A different payload under a retained request ID fails. An evicted retry fails the stale revision check.
+- No user-controlled credential is accepted as a service origin. Both clients use the same [client library](../../app/src/board/cloud.ts). The default is same-origin. For a separate client build, set `VITE_BOARD_SERVICE_ORIGIN` to an approved HTTPS origin or a loopback development origin, with no trailing slash. Cross-origin requests are limited to the explicit Tauri and local Vite origins in the Worker. Keep the native CSP limited to the selected host. Never connect an untrusted PR preview to real board storage.
+
+## Interfaces
+
+Every request uses `Authorization: Bearer <64 lowercase hex characters>`. Writes use JSON with a 1 MiB request limit. Board and request IDs use 1–128 ASCII letters, digits, hyphens or underscores. Use UUIDs for new IDs. The API returns `{ board }` or `{ error }` with caching disabled.
+
+| Client method | HTTP operation on `/api/boards/:id` | Behavior |
+| --- | --- | --- |
+| `create(board, ownerToken)` | POST with `{ board }` | Creates once. An exact retry with the same grant returns the saved document. |
+| `read(id, token)` | GET | Reopens the latest committed revision. |
+| `save(board, ownerToken, baseRevision, requestId)` | PUT with `{ board, baseRevision, requestId }` | Requires a matching saved revision and a strictly higher new revision. Reuse the request ID only for the same retry. |
+
+Use `newOwnerToken()` to generate the initial grant and `boardService()` to create the client. A `BoardServiceError` with status 0 means the outcome is uncertain. Preserve the local copy and retry the exact request. On 409, retain the local edits, fetch the saved board and resolve the conflict before retrying. Never silently overwrite the other revision. A 401 or 403 requires valid access. A 413 requires a smaller board or portable file.
+
+### Local development
+
+From the repo root use Node 24, the checked-in lockfiles and local bindings. Build the web assets before starting Wrangler. The [Wrangler configuration](../../worker/wrangler.jsonc) is the single project configuration. The [Cloudflare CLI](https://developers.cloudflare.com/cf/wrangler/) inspect script searches local command metadata and prints the namespace list schema without calling an account.
+
+```sh
+npm --prefix app ci
+npm --prefix app run build
+npm --prefix worker ci
+npm --prefix worker run inspect
+npm --prefix worker run check
+npm --prefix worker test
+npm --prefix worker run dev
+```
+
+Open `http://127.0.0.1:8791`. The dev command runs `wrangler dev --local` on loopback, preserves data under the ignored `worker/.wrangler` directory and explicitly enables local creation. Keep this port on loopback. The integration tests use separate temporary storage. The check command regenerates binding types before checking Worker, client and test code.
+
+For desktop development, use another terminal.
+
+```sh
+VITE_BOARD_SERVICE_ORIGIN=http://127.0.0.1:8791 npm --prefix app run tauri -- dev --config src-tauri/tauri.local.json
+```
+
+### Cross-client verification
+
+Stop Vite on 1420 before running the opt-in check. Build the debug wrapper with the normal Tauri prerequisites. Set `CHROMIUM_PATH` to the absolute path of a local Chromium executable. A graphical session or a GTK test display is needed for the Linux wrapper.
+
+```sh
+cargo build --locked -p vic-jam
+npm --prefix worker run test:clients
+```
+
+The temporary loopback page exercises the same client library in two real processes. Chromium creates a synthetic board. The harness restarts Wrangler with the same SQLite directory. Tauri verifies the initial document and saves revision 1. A fresh browser process checks the saved title and revision. The harness removes its test profile and state afterward. This checks the two runtimes independently of the editor UI.
+
+## Trade-offs
+
+Full snapshots simplify conditional saves. The 1 MiB service bound intentionally accommodates less content than portable files. Uploads and incremental changes need their own limits. The owner token is a bearer capability. Any holder can write. [Issue #9](https://github.com/victoryforphil/vic-jam/issues/9) needs separate revocable, read-only grants checked on GET only. Do not share the owner token. Account recovery, rotation, production Access enrollment in the desktop client, and monitoring are deployment decisions.
+
+## Current status
+
+Local service and client tests pass, including process restart, duplicate retry, concurrent saves, malformed data, denial and offline recovery. [Verification screenshot](../verification/board-service.png). The client has no embedded production credentials. This change does not wire new editor controls, provision infrastructure, enable public endpoints or exercise a live Access tenant.
