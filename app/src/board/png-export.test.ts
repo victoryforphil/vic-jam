@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileName } from "./files.ts";
-import { copyPng } from "./png-export.ts";
+import { copyPng, fitsPng } from "./png-export.ts";
+
+test("scaled output respects both canvas side and area limits", () => {
+  assert.equal(fitsPng(16_384, 1024), true);
+  assert.equal(fitsPng(16_385, 1), false);
+  assert.equal(fitsPng(1, 16_385), false);
+  assert.equal(fitsPng(4096, 4097), false);
+  assert.equal(fitsPng(0, 100), false);
+});
 
 test("starts the clipboard write before rendering and preserves the PNG promise", async t => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "ClipboardItem");
