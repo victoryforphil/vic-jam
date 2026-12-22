@@ -1,0 +1,31 @@
+:root[data-appearance] .jam { --snap-guide: #2f6fde }
+:root[data-appearance="dark"] .jam { --snap-guide: #f1dfb8 }
+.snap-guides { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.snap-guides :is(line, path) { fill: none; stroke: var(--snap-guide); stroke-width: 1 }
+.snap-guides line { shape-rendering: crispEdges }
+.snap-guides path { stroke-width: 1.5 }
+.board-settings .settings-switch { margin-top: 14px }
+.board-settings .settings-switch .iu-field-help { margin: 4px 0 0 }
+.jam .undo .iu-toolbar-popover { padding: 8px 14px; border-color: var(--jam-divider); border-radius: 11px; background: var(--iu-surface-chrome) }
+.jam .snap-options { display: grid; gap: 10px; min-width: 190px; font-size: 13px }
+
+.jam .align-actions { top: 62px; left: 50%; transform: translateX(-50%); z-index: 2 }
+.jam[data-layout="compact"] .align-actions { top: 68px }
+.jam .align-actions .iu-button { width: 34px; padding: 0 }
+.jam :is(.align-actions, .undo) .iu-toolbar-separator { margin: 6px 3px; background: var(--jam-divider) }
+
+/* Section ports sit in their own layer above the wires, and keep their size when a large frame is zoomed out. */
+.section-ports { position: absolute; top: 0; left: 0; pointer-events: none }
+.jam .section-ports .port {
+  --offset: calc(-25 * var(--note-unit));
+  --middle: calc(50% - 10 * var(--note-unit));
+  width: calc(20 * var(--note-unit)); height: calc(20 * var(--note-unit));
+  border-width: calc(2 * var(--note-unit));
+  background: var(--accent); color: var(--paper); border-color: var(--paper); pointer-events: auto;
+}
+.jam .section-ports .port svg { width: calc(13 * var(--note-unit)); height: calc(13 * var(--note-unit)) }
+.section-ports .port.left { left: var(--offset); top: var(--middle) }
+.section-ports .port.right { right: var(--offset); top: var(--middle) }
+.section-ports .port.top { top: var(--offset); left: var(--middle) }
+.section-ports .port.bottom { bottom: var(--offset); left: var(--middle) }
+.jam .section.target .outline { stroke: var(--accent); stroke-width: 3 }

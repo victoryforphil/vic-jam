@@ -72,7 +72,7 @@ function withDescendants(nodes: BoardNode[], roots: Iterable<string>) {
 }
 
 // A shared boundary counts. An image frame doesn't, so toggling it never changes ownership. At equal depth the last painted sibling wins.
-function parentFor(nodes: BoardNode[], node: BoardNode, exclude?: Set<string>, depths = sectionDepths(nodes)) {
+function parentFor(nodes: BoardNode[], node: Bounds, exclude?: Set<string>, depths = sectionDepths(nodes)) {
   let parent: string | undefined;
   let best = -1;
   for (const candidate of nodes) {
@@ -84,6 +84,11 @@ function parentFor(nodes: BoardNode[], node: BoardNode, exclude?: Set<string>, d
     }
   }
   return parent;
+}
+
+/** The section a dropped box would belong to. */
+export function sectionHolding(nodes: BoardNode[], box: Bounds) {
+  return parentFor(nodes, box);
 }
 
 function enclose(board: Board, section: BoardNode, edits: Edit[]) {
@@ -122,13 +127,15 @@ export function movingNodes(board: Board, selection: ReadonlySet<string>) {
 }
 
 // Only moving roots change ownership. Exclude the whole moving set from drop targets.
-export function moveEdits(board: Board, ids: Set<string>, delta: Point): Edit[] {
+// Aligning moves items by different amounts, and leaves some of what it excludes in place.
+export function moveEdits(board: Board, ids: Set<string>, delta: Point | ((id: string) => Point), exclude = ids): Edit[] {
   const edits: Edit[] = [];
   const depths = sectionDepths(board.nodes);
-  const parents = board.nodes.filter(node => node.type === "section" && !ids.has(node.id));
+  const parents = board.nodes.filter(node => node.type === "section" && !exclude.has(node.id));
   for (const node of board.nodes) {
     if (!ids.has(node.id)) continue;
-    const x = node.x + delta.x, y = node.y + delta.y;
+    const by = typeof delta === "function" ? delta(node.id) : delta;
+    const x = node.x + by.x, y = node.y + by.y;
     edits.push({ type: "move", id: node.id, x, y });
     if (!node.parentId || !ids.has(node.parentId)) {
       const parentId = parentFor(parents, { ...node, x, y }, undefined, depths);

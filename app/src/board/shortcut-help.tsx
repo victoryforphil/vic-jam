@@ -58,6 +58,7 @@ export function ShortcutHelp({ tools, close }: {
           ])}
           {group("Selection", [
             ["Select all", mod, "A"], ["Toggle item", "Shift", "Click"], ["Add with marquee", "Shift", "Drag"],
+            ["Move without snapping", mod, "Drag"],
             ["Group", mod, "G"], ["Ungroup", mod, "Shift", "G"],
             ["Nudge / nudge 10", "Arrows", "Shift + Arrows"],
             ...layerCommands.map(({ label, key, step }) => step ? [label, mod, key] : [label, key]),
