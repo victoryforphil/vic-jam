@@ -6,12 +6,26 @@ export type ImageUpload = { id: string; state: "uploading" | "failed" };
 
 // Fragments stay out of HTTP requests. The caller never chooses the service origin.
 export function parseReview(hash: string) {
-  const match = /^#view=([A-Za-z0-9_-]{1,128})\.([a-f0-9]{64})$/.exec(hash);
-  return match ? { id: match[1], token: match[2] } : null;
+  const match = /^#view=([A-Za-z0-9_-]{1,128})\.([a-f0-9]{64})(?:&at=([^&]*))?$/.exec(hash);
+  if (!match) return null;
+  const [, id, token, at] = match;
+  if (!at) return { id, token };
+  try {
+    return { id, token, section: decodeURIComponent(at) };
+  } catch {
+    // A damaged target still opens the board the grant allows.
+    return { id, token, section: at };
+  }
+}
+
+// Navigation only. The grant is the board link's own, so this adds no access.
+// Avoid a "section" key here: HTML pastes can turn "&sect" into a section sign.
+export function sectionLink(url: string, section: string) {
+  return url + "&at=" + encodeURIComponent(section);
 }
 
 type Credentials = { owner: string; viewer?: string; revision?: number };
-export type Published = { url: string; revision: number };
+export type Published = { url: string; revision: number; sections: string[] };
 
 export function sharing(id: string, service = boardService(), storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {
   const key = "vic-jam:sharing:" + service.origin + ":" + id;
@@ -27,8 +41,10 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     throw new Error("Cannot read sharing permissions in this profile. Keep a local copy.");
   }
   const remember = (data: Credentials) => storage.setItem(key, JSON.stringify(data));
-  const link = (viewer: string, revision: number): Published => ({
-    url: service.origin + "/#view=" + id + "." + viewer, revision,
+  const link = (viewer: string, board: Board): Published => ({
+    url: service.origin + "/#view=" + id + "." + viewer,
+    revision: board.revision,
+    sections: board.nodes.filter(node => node.type === "section").map(node => node.id),
   });
 
   async function active(): Promise<Published | null> {
@@ -36,7 +52,7 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     if (!data?.viewer) return null;
     try {
       const board = await service.view(id, data.viewer);
-      return link(data.viewer, board.revision);
+      return link(data.viewer, board);
     } catch (error) {
       if (error instanceof BoardServiceError && error.status === 403) return null;
       throw error;
@@ -84,12 +100,12 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     }
     data.revision = board.revision;
     remember(data);
-    if (current) return { ...current, revision: board.revision };
+    if (current && data.viewer) return link(data.viewer, board);
     // Never re-enable an old link, including after a lost revocation response.
     data.viewer = newOwnerToken();
     remember(data);
     await service.allowViewer(id, data.owner, data.viewer);
-    return link(data.viewer, board.revision);
+    return link(data.viewer, board);
   }
 
   async function revoke() {
