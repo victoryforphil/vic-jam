@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Mobile</title>
+  <rect x="12" y="4" width="24" height="40" rx="4"/>
+  <path d="M13 35H35" fill="none" stroke="currentColor" stroke-linecap="butt"/>
+  <path d="M22.5 39.5H25.5M22 9H26" fill="none" stroke="currentColor"/>
+</svg>

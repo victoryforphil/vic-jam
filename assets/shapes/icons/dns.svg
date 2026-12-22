@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>DNS</title>
+  <path d="M24 4V8M24 19V23M24 34V44M16 44H32" fill="none"/>
+  <path d="M7 8H36L42 13.5 36 19H7z"/>
+  <path d="M41 23H12L6 28.5 12 34H41z"/>
+  <path d="M14 13.5H30M18 28.5H34" fill="none" stroke="currentColor"/>
+</svg>

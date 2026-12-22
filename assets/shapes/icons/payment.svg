@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Payment</title>
+  <rect x="4" y="9" width="40" height="30" rx="4"/>
+  <rect x="5" y="16" width="38" height="6" fill="currentColor" stroke="none"/>
+  <path d="M11 31H19M31 31H37" fill="none" stroke="currentColor"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Authentication</title>
+  <path d="M25 5.3A1.5 1.5 0 0 1 26.9 3.9L41.9 8.1A1.5 1.5 0 0 1 43 9.5V38.5A1.5 1.5 0 0 1 41.9 39.9L26.9 44.1A1.5 1.5 0 0 1 25 42.7z"/>
+  <circle cx="30.5" cy="24" r="2.25" fill="currentColor" stroke="none"/>
+  <path d="M5 24H19M12.5 17.5 19 24 12.5 30.5" fill="none"/>
+</svg>

@@ -51,10 +51,16 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 - [Visual picker](verification/color-dialog.png) in [custom-fill.tsx](../app/src/board/custom-fill.tsx) relates to [Instrument UI #40](https://github.com/victoryforphil/instrument-ui/issues/40). Keep preview and one-step commit separate.
 - [Compact layout #55](https://github.com/victoryforphil/vic-jam/issues/55) uses the released toolbar appearance and popover as its integration target. Active tool and expanded options are independent.
 
-### 2026-12-21 · F12 compact horizontal toolbar
+### 2026-12-21 · F12 dark sections
+
+For [nested sections #14](https://github.com/victoryforphil/vic-jam/issues/14), use a subtle lighter gray over the dark canvas by default. Keep the grid and crossing connectors visible through overlapping sections. Titles, boundaries and selection should remain distinct three levels deep without washing out the background or requiring a shade adjustment.
+
+The user liked the current direction. Keep the quiet frames and attached title tabs shown in the [light](verification/sections.png) and [dark](verification/sections-dark.png) examples.
+
+### 2026-12-21 · F13 compact horizontal toolbar
 
 Offer a compact layout with a crisp horizontal toolbar that fits its controls. Clicking a tool should reveal its options next to it and leave the drawing clear once dismissed. Keep all existing actions, shortcuts and familiar tool positions. Use a synthetic RFC to compare the layouts in Chrome and Tauri. Coordinate shared components with Instrument UI. [#55 Compact toolbar](https://github.com/victoryforphil/vic-jam/issues/55) tracks this request.
 
-### 2026-12-21 · F12 clarification
+### 2026-12-21 · F13 clarification
 
 Choose the compact variant with a React prop, not a user setting. Expand tools vertically above the horizontal dock. Collapse the file bar to Vic Jam, the editable file name and a down arrow for the remaining actions.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Content delivery</title>
+  <path d="M27.97 10A16 16 0 0 1 39.41 29.81M35.44 36.69A16 16 0 0 1 12.56 36.69M8.59 29.81A16 16 0 0 1 20.03 10" fill="none"/>
+  <circle cx="24" cy="25.5" r="7"/>
+  <circle cx="24" cy="25.5" r="2.5" fill="currentColor" stroke="none"/>
+  <circle cx="24" cy="9.5" r="4"/>
+  <circle cx="37.86" cy="33.5" r="4"/>
+  <circle cx="10.14" cy="33.5" r="4"/>
+</svg>

@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import {
-  ArrowUpRight, Check, Circle, Diamond, Hand, Maximize, MousePointer2,
+  ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2,
   RotateCcw, Square, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
@@ -16,7 +16,9 @@ export const tools = [
   ["diamond", Diamond, "Decision", "D"],
   ["bent", Workflow, "Bent connector", "X"],
   ["straight", ArrowUpRight, "Straight connector", "L"],
+  ["section", Frame, "Section", "Shift+S"],
 ] as const;
+const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
 export type Tool = (typeof tools)[number][0];
 export const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const sizes = [
@@ -67,8 +69,15 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       <Button key={value} variant="ghost" aria-label={label} title={label + " (" + shortcut + ")"}
         aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}>
         <Glyph />
-        <small aria-hidden="true">{shortcut}</small>
+        <small aria-hidden="true">{keyLabel(shortcut)}</small>
       </Button>
+    );
+
+    // A section has no presets: it frames whatever you drag around.
+    if (value === "section") return (
+      <Button key={value} variant="ghost" aria-label={label} title={`${label} (${keyLabel(shortcut)})`}
+        aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}
+        icon={<span className="tool-glyph"><Glyph /></span>} iconOnly />
     );
 
     const connector = value === "bent" || value === "straight";
@@ -90,7 +99,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           </div>
         ) : connector ? (
           <div className="tool-routes">
-            {tools.slice(5).map(([route, RouteIcon]) => (
+            {tools.slice(5, 7).map(([route, RouteIcon]) => (
               <Button key={route} variant="ghost" pressed={route === tool}
                 icon={<RouteIcon />} onClick={event => { choose(route); dismiss(event); }}>
                 {route === "bent" ? "Bent" : "Straight"}
@@ -139,18 +148,19 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       onKeyDown={event => {
         const panel = event.currentTarget.querySelector<HTMLElement>(":popover-open");
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
-            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.altKey || event.ctrlKey || event.metaKey) return;
         if (!panel) {
           if (event.key === "Escape") choose("select");
           return;
         }
         if (!(event.target instanceof Element) || event.target.closest("dialog, input, textarea, [contenteditable]")) return;
-        if (event.target instanceof HTMLButtonElement && panel.contains(event.target) &&
+        if (!event.shiftKey && event.target instanceof HTMLButtonElement && panel.contains(event.target) &&
             ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
           event.preventDefault();
           moveOption(panel, event.target, event.key);
         } else if (!event.repeat) {
-          const match = tools.find(t => t[3].toLowerCase() === event.key.toLowerCase());
+          const combo = (event.shiftKey ? "Shift+" : "") + event.key.toUpperCase();
+          const match = tools.find(t => t[3] === combo);
           if (!match) return;
           event.preventDefault();
           panel.hidePopover();
@@ -161,7 +171,9 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       <ToolbarSeparator />
       <ToolbarGroup label="Shapes">{tools.slice(2, 5).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Connectors">{tools.slice(5).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Connectors">{tools.slice(5, 7).map(drawButton)}</ToolbarGroup>
+      <ToolbarSeparator />
+      <ToolbarGroup label="Sections">{tools.slice(7).map(drawButton)}</ToolbarGroup>
     </Toolbar>
   );
 }

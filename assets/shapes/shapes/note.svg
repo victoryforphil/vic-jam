@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Note</title>
+  <path d="M4 4H148L172 28V100H4z" stroke="none"/>
+  <path d="M148 4V28H172z" fill="currentColor" fill-opacity=".14" stroke="none"/>
+  <path d="M148 4V28H172" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  <path d="M4 4H148L172 28V100H4z" fill="none" vector-effect="non-scaling-stroke"/>
+</svg>

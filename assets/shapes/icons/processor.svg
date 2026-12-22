@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Processor</title>
+  <rect x="11" y="11" width="26" height="26" rx="3"/>
+  <rect x="18" y="18" width="12" height="12" rx="1" fill="currentColor" fill-opacity=".14" stroke="none"/>
+  <rect x="18" y="18" width="12" height="12" rx="1" fill="none" stroke="currentColor"/>
+  <path d="M17 4V11M24 4V11M31 4V11M17 37V44M24 37V44M31 37V44M4 17H11M4 24H11M4 31H11M37 17H44M37 24H44M37 31H44" fill="none"/>
+</svg>

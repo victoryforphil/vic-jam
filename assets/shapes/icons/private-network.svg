@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Private network</title>
+  <rect x="4" y="4" width="40" height="40" rx="5" stroke-dasharray="5 4" fill="none"/>
+  <rect x="19" y="11" width="10" height="9" rx="2"/>
+  <path d="M24 20V24.5M15 29V24.5H33V29" fill="none"/>
+  <rect x="10" y="29" width="10" height="9" rx="2"/>
+  <rect x="28" y="29" width="10" height="9" rx="2"/>
+</svg>
