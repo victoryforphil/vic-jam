@@ -2,69 +2,80 @@
 
 Use the ORCA CLI directly for all new work, not Codex chats or subagents. For existing work, send the current owner a [concise handoff](handoff/template.handoff.md) rather than starting a parallel owner. One worker owns one GitHub issue in an independent worktree through one draft PR. The lead owns the merge. Follow the [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md) within the user's authorization.
 
-- **Vic Jam:** OMP (GPT-6.3 Astra, medium) owns implementation, including application use of Instrument UI. Request a focused Claude design pass for visual and interaction decisions.
-- **Instrument UI framework repository:** Claude (Opus 5.6, high) via ORCA always owns work inside that repository, including implementation. Send a narrow brief and relevant screenshots. Keep Vic Jam integration and its tests with OMP.
+| Vic Jam task | Implementer |
+| --- | --- |
+| Simple, bounded work | Pi + GPT-6.2 Sol |
+| Medium work with several affected paths | Pi + GPT-6.3 Astra, medium |
+| Harder work with cross-boundary or architectural risk | OMP + GPT-6.3 Astra, medium |
+
+The implementer owns application logic, Instrument UI integration and tests. Each issue has one idle [Claude design partner](#design-pass), not a second implementer. Reusable framework work goes to the [single Instrument UI maintainer](#instrument-ui-intake).
 
 ## Choose ready work
 
 1. Search open and closed GitHub issues and active PRs before filing or claiming work. Link a matching issue or create one with acceptance checks. Compare the [plan](designs/visual-rfc.md), issue dependencies and GitHub's native blocked-by list. Verify prerequisites actually landed on main.
-2. Agree on file and contract ownership. Scale to **five or six concurrent PRs** only if the work is independent and the lead can review it. A shared migration or unresolved contract is a reason to serialize, not to fill a slot.
-3. Create the worktree from current main. Replace `<task>` with a short slug such as `compact-toolbar`: `orca-ide worktree create --name <task> --branch vfp/agent/<task> --no-parent`. Check `git branch --show-current` inside it before publishing; ORCA may suffix a taken name. Leave branches with open PRs intact.
-4. Inside the new worktree, set a concise title with the real issue number, for example `orca-ide worktree set --worktree current --display-name 'Compact toolbar (#55)' --issue 55`. Target that existing worktree with `orchestration worker-start` for supervised work or use the direct launch below, never both. Reuse the same worker for fixes.
+2. Agree on file and contract ownership. Limit concurrency to independent work the lead can review. A shared migration or unresolved contract is a reason to serialize.
+3. Reuse the issue's existing worktree and branch. For unclaimed work, create one from current main: `orca-ide worktree create --name <task> --branch vfp/agent/<task> --no-parent`. Choose `vfp/agent/local-<task>` at creation for [local-only work](#local-checks-and-ci). Check `git branch --show-current` before publishing; ORCA may suffix a taken name. Preserve existing titles and branches.
+4. Give a new worktree a concise title and issue link, for example `orca-ide worktree set --worktree current --display-name 'Compact toolbar (#55)' --issue 55`. Target that worktree with `orchestration worker-start` for supervised work or use the direct launch below, never both. Reuse the same session for review fixes.
 5. On a blocker, notify the lead and affected workers via `orchestration send` with the issue, impact, decision needed and owner. Update GitHub dependencies. Pause affected work until the owner confirms the resolution; tell peers and recheck readiness.
 
 ## Workspace status
 
 Use `orca-ide worktree set --worktree current --workspace-status in-review` when the draft awaits review. For blocked or reserved checkouts, use the board's configured status ID. If neither status exists, use `todo` with a `--comment` naming the state, owner and unblock or release condition. Keep `in-progress` for active work only. Update the status and clear stale notes when work resumes or changes hands.
 
-## Direct OMP launch
+## Direct launch
 
-For a session outside a supervised run, replace `<selector>` with the assigned ORCA worktree ID selector and `<brief>` with a quoted prompt covering scope, non-goals, checks, peer dependencies, where to report and the draft-only stopping point.
+For a session outside a supervised run, use the assigned worktree ID selector. Pick `pi` or `omp` from the routing table and look up the provider model ID with `orca-ide agent models --agent <agent> --worktree <selector>`. Include `--effort medium` for Astra. The quoted brief covers scope, non-goals, checks, peer dependencies, where to report and the draft-only stopping point.
 
 ```text
-orca-ide agent launch --agent omp --model openai-codex/gpt-6.3-astra --effort medium --surface terminal --worktree <selector> --prompt <brief>
+orca-ide agent launch --agent <agent> --model <model-id> --surface terminal --worktree <selector> --prompt <brief>
 ```
 
-Check the returned terminal handle, prompt delivery, model and effort. Record the handle for `orchestration send` and confirm the worker reports back directly. A direct launch does not register a worker in a run.
+Check the returned terminal handle, prompt delivery, model and effort. A direct launch does not register a worker in a run.
+
+### Locate live peers
+
+Use `orca-ide reference find <issue-or-PR-url> --json` to find an issue owner. Use `terminal list --worktree <selector> --include-visual-layouts --json` to locate a design partner in its issue worktree or the permanent maintainer in the Instrument UI project. Confirm the project, worktree, role and liveness before using the returned mailbox or terminal handle with `orchestration send`. If the match is missing, ambiguous or stale, ask the lead for the current address. Check your own mailbox while working. Preserve decisions, evidence and handoff in coordination history and the PR, not volatile handles or machine paths in Git.
 
 ## Dock the workspace
 
-Only the ORCA layout owner arranges the main view. Reuse existing panes before creating docked splits. Avoid extra tabs, especially on main. Keep agent sessions intact and leave other workers' panes alone.
+Use the user's main layout as a guide, not a target for automation: implementer and Claude stacked on the left, ORCA browser and reusable console stacked on the right. Leave main, other worktrees and the user's Chrome drafts untouched.
 
-Prefer two agent conversations stacked vertically on the left, with the console above the browser on the right. Give the primary conversation the most space. For a denser layout, keep the agents on the left and place a browser or console at top right with a 2×2 grid of shells below it. Add only the panes needed for concurrent work.
+In the issue worktree, reuse existing panes and the finished Setup shell when safe. Keep one console and one ORCA browser. Dock a new browser with `tab create --worktree current --split right`; use a safe local preview for app work and a blank tab for docs-only work. Do not start a server for docs-only work. Avoid extra helper panes or duplicate agents.
 
-Use `terminal split --direction vertical` for columns and `--direction horizontal` for stacked terminals. Dock the browser below the console with `tab create --split down`.
-
-When ORCA keeps worktree layouts separate, leave each interactive agent in its own worktree. Label a read-only view of another worker **Live status mirror** with its issue and worktree. Use the original conversation or `orchestration send` to reach that worker. Never launch a duplicate agent to fill a pane.
-
-Verify with `terminal list --worktree current --include-visual-layouts --json`. Match handles to the intended worktree and inspect the split tree and visible pane sizes. Check the browser page and server URL together. Correct misplaced panes before reporting the layout ready.
+Verify with `terminal list --worktree current --include-visual-layouts --json` and `tab list --worktree current --json`. Confirm the pane layout and browser URL belong to this worktree. Report any layout limitation instead of disrupting live sessions.
 
 ## Reuse and close task shells
 
 Before short commands or background checks, inspect the workspace, pane handles and recent terminal output. Confirm the working directory, task ownership and an idle shell prompt. Reuse that shell rather than opening a duplicate. Never type into a busy terminal, an agent or a user's shell. If ownership or activity is uncertain, leave the pane alone.
 
-Save necessary results and evidence, then stop your finished helper processes and close only your completed helper terminals by handle. Preserve active or shared servers and user sessions. The lead closes the worker's agent terminal after collecting the handoff. See [terminal reuse and cleanup skill proposal](https://github.com/victoryforphil/skill_issue/issues/4).
+Save necessary results and evidence, then stop your finished helper processes and close only your completed helper terminals by handle. Preserve active or shared servers and user sessions. The lead closes the implementer and design partner only after merge and handoff. See [terminal reuse and cleanup skill proposal](https://github.com/victoryforphil/skill_issue/issues/4).
 
 ## Design pass
 
-For UI, visuals, UX, flow or design, the lead or OMP parent requests a focused **Claude Opus 5.6, high** pass through ORCA. Use Claude Code or OpenCode2 on real tasks, not a dedicated benchmark. Check model availability first; report a missing model rather than silently substituting one.
+Keep one **Claude Code Opus 5.6, high** design partner open beside the implementer through merge. Reuse the lead-provided session. Leave it unprompted at startup and idle unless a concrete unresolved design/UX question or a specific visual review needs it. No greetings, status checks, routine coordination or follow-up acknowledgments that invoke the model. Report a missing partner or model to the lead rather than launching a duplicate or substituting one.
 
-Bundle sanitized screenshots, the user's goal, current gesture, constraints and relevant excerpts in one request. Ask for dense, prioritized visual feedback, ideas, a mockup or only essential visual or behavior code. Do not spend Claude calls on repository exploration, plumbing or full implementation. OMP integrates the result, wires application state and runs tests.
+Bundle the user's goal, the decision needed, constraints and relevant synthetic visuals or excerpts into one concise Orca message. Ask only for design feedback or alternatives; the implementer integrates the result and owns logic and tests.
 
 > Example: Compare the attached day and night toolbar at phone width. Keep tool order and keyboard access. Identify the two biggest obstacles to selecting a fill and sketch a tighter layout. No data model changes.
 
-After every Claude design call, the parent sends the lead a concise takeaway **and every visual artifact** for the user to see. Include images, diagrams, mockups and wireframes, even alternatives not selected. Use synthetic data. Before cleanup, preserve files outside disposable worktrees and send their exact paths. For inline artifacts, forward the original text, not a paraphrase.
+After every Claude design call, the requester sends the lead a concise takeaway **and every visual artifact** for the user to see. Include images, diagrams, mockups and wireframes, even alternatives not selected. Use synthetic data. Before cleanup, preserve files outside disposable worktrees and send their exact paths. For inline artifacts, forward the original text, not a paraphrase.
+
+## Instrument UI intake
+
+Send reusable component backports only to the permanent **Claude Opus 5.6, high** maintainer in ORCA for `github:victoryforphil/instrument-ui`. Do not launch upstream agents or open duplicate upstream issues or PRs. Use `orca-ide orchestration send --to <live-maintainer-handle> --type dispatch` with a subject and body naming the component, synthetic screenshot or short GIF, source path or commit, desired API, acceptance checks and reply handle.
+
+The maintainer queues and deduplicates requests and owns upstream issues and PRs. Report the request to the lead and keep Vic Jam work moving. Once the upstream release is confirmed, sync the official control, verify exports and retest both clients. Keep app-specific state and behavior in Vic Jam.
 
 ## Local checks and CI
 
-Normal PRs run no Verify jobs, even for Rust. Test affected paths locally and include the commands and results in the draft. Every push to main runs Linux verification, macOS packaging and the protected deployment flow.
+Aim to verify about **75% of PRs locally** with `ci-none`. Test affected paths and record exact commands, results and gaps in the draft. Request CI when local checks cannot provide important coverage. Main's Linux verification, macOS packaging and protected deployment checks stay in place.
 
 - **Local only:** start from `vfp/agent/local-<task>` and use `gh pr create --draft --label ci-none`. The reserved branch prefix permanently disables previews and close cleanup, including the opening event before GitHub attaches labels. Use a normal branch if a preview may be needed.
 - **Opt in:** add `ci-verify` for Linux (app tests, formatting, gateway, service and preview tests) or `ci-desktop` for macOS packaging. Adding a label runs its checks immediately and keeps them enabled for later pushes. Remove it to stop future runs. Unrelated labels do not restart checks.
 - **Suppress:** `ci-none` overrides both labels and stops future previews. It cannot refund or cancel jobs already started. An existing preview may show an older revision. Keep normal close cleanup enabled for it; use [manual cleanup](designs/previews.md) only after closure. Remove `ci-none` before requesting checks again.
 - **Automatic previews:** eligible browser changes on normal branches type-check, build and validate the static site. No preview for docs, Rust, Worker or workflow changes alone. Confirm the tested SHA before sharing.
 
-From the repo root, choose the affected checks:
+Use a distinct free port and separate build target for heavy local work; limit Cargo builds to two jobs. Do not deploy from issue worktrees. From the repo root, choose the affected checks:
 
 ```sh
 npm --prefix app ci && npm --prefix app test && npm --prefix app run build
@@ -82,7 +93,7 @@ docker compose down
 
 ## Draft and hand off
 
-Open a draft with `Closes #<issue>`, reproduction steps, exact commands, results and limitations. Choose evidence that shows what changed:
+Open one draft with `Closes #<issue>`, reproduction steps, exact commands, results and limitations. Push the issue branch only as needed; do not mark ready or merge. Choose evidence that shows what changed:
 
 - **Visible component or layout:** Include screenshots of the changed states.
 - **Behavior, flow, animation or interaction:** Use a short GIF when it shows the sequence or timing better than still images.
@@ -117,6 +128,6 @@ Periodically author, save, reopen, share and review a synthetic RFC on web and d
 | --- | --- | --- |
 | Ready issue selection | GitHub dependency graph, main, active PRs and owners | Independent assignments and blocked issues with reasons and owners |
 | Docked workspace setup | Worktree ID, primary terminal, jobs and preview URL | Verified split layout, pane handles and resource owners |
-| Visual brief | Screenshots, gesture, user intent and constraints | One focused Claude request and ranked changes for OMP |
+| Visual brief | Screenshots, gesture, user intent and constraints | One focused Claude request and ranked changes for the implementer |
 | Review handoff | PR head, acceptance checks, functional or visual evidence and test results | Evidence links, reproduction path and unresolved decisions |
 | Safe teardown | Merge and closure state, checkout status and resource inventory | Removed task resources and explicit holds for shared or unsaved work |
