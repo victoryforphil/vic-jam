@@ -20,11 +20,12 @@ export const tools = [
 export type Tool = (typeof tools)[number][0];
 export const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const sizes = [
-  { label: "Small", width: 112, height: 64 },
-  { label: "Medium", width: 168, height: 96 },
   { label: "Large", width: 224, height: 128 },
+  { label: "Medium", width: 168, height: 96 },
+  { label: "Small", width: 112, height: 64 },
 ];
 export const defaults = { fill: colors[0], size: sizes[1] };
+const flyoutColors = [...colors].reverse();
 
 export function useCompactLayout() {
   const key = "vic-jam:toolbar-layout";
@@ -48,6 +49,25 @@ interface Props {
   setShape: (value: typeof defaults) => void;
   fit: () => void;
   resetZoom: () => void;
+}
+
+function moveOption(panel: HTMLElement, button: HTMLButtonElement, key: string) {
+  const items = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(dialog *)"));
+  const index = items.indexOf(button);
+  const fills = button.closest(".tool-fills");
+  const columns = fills ? getComputedStyle(fills).gridTemplateColumns.split(" ").length : 1;
+  const firstFill = fills ? items.length - fills.childElementCount : 0;
+  let next = index;
+  switch (key) {
+    case "Home": next = 0; break;
+    case "End": next = items.length - 1; break;
+    case "ArrowUp": next = Math.max(firstFill - 1, index - columns); break;
+    case "ArrowDown": next += columns; break;
+    case "ArrowLeft": next--; break;
+    case "ArrowRight": next++; break;
+  }
+  if (next >= items.length && key === "ArrowDown") panel.hidePopover();
+  else items[next]?.focus();
 }
 
 function dismiss(event: MouseEvent<HTMLButtonElement>) {
@@ -75,10 +95,12 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           <Glyph fill={value === tool && preview ? preview : "none"} />
         </span>}
         onOpen={() => choose(value)}>
+        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close tool options"
+          title="Close tool options (Esc)" onClick={dismiss} />
         {navigation ? (
           <div className="tool-view">
-            <Button variant="ghost" icon={<Maximize />} onClick={event => { fit(); dismiss(event); }}>Fit diagram</Button>
             <Button variant="ghost" icon={<RotateCcw />} onClick={event => { resetZoom(); dismiss(event); }}>Actual size</Button>
+            <Button variant="ghost" icon={<Maximize />} onClick={event => { fit(); dismiss(event); }}>Fit diagram</Button>
           </div>
         ) : connector ? (
           <div className="tool-routes">
@@ -91,17 +113,6 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           </div>
         ) : (
           <>
-            <div className="tool-fills" role="group" aria-label="New shape fill">
-              {colors.map(fill => (
-                <Button key={fill} variant="ghost" pressed={shape.fill === fill}
-                  title={fill} aria-label={"Use fill " + fill} style={{ background: fill }}
-                  onClick={() => setShape({ ...shape, fill })}>
-                  {shape.fill === fill && <Check />}
-                </Button>
-              ))}
-              <CustomFill fill={shape.fill} custom={!colors.includes(shape.fill)}
-                preview={setPreview} apply={fill => setShape({ ...shape, fill })} />
-            </div>
             <div className="tool-sizes" role="group" aria-label="New shape size">
               {sizes.map(size => (
                 <Button variant="ghost" key={size.label} pressed={shape.size === size}
@@ -109,10 +120,19 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
                   onClick={() => setShape({ ...shape, size })}>{size.label[0]}</Button>
               ))}
             </div>
+            <div className="tool-fills" role="group" aria-label="New shape fill">
+              <CustomFill fill={shape.fill} custom={!colors.includes(shape.fill)}
+                preview={setPreview} apply={fill => setShape({ ...shape, fill })} />
+              {flyoutColors.map(fill => (
+                <Button key={fill} variant="ghost" pressed={shape.fill === fill}
+                  title={fill} aria-label={"Use fill " + fill} style={{ background: fill }}
+                  onClick={() => setShape({ ...shape, fill })}>
+                  {shape.fill === fill && <Check />}
+                </Button>
+              ))}
+            </div>
           </>
         )}
-        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close tool options"
-          title="Close tool options (Esc)" onClick={dismiss} />
       </ToolbarPopover>
     );
   }
@@ -120,6 +140,12 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
 
   return (
     <Toolbar label="Drawing tools" appearance="compact" className="surface compact-tools"
+      onFocus={event => {
+        if (!event.target.matches(":popover-open")) return;
+        event.target.querySelector<HTMLButtonElement>(
+          ".tool-fills > [aria-pressed=true], .custom-fill[data-custom] > button, .tool-routes > [aria-pressed=true], .tool-view > button:last-child"
+        )?.focus();
+      }}
       onBlur={event => {
         if (!event.relatedTarget || event.currentTarget.contains(event.relatedTarget)) return;
         event.currentTarget.querySelector<HTMLElement>(":popover-open")?.hidePopover();
@@ -127,7 +153,11 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       onKeyDown={event => {
         const panel = event.currentTarget.querySelector<HTMLElement>(":popover-open");
         if (!panel || event.defaultPrevented || event.nativeEvent.isComposing) return;
-        if (event.key === "Escape") {
+        if (event.target instanceof HTMLButtonElement && panel.contains(event.target) &&
+            !event.target.closest("dialog") && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          moveOption(panel, event.target, event.key);
+        } else if (event.key === "Escape") {
           // Keep the tool active while the native popover closes and restores focus.
           event.stopPropagation();
         } else if (event.key === "?" || tools.some(t => t[3].toLowerCase() === event.key.toLowerCase())) {

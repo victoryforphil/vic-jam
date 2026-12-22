@@ -14,7 +14,7 @@ Open **Settings** in the top bar (the gear on small screens). Under **Document**
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
-Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Pick a shape, choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. Use the layout button again to restore the full bars.
+Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Click a shape tool to expand its options vertically above the icon. Choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. Use the layout button again to restore the full bars.
 
 Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
 
@@ -28,6 +28,8 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
+
+[Compact layout](docs/verification/compact-box.jpg) · [Compact on desktop](docs/verification/compact-native.jpg)
 
 [Share controls](docs/verification/share-link.png) · [Read-only review](docs/verification/review-link.png)
 

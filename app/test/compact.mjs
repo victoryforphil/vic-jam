@@ -39,26 +39,36 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await press("ArrowRight");
     assert.ok(await focused(button("Box")));
     await press("Enter");
-    await page.locator(".compact-tools :popover-open:focus").waitFor();
+    const white = button("Use fill #ffffff");
+    await page.locator(".tool-fills > button:focus").waitFor();
+    assert.ok(await focused(white));
+    await press("ArrowUp");
+    assert.ok(await focused(button(width === 390 ? "Use fill #fdd2c0" : "Use fill #ffefac")));
+    await press("Home");
+    assert.ok(await focused(button("Close tool options")));
+    await press("End");
+    assert.ok(await focused(white));
     await press("Escape");
     await options.waitFor({ state: "hidden" });
     assert.ok(await focused(button("Box")));
     assert.equal(await button("Box").getAttribute("aria-pressed"), "true");
 
     await button("Box").click();
-    await page.locator(".compact-tools :popover-open:focus").waitFor();
+    await page.locator(".tool-fills > button:focus").waitFor();
     const controls = await options.boundingBox();
-    assert.ok(controls.x >= 0 && controls.x + controls.width <= width);
+    assert.ok(controls.x >= 8 && controls.x + controls.width <= width - 8);
     const dock = await page.locator(".compact-tools").boundingBox();
-    assert.ok(Math.abs(controls.x + controls.width / 2 - dock.x - dock.width / 2) < 1);
+    const trigger = await button("Box").boundingBox();
+    assert.ok(Math.abs(controls.x + controls.width / 2 - trigger.x - trigger.width / 2) < 1);
     assert.equal(dock.y - controls.y - controls.height, 8);
     const swatch = await button("Use fill #c9e5ff").boundingBox();
     const size = await button("Large").boundingBox();
+    assert.ok(controls.height > controls.width && size.y + size.height < swatch.y);
     if (width === 390) {
       assert.ok(swatch.width >= 40 && swatch.height >= 40 && size.height >= 40);
-      assert.ok(size.y >= swatch.y + swatch.height);
+      assert.equal((await white.boundingBox()).y, (await button("Use fill #ffefac").boundingBox()).y);
     } else {
-      assert.ok(Math.abs(size.y - swatch.y) < 2);
+      assert.equal((await white.boundingBox()).x, swatch.x);
     }
     await button("Box").click();
     await options.waitFor({ state: "hidden" });
@@ -86,7 +96,11 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     assert.equal(await options.count(), 0);
     assert.equal(await button("Bent connector").getAttribute("aria-pressed"), "true");
     await button("Bent connector").click();
-    await button("Straight").click();
+    await page.locator(".tool-routes > button:focus").waitFor();
+    assert.ok(await focused(button("Bent")));
+    await press("ArrowDown");
+    assert.ok(await focused(button("Straight")));
+    await press("Enter");
     assert.equal(await button("Straight connector").getAttribute("aria-pressed"), "true");
     assert.equal(await options.count(), 0);
     await button("Compact toolbar").click();
@@ -96,6 +110,40 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await page.locator('[data-layout="full"]').waitFor();
     assert.equal(await page.locator(".shape .caption").textContent(), "Route");
     assert.deepEqual(await board(), snapshot);
+
+    for (const [layout, face] of [["full", "Bookish"], ["compact", "Technical"]]) {
+      if (layout === "compact") await button("Compact toolbar").click();
+      const title = `Route review · ${layout}`;
+      await button("Settings").click();
+      await page.getByLabel("Board name").fill(title);
+      await button("Rename").click();
+      await page.locator(".shape").last().click();
+      await press("Enter");
+      await page.keyboard.type(`Route ${layout}`);
+      await press("Control+Enter");
+      await page.keyboard.type("Next");
+      await press("Enter");
+      assert.ok(await focused(page.locator(".canvas")));
+      await button("Font and size").click();
+      await button(face).click();
+      await page.waitForFunction(expected => {
+        const id = localStorage.getItem("vic-jam:last-board");
+        return JSON.parse(localStorage.getItem("vic-jam:board:" + id)).nodes.at(-1).typeface === expected;
+      }, face);
+      const saved = await board();
+      assert.equal(saved.title, title);
+      assert.equal(saved.nodes.at(-2).label, `Route ${layout}`);
+      assert.equal(saved.nodes.at(-1).typeface, face);
+
+      page.once("dialog", dialog => dialog.accept());
+      await button("New board").click();
+      await page.locator(".shape").first().waitFor({ state: "hidden" });
+      await button("Local drafts").click();
+      await page.getByRole("button", { name: new RegExp(title) }).click();
+      await page.locator(`.caption[data-typeface="${face}"]`).waitFor();
+      assert.equal(await page.locator(".jam").getAttribute("data-layout"), layout);
+      assert.deepEqual(await board(), saved);
+    }
     await page.close();
   }
 });
