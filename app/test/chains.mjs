@@ -1,14 +1,15 @@
-// Run from app after npm run build: node test/chains.mjs
+// Run from app after npm run build: node test/chains.mjs (or WEBKIT=1 node test/chains.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright-core";
+import { chromium, webkit } from "playwright-core";
 import { preview } from "vite";
 
 async function open(t, width) {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
-  const browser = await chromium.launch(process.env.CHROME_BIN
-    ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
+  const browser = process.env.WEBKIT === "1"
+    ? await webkit.launch()
+    : await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width, height: 850 } });
   page.setDefaultTimeout(5000);
@@ -73,6 +74,57 @@ for (const [width, zoom] of [[1440, 100], [390, 80]]) {
     await saved(page, labels, 10);
   });
 }
+
+test("canceling the next step preserves a mixed label and its section through undo and redo", async t => {
+  const page = await open(t, 1280);
+  const { keyboard, mouse } = page;
+  await keyboard.press("Shift+s");
+  await mouse.move(70, 210);
+  await mouse.down();
+  await mouse.move(1100, 590, { steps: 5 });
+  await mouse.up();
+  await keyboard.type("Release");
+  await keyboard.press("Control+Enter");
+  await saved(page, ["Release"], 0);
+  await keyboard.press("r");
+  await mouse.click(210, 390);
+  await keyboard.type("Build");
+  await keyboard.press("Control+Enter");
+  await keyboard.type("Check ");
+  await keyboard.press("Control+b");
+  await keyboard.type("API");
+  const editor = page.getByRole("textbox", { name: "Edit label" });
+  await editor.evaluate(el => {
+    const key = options => el.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", ctrlKey: true, bubbles: true, cancelable: true, ...options,
+    }));
+    el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    key({ isComposing: true });
+    key({ key: "Escape", ctrlKey: false });
+    key({});
+    el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    key({ keyCode: 229 });
+  });
+  assert.equal(await editor.textContent(), "Check API");
+  assert.equal(await page.locator(".hit").count(), 1);
+  await keyboard.press("Control+Enter");
+  await keyboard.type("Discard");
+  assert.equal(await page.locator(".hit").count(), 2);
+  await keyboard.press("Escape");
+  const labels = ["Release", "Build", "Check API"];
+  const before = await saved(page, labels, 1);
+  const [section, start, source] = before.nodes;
+  assert.equal(start.parentId, section.id);
+  assert.equal(source.parentId, section.id);
+  assert.deepEqual(source.runs, [{ text: "Check " }, { text: "API", marks: ["Bold"] }]);
+  assert.equal(await page.locator(".shape.selected [data-format~=Bold]").textContent(), "API");
+  await keyboard.press("Control+z");
+  await saved(page, labels.slice(0, 2), 0);
+  await keyboard.press("Control+y");
+  const restored = await saved(page, labels, 1);
+  assert.deepEqual(restored.nodes, before.nodes);
+  assert.deepEqual(restored.edges, before.edges);
+});
 
 test("crowded handle click, canceled drags, decision picker and existing target", async t => {
   const page = await open(t, 1280);

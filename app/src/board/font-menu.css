@@ -10,7 +10,6 @@
 [data-typeface=Technical] { font-family: "IBM Plex Mono", monospace }
 [data-typeface=Scribbled] { font-family: Caveat, cursive }
 .jam .edge-label { max-width: max(220px, 7em) }
-.jam .edge-label textarea { width: max(132px, 6em); min-height: 1.4em }
 .jam .formatting, .jam .formatting .iu-toolbar-start { overflow: visible }
 .jam .formatting .font-control .iu-button { width: 100%; padding: 0 9px }
 .font-control { width: 138px; border-right: 1px solid var(--iu-line-control); padding-right: 4px }
