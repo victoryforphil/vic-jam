@@ -48,10 +48,9 @@ import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { ContextMenu } from "./context-menu";
-import { downloadFile, fileName } from "./files";
+import { downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
-import { exportSvg, svgLabel } from "./svg-export";
-import { copyFallback, copyPng, rasterizePng } from "./png-export";
+import { SectionExport, type ExportAction } from "./section-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -113,6 +112,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const [share, setShare] = useState<false | "open" | "copy">(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
+  const [exportAction, setExportAction] = useState<ExportAction>();
   const canvas = useRef<HTMLDivElement>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
@@ -321,26 +321,6 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
   }
 
-  async function saveSvg(section: BoardNode) {
-    try {
-      const svg = await exportSvg(board, section.id);
-      await downloadFile(fileName(svgLabel(section.label) || "Section", ".svg"), svg);
-    } catch (error) {
-      if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
-    }
-  }
-
-  async function sectionPng(section: BoardNode, action: "copy" | "save") {
-    if (doc.error === copyFallback) doc.setError("");
-    try {
-      const png = exportSvg(board, section.id).then(svg => rasterizePng(svg, section));
-      if (action === "copy") await copyPng(png);
-      else await downloadFile(fileName(svgLabel(section.label) || "Section", ".png"), await png);
-    } catch (reason) {
-      if (doc.current.id === board.id) doc.setError(reason instanceof Error ? reason.message : String(reason));
-    }
-  }
-
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -357,9 +337,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { ...editLabel, label: "Rename section" },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
         { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
-        { label: "Copy as PNG", icon: Copy, separate: true, run: () => sectionPng(active, "copy") },
-        { label: "Save as PNG", icon: Download, run: () => sectionPng(active, "save") },
-        { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
+        { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
+        { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
+        { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
         { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
         { ...deleteItem, label: "Delete Section Only" },
         { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
@@ -864,6 +844,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </div>
       </div>
       {context && contextMenu(context.at)}
+      {exportAction && active?.type === "section" && <SectionExport board={board} section={active}
+        action={exportAction} close={() => setExportAction(undefined)} />}
       {review && section && <LinkTarget target={linked} revision={board.revision}
         fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
       {review ? <ReviewBar board={board} /> : (
