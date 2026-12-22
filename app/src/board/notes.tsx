@@ -18,14 +18,14 @@ export const besideCanvas = () => matchMedia("(min-width: 861px)").matches;
 const plain = (label: string) => label.replace(/\s+/g, " ").trim() || "Section";
 const sourceShortcut = /Mac/.test(navigator.platform) ? "⌘⇧M" : "Ctrl+Shift+M";
 
-export function NoteTab({ filled, open, iconOnly, label, onOpen }: {
-  filled: boolean; open: boolean; iconOnly: boolean; label: string; onOpen: () => void;
+export function NoteTab({ filled, open, label, onOpen }: {
+  filled: boolean; open: boolean; label: string; onOpen: () => void;
 }) {
   const action = filled ? "Notes" : "Add note";
   return (
     <Button variant="ghost" className="note-tab" data-filled={filled || undefined}
-      icon={filled ? <NotebookText /> : <NotebookPen />} {...(iconOnly ? { iconOnly: true } as const : { children: action })}
-      aria-label={`${action} for ${plain(label)}`} title={`${action} (N)`}
+      iconOnly icon={filled ? <NotebookText /> : <NotebookPen />}
+      aria-label={`${action} for ${plain(label)}`}
       aria-expanded={open} aria-controls={open ? "section-notes" : undefined}
       onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
       onDoubleClick={event => event.stopPropagation()}

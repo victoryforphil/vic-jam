@@ -227,7 +227,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const pointer = useRef<Point | null>(null);
   const createPointer = useRef<Point>(undefined);
   const [notes, setNotes] = useState("");
-  const [hoveredSection, setHoveredSection] = useState<string>();
   const pendingNotes = useRef<number | undefined>(undefined);
   const focusNotes = useRef(false);
   const [, requestFocus] = useReducer((count: number) => count + 1, 0);
@@ -1315,14 +1314,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       setPos(point(e));
       return;
     }
-    if (!drag) {
-      const target = e.target as Element;
-      const empty = target === canvas.current || !!target.closest(".section .outline");
-      setHoveredSection(!review && !space && tool === "select" && empty
-        ? sectionAt(nodes, depths, local(pointer.current, cam), cam.zoom) : undefined);
-      return;
-    }
-    if (e.pointerId !== captured.current) return;
+    if (!drag || e.pointerId !== captured.current) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
       setCam({ ...drag.origin, x: drag.origin.x + d.x, y: drag.origin.y + d.y });
@@ -1501,7 +1493,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
-        onPointerLeave={() => { pointer.current = null; setHoveredSection(undefined); }}
+        onPointerLeave={() => { pointer.current = null; }}
         onPointerUp={finish}
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
@@ -1581,6 +1573,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </svg>
           {nodes.map((node) => {
             const section = node.type === "section";
+            const hasNotes = section && !!(node.notes?.trim() || node.notion?.ref);
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             const path = node.path && pathData(pathPoints({ ...node, x: 0, y: 0 }), node.path.closed);
             const drawing = node.drawingId && drawings.get(node.drawingId);
@@ -1596,8 +1589,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             return <div
               key={node.id}
               data-item={node.id}
-              data-hovered={hoveredSection === node.id && !drag && !space && tool === "select" ? "" : undefined}
-              role={node.type === "link" || (review && (node.notes || node.notion)) ? "group" : review ? "img" : "button"}
+              role={node.type === "link" || (review && hasNotes) ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
               aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
               aria-label={section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
@@ -1674,8 +1666,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </svg>}
               {section ? <div className="section-title">
                 {caption}
-                {(node.notes || node.notion || !review) && (
-                  <NoteTab filled={!!(node.notes || node.notion)} open={noted?.id === node.id} iconOnly={node.width * cam.zoom < 220}
+                {(hasNotes || !review) && (
+                  <NoteTab filled={hasNotes} open={noted?.id === node.id}
                     label={node.label} onOpen={() => openNotes(node.id, true)} />
                 )}
               </div> : caption}
