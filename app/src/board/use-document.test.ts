@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { cloudSync } from "./cloud-sync.ts";
+import { boardFiles } from "./files.ts";
+import { applyBatch, createBoard, type Board, type BoardNode } from "./model.ts";
+import { useDocument } from "./use-document.ts";
+
+const panel: BoardNode = { id: "panel", type: "code", x: 0, y: 0, width: 440, height: 280, label: "",
+  source: "", language: "typescript" };
+
+const data = new Map<string, string>();
+Object.assign(globalThis, { window: { navigator: {}, localStorage: {
+  getItem: (key: string) => data.get(key) ?? null,
+  setItem: (key: string, value: string) => { data.set(key, value); },
+  removeItem: (key: string) => { data.delete(key); },
+} } });
+
+function open(...args: Parameters<typeof useDocument>) {
+  let doc!: ReturnType<typeof useDocument>;
+  renderToStaticMarkup(createElement(() => { doc = useDocument(...args); return null; }));
+  return doc;
+}
+const storedSource = (id: string) => (JSON.parse(data.get("vic-jam:board:" + id)!) as Board).nodes[0].source;
+
+// No timer, render or effect runs between a keystroke and these assertions.
+test("a code keystroke is in the local draft at once and survives an immediate switch", async () => {
+  const doc = open();
+  doc.commit({ type: "create", node: panel });
+  const { id } = doc.current;
+  doc.writeSource("panel", "const a = 1");
+  doc.writeSource("panel", "const a = 1;");
+  assert.equal(storedSource(id), "const a = 1;");
+
+  const other = createBoard("Other");
+  await boardFiles.save(other);
+  doc.writeSource("panel", "const a = 1;\n");
+  await doc.openDraft(other.id);
+  assert.equal(doc.current.id, other.id);
+  await doc.openDraft(id);
+  assert.equal(doc.current.nodes[0].source, "const a = 1;\n");
+});
+
+test("a code keystroke is in the cloud recovery journal at once", () => {
+  const board = applyBatch(createBoard(), { baseRevision: 0, edits: [{ type: "create", node: panel }] });
+  let journaled: Board | undefined;
+  const cloud = cloudSync({ board, persist: entry => { journaled = entry?.board; }, online: () => true,
+    loadImage: async () => new Blob(), service: {} as never });
+  open(undefined, cloud).writeSource("panel", "let b");
+  assert.equal(journaled?.nodes[0].source, "let b");
+});

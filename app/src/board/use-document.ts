@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
-import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code";
-import { boardFiles as files, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code.ts";
+import { boardFiles as files, DraftConflict } from "./files.ts";
+import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model.ts";
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
@@ -34,7 +34,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     return board ? { board, error: "" } : initial();
   });
   const [local, setBoard] = useState(start.board);
-  const sync = useSyncExternalStore(cloud?.subscribe ?? noSubscription, cloud?.snapshot ?? noSnapshot);
+  const sync = useSyncExternalStore(cloud?.subscribe ?? noSubscription, cloud?.snapshot ?? noSnapshot,
+    cloud?.snapshot ?? noSnapshot);
   const board = sync?.board ?? local;
   const current = useRef(board);
   if (sync) current.current = board;
@@ -44,7 +45,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   const [status, setStatus] = useState("Local draft");
   const [conflict, setConflict] = useState(false);
   // Typing reaches the board in short bursts, so each keystroke doesn't validate and store it.
-  const typing = useRef<{ id: string; field: "notes" | "source"; text: string; timer: number }>(undefined);
+  const typing = useRef<{ id: string; notes: string; timer: number }>(undefined);
   const [writing, setWriting] = useState(false);
 
   useEffect(() => {
@@ -112,13 +113,13 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const edit = typing.current;
     if (!edit) return board;
     const node = board.nodes.find(item => item.id === edit.id);
-    if (!node || (edit.field === "notes" && node.notion) || (node[edit.field] ?? "") === edit.text) return board;
+    if (!node || node.notion || (node.notes ?? "") === edit.notes) return board;
     return applyBatch(board, { baseRevision: board.revision, edits: [
-      { type: "updateNode", id: edit.id, patch: { [edit.field]: edit.text } },
+      { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
     ] });
   }
 
-  // Typing stays out of canvas history. Notes and code panels keep their own undo.
+  // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
   function flush() {
     if (!typing.current) return;
     clearTimeout(typing.current.timer);
@@ -133,38 +134,35 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     }
   }
 
-  function keystrokes(id: string, field: "notes" | "source", text: string) {
+  function write(id: string, notes: string) {
+    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
     if (typing.current && typing.current.id !== id) flush();
     // Keep the first timer. Steady typing still saves every burst.
-    typing.current = { id, field, text, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
-    if (cloud) flush(); // Persist typing to the outbox now; only the network write is debounced.
+    typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
+    if (cloud) flush(); // Persist notes to the outbox now; only the network write is debounced.
     else setWriting(true);
   }
 
-  function write(id: string, notes: string) {
-    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
-    keystrokes(id, "notes", notes);
-  }
-
+  // Code goes to the board and its store with the keystroke, so closing or switching right away keeps it.
+  // Like notes, it stays out of canvas history: each panel keeps its own undo.
   function writeSource(id: string, source: string) {
-    if (review || !current.current.nodes.some(node => node.id === id && node.type === "code")) return;
-    keystrokes(id, "source", source);
-  }
-
-  /** The newest text of a code panel, including keystrokes not yet on the board. */
-  function sourceOf(node: BoardNode) {
-    const edit = typing.current;
-    return edit?.id === node.id && edit.field === "source" ? edit.text : node.source ?? "";
-  }
-
-  // Leaving the board through browser history unmounts the editor without a blur.
-  const leaving = useRef(() => {});
-  leaving.current = () => {
-    if (!typing.current) return;
+    if (review) return;
     flush();
-    if (!cloud && !review) files.save(current.current).catch(() => {});
-  };
-  useEffect(() => () => leaving.current(), []);
+    const previous = current.current;
+    const node = previous.nodes.find(item => item.id === id && item.type === "code");
+    if (!node || node.source === source) return;
+    try {
+      replace(applyBatch(previous, { baseRevision: previous.revision, edits: [
+        { type: "updateNode", id, patch: { source } },
+      ] }));
+    } catch (reason) {
+      setError(String(reason));
+      return;
+    }
+    // The cloud journal is written by replace. A local draft doesn't wait for the next render.
+    // The save that follows the render reports any failure.
+    if (!cloud) files.save(current.current).catch(() => {});
+  }
 
   // Keep both sides of a conflict. The other tab's version stays under its original draft.
   function fork() {
@@ -367,7 +365,6 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     openDraft,
     write,
     writeSource,
-    sourceOf,
     switchNotes,
     attachNotionCard,
     flush,

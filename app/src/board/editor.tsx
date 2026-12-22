@@ -994,7 +994,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       copy,
       { label: "Edit code", icon: Pencil, shortcut: "Enter", run: () => edit(active.id) },
       { label: "Copy source", icon: CodeXml, run: () => {
-        void navigator.clipboard.writeText(doc.sourceOf(active))
+        void navigator.clipboard.writeText(active.source ?? "")
           .catch(() => doc.setError("Couldn’t copy the source. Select it in the panel and copy from the keyboard."));
       } },
       ...grouping,
@@ -1895,7 +1895,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
                   upload={share ? upload : undefined} />
               </> : <>
-              {code ? <CodePanel node={node} sessionKey={`${board.id}:${node.id}`} source={doc.sourceOf(node)}
+              {code ? <CodePanel node={node} sessionKey={`${board.id}:${node.id}`} source={node.source ?? ""}
                 selected={selected === node.id} active={editing === node.id} readOnly={!!review}
                 entry={codeEntry} view={`${cam.x} ${cam.y} ${cam.zoom}`} layout={layout}
                 onChange={source => doc.writeSource(node.id, source)}
