@@ -91,6 +91,7 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   assert.equal(await cards.count(), 0);
   await press("Control+y");
   await cards.click();
+  assert.equal(await page.getByRole("toolbar", { name: "Label formatting" }).count(), 0);
   await press("Enter");
   assert.equal(await paste(article), false);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Open en.wikipedia.org");

@@ -48,7 +48,9 @@ test("pasted cards move with their section and leave it when a preview outgrows 
 });
 
 test("derived exports keep card geometry without disclosing sources or preview data", async () => {
-  const board = validateBoard({ ...createBoard(), nodes: [{ ...card, preview: { title: "Private harbor notes" } }] });
+  const board = validateBoard({ ...createBoard(), nodes: [
+    { ...card, label: source + "<private=yes>", preview: { title: "Private harbor notes" } },
+  ] });
   const graph = exportGraph(board);
   const svg = await exportSvg(board);
   assert.equal(JSON.parse(graph).nodes[0].label, "");
