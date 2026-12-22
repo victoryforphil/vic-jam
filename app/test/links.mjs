@@ -146,15 +146,62 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   await (await picker).setFiles(file);
   await page.getByTitle("Reset zoom").filter({ hasNotText: "100%" }).waitFor();
   assert.equal(await cards.count(), 3);
+  const canvas = page.locator(".canvas");
+  await canvas.focus();
+  await press("Shift+s");
+  await press("Enter");
+  await page.keyboard.type("Survey");
+  await press("Enter");
+  const section = button("Section: Survey");
+  await section.waitFor();
   await fileAction(page, "Share");
-  await button("Create link").click();
-  await button("Copy link").waitFor();
-  const grant = await page.evaluate(() => {
+  await button("Create review link").click();
+  await button("Copy review link").waitFor();
+  const grantState = () => page.evaluate(() => {
     const id = localStorage.getItem("vic-jam:last-board");
-    const { viewer } = JSON.parse(localStorage.getItem(`vic-jam:sharing:${location.origin}:${id}`));
-    return `#view=${id}.${viewer}`;
+    const raw = localStorage.getItem(`vic-jam:sharing:${location.origin}:${id}`);
+    return { raw, hash: `#view=${id}.${JSON.parse(raw).viewer}` };
   });
-  await page.goto(origin + "/" + grant);
+  const grant = await grantState();
+  const share = page.getByRole("dialog", { name: "Share", exact: true });
+  const fallback = page.getByRole("textbox", { name: "Review link URL" });
+  await page.evaluate(() => {
+    window.reviewCopies = [];
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: url => {
+        window.reviewCopies.push(url);
+        return Promise.reject(new Error("Clipboard unavailable"));
+      },
+    } });
+  });
+  await button("Copy review link").click();
+  await fallback.focus();
+  assert.equal(await fallback.inputValue(), origin + "/" + grant.hash);
+  await button("Close sharing").click();
+  await share.waitFor({ state: "detached" });
+  assert.equal(await button("File menu").evaluate(el => document.activeElement === el), true);
+
+  const checking = Promise.withResolvers();
+  const releaseCheck = Promise.withResolvers();
+  await page.route("**/api/boards/*/viewer", async route => {
+    checking.resolve();
+    await releaseCheck.promise;
+    await route.continue();
+  }, { times: 1 });
+  await section.focus();
+  await press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Copy section review link" }).click();
+  await checking.promise;
+  assert.equal(await share.getByRole("status").innerText(), "Checking sharing…");
+  const checked = page.waitForResponse(response => response.url().endsWith("/viewer"));
+  await press("Escape");
+  releaseCheck.resolve();
+  assert.equal((await checked).ok(), true);
+  await share.waitFor({ state: "detached" });
+  assert.equal(await canvas.evaluate(el => document.activeElement === el), true);
+  assert.deepEqual(await page.evaluate(() => window.reviewCopies), [origin + "/" + grant.hash]);
+  assert.deepEqual(await grantState(), grant);
+  await page.goto(origin + "/" + grant.hash);
   await page.locator(".review-title").waitFor();
   assert.equal(await cards.count(), 3);
   assert.equal(await paste(video, 160, 175), false);
