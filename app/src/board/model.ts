@@ -1,4 +1,6 @@
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image"] as const;
+import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
+
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent"] as const;
 
@@ -25,6 +27,7 @@ export interface BoardNode extends Typography {
   parentId?: string;
   fill?: string;
   assetId?: string;
+  preview?: LinkPreview;
 }
 
 export interface BoardEdge extends Typography {
@@ -122,7 +125,7 @@ function typography(raw: Record<string, unknown>, path: string): Typography {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize", "preview"]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),

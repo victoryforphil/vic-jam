@@ -41,7 +41,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(SetResponseHeaderLayer::if_not_present(
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(
-                "default-src 'self'; connect-src 'self' https://en.wikipedia.org https://upload.wikimedia.org https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                "default-src 'self'; connect-src 'self' https://en.wikipedia.org https://upload.wikimedia.org https://api.github.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
             ),
         ));
 

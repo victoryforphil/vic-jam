@@ -56,13 +56,14 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   const button = name => page.getByRole("button", { name, exact: true });
   const press = key => page.keyboard.press(key);
   const cards = page.locator(".link-card");
-  const paste = async (text, x, y) => {
+  const paste = async (text, x, y, image) => {
     if (x) await page.mouse.click(x, y);
-    return page.evaluate(text => {
+    return page.evaluate(({ text, image }) => {
       const data = new DataTransfer();
+      if (image) data.items.add(new File([Uint8Array.from(image)], "survey.png", { type: "image/png" }));
       data.setData("text/plain", text);
       return !document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true, bubbles: true }));
-    }, text);
+    }, { text, image });
   };
   await page.locator(".canvas").waitFor();
   await page.getByLabel("Board title").fill("Coastal survey");
@@ -70,9 +71,15 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   await page.mouse.dblclick(300, 240);
   await page.locator("textarea").waitFor();
   assert.equal(await paste(article), false);
+  assert.equal(await paste(article, null, null, hero), false);
   await press("Escape");
   await press("Control+z");
   assert.equal(await paste("javascript:alert(1)", 260, 290), false);
+  assert.equal(await paste(article, 300, 300, hero), true);
+  await page.locator(".shape.image img").waitFor();
+  assert.equal(await cards.count(), 0);
+  await press("Control+z");
+  await page.locator(".shape.image").waitFor({ state: "detached" });
   assert.equal(await paste(article, 300, 300), true);
   await cards.waitFor();
   assert.deepEqual(requests, []);
