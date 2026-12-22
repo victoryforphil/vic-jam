@@ -1,4 +1,4 @@
-import { anchor, edgePath } from "./geometry.ts";
+import { anchor, bounds as painted, edgePath, frameWidth } from "./geometry.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
@@ -127,6 +127,19 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   }
 }
 
+// The light card from board-image.css, without its shadow. The picture keeps its exact rectangle.
+function picture(node: BoardNode, href: string) {
+  const { x, y, width, height } = node;
+  const image = (clip = "") => `<image x="${x}" y="${y}" width="${width}" height="${height}"${clip} xlink:href="${href}"/>`;
+  if (!node.framed) return image();
+  const mat = frameWidth(node), card = painted(node), clip = `clip-${stableId(node.id)}`;
+  // Strokes straddle their path. Inset by half so nothing paints beyond the card bounds.
+  const box = (b: typeof card, radius: number, paint: string) => `<rect x="${b.x + 0.5}" y="${b.y + 0.5}" width="${b.width - 1}" height="${b.height - 1}" rx="${radius}" ${paint}/>`;
+  return `<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${0.2 * mat}"/></clipPath>` +
+    box(card, 0.6 * mat, 'fill="#fff" stroke="#d3dae0"') + image(` clip-path="url(#${clip})"`) +
+    box(node, 0.2 * mat, 'fill="none" stroke="#222833" stroke-opacity="0.12"');
+}
+
 export async function exportSvg(board: Board, sectionId?: string): Promise<string> {
   const ids = sectionId === undefined ? undefined : subtree(board, sectionId);
   const bounds = sectionBounds(board, sectionId, ids);
@@ -153,7 +166,7 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     let content: string;
     if (node.type === "image" && assetId) {
       if (!images.has(assetId)) images.set(assetId, await embeddedPng(assetId));
-      content = `<image x="${x}" y="${y}" width="${width}" height="${height}" xlink:href="${images.get(assetId)}"/>`;
+      content = picture(node, images.get(assetId)!);
     } else {
       const fill = /^#[a-f\d]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
       content = outline(node, fill, depth);

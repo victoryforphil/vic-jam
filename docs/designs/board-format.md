@@ -93,3 +93,7 @@ Keep `label` as the exact plain text. For mixed styles, code or links, replace w
 The plain `label` edit replaces text and clears runs. To retain rich content, update `label` and `runs` together. Readers without styling can display `label`; older strict validators reject the new field. Board names stay plain for file and draft lists. Connector labels use the same styles with a smaller default size and wrap on the canvas.
 
 For future PNG (#16), SVG (#17) and Markdown (#23) exports, use this fixture. Raster output can show link styling but is not interactive. Preserve text, link destinations and supported styles in vector and Markdown output; fall back to escaped plain text for unsupported styles and leave the original notes unchanged.
+
+### Image frames
+
+`framed: true` is a presentation choice. `x`, `y`, `width`, `height` and `assetId` always describe the image itself, so adding or removing a frame never changes them or the stored bytes. The card extends outside that rectangle by 5.5% of the image's shorter side. Renderers and exporters should size the visible object, connector endpoints and crop from `bounds(node)` in the [geometry helpers](../../app/src/board/geometry.ts), then draw the card surface, outline and lightly rounded corners in their own theme. [SVG export](../../app/src/board/svg-export.ts) draws the light card without its shadow. Section membership uses the image rectangle. Writers omit the field when there is no frame. Older documents stay valid, and older strict readers reject files that use it.

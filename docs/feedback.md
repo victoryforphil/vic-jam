@@ -64,3 +64,7 @@ Offer a compact layout with a crisp horizontal toolbar that fits its controls. C
 ### 2026-12-21 · F13 clarification
 
 Choose the compact variant with a React prop, not a user setting. Expand tools vertically above the horizontal dock. Collapse the file bar to Vic Jam, the editable file name and a down arrow for the remaining actions.
+
+### 2026-12-21 · F14 framed images
+
+Let a pasted image look like a framed card, in the style of Figma, with a toggle on each image that can be reversed. Keep images plain unless the user frames them. The frame is presentation only. It must never move, resize or replace the picture. Track with [#73](https://github.com/victoryforphil/vic-jam/issues/73), following [pasted images #19](https://github.com/victoryforphil/vic-jam/issues/19). Carry the frame into [section exports](https://github.com/victoryforphil/vic-jam/issues/16).

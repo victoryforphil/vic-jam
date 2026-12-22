@@ -193,6 +193,10 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.assetId !== "string" || !/^[a-f0-9]{64}$/.test(raw.assetId)) throw new Error(`${path} needs an image asset ID`);
     node.assetId = raw.assetId;
   } else if (raw.assetId !== undefined) throw new Error(`${path} cannot reference an image`);
+  if (raw.framed !== undefined) {
+    if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
+    if (raw.framed) node.framed = true;
+  }
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
   if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);

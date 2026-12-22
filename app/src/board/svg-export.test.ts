@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBoard, validateBoard } from "./model.ts";
+import { bounds } from "./geometry.ts";
+import { imageId } from "./image-data.ts";
 import { exportSvg } from "./svg-export.ts";
 
 const board = validateBoard({ ...createBoard(), nodes: [
@@ -62,4 +64,42 @@ test("empty frames are drawable, empty boards and invalid selections reject", as
   assert.match(svg, />RFC<\/tspan>/);
   await assert.rejects(exportSvg(createBoard()), /empty/);
   for (const id of ["missing", "", "a"]) await assert.rejects(exportSvg(board, id), /Unknown section/);
+});
+
+test("framed images draw their card inside the viewport and never clip against a flush section", async t => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  const assetId = await imageId(new Uint8Array(png).buffer);
+  // Just enough IndexedDB to read one stored image.
+  const db = { close() {}, transaction() {
+    const tx = { oncomplete: () => {}, objectStore: () => ({ get: () => ({ result: new Blob([png]) }) }) };
+    queueMicrotask(() => tx.oncomplete());
+    return tx;
+  } };
+  Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: { open() {
+    const request = { result: db, onsuccess: () => {} };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  } } });
+  t.after(() => { Reflect.deleteProperty(globalThis, "indexedDB"); });
+
+  const image = { id: "photo", type: "image" as const, assetId, label: "", x: 0, y: 0, width: 400, height: 200, parentId: "refs" };
+  const section = { id: "refs", type: "section" as const, label: "Refs", x: 0, y: 0, width: 400, height: 200 };
+  const from = { id: "in", type: "box" as const, label: "", x: -200, y: 60, width: 80, height: 80, parentId: "refs" };
+  const edge = { id: "e", from: "in", to: "photo", fromSide: "right" as const, toSide: "left" as const, route: "straight" as const, label: "" };
+  const make = (framed?: true) => validateBoard({ ...createBoard(), nodes: [section, { ...image, framed }], edges: [] });
+  const picture = '<image x="0" y="0" width="400" height="200"';
+
+  const plain = await exportSvg(make(), "refs");
+  assert.match(plain, /viewBox="-8 -8 416 216"/);
+  assert.doesNotMatch(plain, /clipPath/);
+  // 5.5% of 200 is an 11-unit mat, plus the same 8-unit margin.
+  for (const id of ["refs", undefined]) {
+    const svg = await exportSvg(make(true), id);
+    assert.match(svg, /viewBox="-19 -19 438 238"/);
+    assert.match(svg, /<rect x="-10.5" y="-10.5" width="421" height="221" rx="[\d.]+" fill="#fff" stroke="#d3dae0"/);
+    assert.ok(plain.includes(picture) && svg.includes(picture));
+    assert.equal(svg.match(/base64,[^"]+/)![0], plain.match(/base64,[^"]+/)![0]);
+  }
+  const linked = await exportSvg(validateBoard({ ...make(true), nodes: [section, { ...image, framed: true }, from], edges: [edge] }), "refs");
+  assert.match(linked, new RegExp(`id="edge-e" d="M -120 100 L ${bounds({ ...image, framed: true }).x} 100"`));
 });

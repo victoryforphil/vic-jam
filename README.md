@@ -20,7 +20,7 @@ Paste, reopening and [read-only review](docs/verification/link-review.png) never
 
 Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
 
-[Selected image](docs/verification/image-selected.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
+[Selected image](docs/verification/image-selected.png) · [Framed and plain](docs/verification/image-frame-wide.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
 
 Open the **File menu** with the down arrow beside the board name. **Save JSON** (**Ctrl/⌘ + S**) writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
