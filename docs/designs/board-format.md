@@ -73,4 +73,23 @@ Version 1 validates documents and applies typed local edits. Storage and user in
 
 Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) and `Scribbled` (Caveat). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. Other renderers should map these names explicitly and keep the stored values unchanged. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
 
-Larger labels can grow a shape around its center in the same edit. Endpoints remain attached. The editor leaves neighbor placement alone, so inspect spacing when using display sizes. Font settings currently apply to entire labels. Partial runs and richer content are tracked in [#37](https://github.com/victoryforphil/vic-jam/issues/37).
+Larger labels can grow a shape around its center in the same edit. Endpoints remain attached. The editor leaves neighbor placement alone, so inspect spacing when using display sizes. Section titles support the same runs but wrap within the frame instead of resizing it or moving its contents.
+
+### Mixed labels
+
+Keep `label` as the exact plain text. For mixed styles, code or links, replace whole-label `marks`, `typeface` and `fontSize` with `runs`. Each run has nonempty Unicode `text` and may use the same three style fields, `code: true` and an absolute HTTP(S) `href` without credentials. Code displays in monospace without discarding the chosen face. Concatenating the runs must reproduce `label` exactly, including newlines. Never interpret text as HTML.
+
+```json
+{
+  "label": "Send\nPOST /jobs",
+  "runs": [
+    { "text": "Send\n", "marks": ["Bold"], "typeface": "Bookish", "fontSize": 24 },
+    { "text": "POST", "code": true },
+    { "text": " /jobs", "href": "https://example.org/jobs" }
+  ]
+}
+```
+
+The plain `label` edit replaces text and clears runs. To retain rich content, update `label` and `runs` together. Readers without styling can display `label`; older strict validators reject the new field. Board names stay plain for file and draft lists. Connector labels use the same styles with a smaller default size and wrap on the canvas.
+
+For future PNG (#16), SVG (#17) and Markdown (#23) exports, use this fixture. Raster output can show link styling but is not interactive. Preserve text, link destinations and supported styles in vector and Markdown output; fall back to escaped plain text for unsupported styles and leave the original notes unchanged.

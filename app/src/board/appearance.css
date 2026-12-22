@@ -47,9 +47,7 @@
 .jam .shape .port { background: var(--accent); color: var(--paper); border-color: var(--paper) }
 .jam .resize { background: var(--paper); border-color: var(--accent) }
 .jam .ghost { background: color-mix(in srgb, var(--accent) 10%, transparent) }
-.jam .edge-label, .jam .edge-label textarea { background: var(--paper); color: var(--ink) }
-.jam .caption textarea { color: inherit; caret-color: currentColor }
-.jam .caption textarea::placeholder { color: currentColor; opacity: .75 }
+.jam .edge-label { background: var(--paper); color: var(--ink) }
 .jam .shape:focus-visible, .jam .port:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 .jam .welcome p { color: var(--muted-ink) }
 .jam .welcome kbd { color: var(--ink); background: var(--paper); border-color: var(--dot) }

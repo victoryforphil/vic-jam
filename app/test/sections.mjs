@@ -110,11 +110,14 @@ test("draw, rename, drag, resize, remove, undo and fit nested sections", async t
   await keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Rename section" }).click();
   await keyboard.press("Shift+S");
-  assert.equal(await page.getByLabel("Edit label").inputValue(), "S");
+  assert.equal(await page.getByLabel("Edit label").textContent(), "S");
   await keyboard.press("Escape");
   await keyboard.press("Shift+s");
   await keyboard.press("Enter");
-  await name("Keyboard section");
+  await keyboard.type("Keyboard ");
+  await keyboard.press("Control+b");
+  await name("section");
   assert.equal(await sections.count(), 5);
   assert.equal(await sections.last().textContent(), "Keyboard section");
+  assert.equal(await sections.last().locator('[data-format~="Bold"]').textContent(), "section");
 });

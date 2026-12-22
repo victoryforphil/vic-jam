@@ -10,7 +10,9 @@ import "./font-menu.css";
 
 const sizes = [["Small", 16], ["Medium", 24], ["Large", 40], ["Extra large", 64], ["Huge", 96]] as const;
 
-export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: Typography & {
+export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypography }: Typography & {
+  mixedFace: boolean;
+  mixedSize: boolean;
   onTypography: (patch: Typography) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -41,7 +43,8 @@ export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: T
   }, [open]);
 
   function apply(patch: Typography) {
-    if ((patch.typeface && patch.typeface !== typeface) || (patch.fontSize && patch.fontSize !== fontSize)) {
+    if ((patch.typeface && (mixedFace || patch.typeface !== typeface)) ||
+        (patch.fontSize && (mixedSize || patch.fontSize !== fontSize))) {
       onTypography(patch);
     }
     if (panel.current?.contains(document.activeElement)) trigger.current?.focus();
@@ -58,8 +61,8 @@ export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: T
           if (!open && !event.detail) requestAnimationFrame(() => panel.current?.querySelector("button")?.focus());
         }}
       >
-        <span data-typeface={typeface}>{typeface}</span>
-        <span className="font-value">{fontSize}</span>
+        <span data-typeface={mixedFace ? undefined : typeface}>{mixedFace ? "Mixed" : typeface}</span>
+        <span className="font-value">{mixedSize ? "—" : fontSize}</span>
         <ChevronDown />
       </Button>
       {open && (
@@ -83,15 +86,15 @@ export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: T
           <div>
             <strong>Typeface</strong>
             {typefaces.map(face => (
-              <Button variant="ghost" key={face} pressed={face === typeface} onClick={() => apply({ typeface: face })}>
-                <span data-typeface={face}>{face}</span>{face === typeface && <Check />}
+              <Button variant="ghost" key={face} pressed={!mixedFace && face === typeface} onClick={() => apply({ typeface: face })}>
+                <span data-typeface={face}>{face}</span>{!mixedFace && face === typeface && <Check />}
               </Button>
             ))}
           </div>
           <div>
             <strong>Size</strong>
             {sizes.map(([name, size]) => (
-              <Button variant="ghost" key={size} pressed={size === fontSize} onClick={() => apply({ fontSize: size })}>
+              <Button variant="ghost" key={size} pressed={!mixedSize && size === fontSize} onClick={() => apply({ fontSize: size })}>
                 {name}<span className="font-value">{size}</span>
               </Button>
             ))}
@@ -101,7 +104,7 @@ export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: T
             apply({ fontSize: Number(new FormData(event.currentTarget).get("size")) });
           }}>
             <label>Custom size
-              <input type="number" name="size" min={8} max={256} required defaultValue={fontSize}
+              <input type="number" name="size" min={8} max={256} required defaultValue={mixedSize ? undefined : fontSize}
                 onPointerDown={event => event.stopPropagation()} onFocus={event => event.target.select()} />
               px
             </label>

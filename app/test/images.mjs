@@ -62,7 +62,7 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   await image.locator("img").waitFor();
   assert.equal(await image.locator(".image-corner").count(), 4);
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("textarea").count(), 0);
+  assert.equal(await page.getByRole("textbox", { name: "Edit label" }).count(), 0);
   await image.click({ button: "right" });
   await page.getByRole("menu", { name: "Image actions" }).waitFor();
   await page.keyboard.press("Escape");

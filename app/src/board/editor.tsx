@@ -13,6 +13,7 @@ import {
   FolderOpen,
   Frame,
   Hand,
+  FileJson,
   Maximize,
   Minus,
   MousePointer2,
@@ -36,7 +37,9 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
+import { formatter, labelRuns, packLabel, type Format } from "./runs";
+import { RichLabel } from "./rich-label";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
@@ -47,6 +50,9 @@ import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { website } from "./links";
 import { ContextMenu } from "./context-menu";
+import { downloadFile, fileName } from "./files";
+import { exportGraph } from "./graph-export";
+import { exportSvg, svgLabel } from "./svg-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -128,22 +134,20 @@ export function Editor({ review }: { review?: Board }) {
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
-  const formatTarget = active?.assetId || active?.type === "link" ? undefined : active ?? edge;
-  function changeTypography(patch: Typography) {
-    if (active) {
-      const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
-      const bounds = spaceForLabel({ ...active, ...patch }, draft);
-      commit({ type: "updateNode", id: active.id, patch: { ...patch, ...bounds } });
+  const formatTarget = active?.assetId ? undefined : active ?? edge;
+  function applyLabel(item: BoardNode | BoardEdge, label: Label) {
+    if ("width" in item) {
+      const patch = { ...label, ...spaceForLabel({ ...item, ...label }) };
+      commit({ type: "updateNode", id: item.id, patch });
+      return { ...item, ...patch };
     }
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch });
+    commit({ type: "updateEdge", id: item.id, patch: label });
   }
 
-  function toggleFormat(mark: LabelMark) {
+  function formatLabel(change: Format) {
     if (!formatTarget) return;
-    const before = formatTarget.marks ?? [];
-    const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
-    if (active) commit({ type: "updateNode", id: active.id, patch: { marks, ...spaceForLabel({ ...active, marks }) } });
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
+    const runs = labelRuns(formatTarget);
+    applyLabel(formatTarget, packLabel(runs.map(formatter(runs, change))));
   }
 
   const connecting = tool === "straight" || tool === "bent";
@@ -244,20 +248,14 @@ export function Editor({ review }: { review?: Board }) {
   }
 
   function label(item: BoardNode | BoardEdge) {
-    if (editing !== item.id) return item.label;
+    if (editing !== item.id) return item.runs ? <RichLabel runs={item.runs} /> : item.label;
     return (
       <LabelEditor
         key={item.id}
-        value={item.label}
-        onFinish={(text, reason) => {
-          let source = item;
-          if (text !== item.label) {
-            if ("width" in item) {
-              const patch = { label: text, ...spaceForLabel(item, text) };
-              commit({ type: "updateNode", id: item.id, patch });
-              if (reason === "extend") source = { ...item, ...patch };
-            } else commit({ type: "label", id: item.id, label: text });
-          }
+        value={item}
+        defaultSize={"width" in item ? 16 : 14}
+        onFinish={(patch, reason) => {
+          const source = patch ? applyLabel(item, patch) ?? item : item;
           edit("");
           if (reason === "extend" && "width" in source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
@@ -301,6 +299,23 @@ export function Editor({ review }: { review?: Board }) {
     if (context) (context.origin.isConnected ? context.origin : canvas.current)?.focus({ preventScroll: true });
   }
 
+  async function downloadGraph(sectionId: string) {
+    try {
+      await downloadFile("section.graph.json", exportGraph(board, sectionId));
+    } catch {
+      doc.setError("Could not export section graph.");
+    }
+  }
+
+  async function saveSvg(section: BoardNode) {
+    try {
+      const svg = await exportSvg(board, section.id);
+      await downloadFile(fileName(svgLabel(section.label) || "Section", ".svg"), svg);
+    } catch (error) {
+      if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
+    }
+  }
+
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -311,6 +326,8 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
+      { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
     if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
@@ -370,8 +387,8 @@ export function Editor({ review }: { review?: Board }) {
       const origin = e.target;
       if (!(origin instanceof HTMLElement || origin instanceof SVGElement) || !el.contains(origin)) return;
       const onBoard = origin === el || origin.matches(".shape, .hit");
-      if (!onBoard && !(origin instanceof HTMLTextAreaElement && editing)) return;
-      if (onBoard && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+      if (!onBoard) return;
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
@@ -379,12 +396,11 @@ export function Editor({ review }: { review?: Board }) {
         return;
       }
       const mark = markShortcut(e);
-      if (mark && formatTarget) {
+      if (mark && mark !== "Code" && formatTarget) {
         e.preventDefault();
-        if (!e.repeat) toggleFormat(mark);
+        if (!e.repeat) formatLabel(mark);
         return;
       }
-      if (!onBoard) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (k === "?" && (!mod || e.shiftKey)) {
@@ -726,10 +742,10 @@ export function Editor({ review }: { review?: Board }) {
               </svg>
               <div
                 className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill), fontSize: node.fontSize,
-                  background: section ? fill : undefined }}
-                data-typeface={node.typeface}
-                data-format={node.marks?.join(" ")}
+                style={{ color: section && !fill ? undefined : readableInk(fill),
+                  fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
+                data-typeface={editing === node.id ? undefined : node.typeface}
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
               >
                 {label(node) || (node.type === "section" && "Section")}
               </div>
@@ -764,9 +780,9 @@ export function Editor({ review }: { review?: Board }) {
                   key={e.id}
                   className="edge-label"
                   data-item={e.id}
-                  data-format={e.marks?.join(" ")}
-                  style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
-                  data-typeface={e.typeface}
+                  data-format={editing === e.id ? undefined : e.marks?.join(" ")}
+                  style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
+                  data-typeface={editing === e.id ? undefined : e.typeface}
                   onPointerDown={review ? undefined : (ev) => {
                     ev.stopPropagation();
                     select(e.id);
@@ -898,14 +914,12 @@ export function Editor({ review }: { review?: Board }) {
           </Button>
         </div>
       )}
-      {formatTarget && !drag && !picker && (
+      {formatTarget && !editing && !drag && !picker && (
         <FormatToolbar
           key={formatTarget.id}
-          marks={formatTarget.marks}
-          onToggle={toggleFormat}
-          typeface={formatTarget.typeface}
-          fontSize={formatTarget.fontSize ?? (active ? 16 : 14)}
-          onTypography={changeTypography}
+          styles={labelRuns(formatTarget)}
+          defaultSize={active ? 16 : 14}
+          onFormat={formatLabel}
         />
       )}
       {active && !active.assetId && !editing && (!drag || active.type === "link") && !picker && (

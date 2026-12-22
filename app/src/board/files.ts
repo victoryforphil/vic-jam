@@ -24,14 +24,15 @@ function pickFile(): Promise<File | null> {
   });
 }
 
-function fileName(title: string) {
+export function fileName(title: string, extension: ".vicjam.json" | ".svg") {
   const stem = title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().slice(0, 60);
-  return (stem || "Board") + ".vicjam.json";
+  return (stem || "Board") + extension;
 }
 
-async function downloadJson(name: string, contents: string) {
+export async function downloadFile(name: string, contents: string) {
   if (isTauri()) return invoke<boolean>("save_board_file", { name, contents });
-  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+  const type = name.endsWith(".svg") ? "image/svg+xml" : "application/json";
+  const url = URL.createObjectURL(new Blob([contents], { type }));
   try {
     const link = document.createElement("a");
     link.href = url;
@@ -191,6 +192,6 @@ export function createBoardFiles<T extends Document>(
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
     drafts, activate, save, open, pick, serialize,
-    download: (board: T) => downloadJson(fileName(board.title), serialize(board)),
+    download: (board: T) => downloadFile(fileName(board.title, ".vicjam.json"), serialize(board)),
   };
 }

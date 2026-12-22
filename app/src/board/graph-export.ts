@@ -1,0 +1,60 @@
+import { validateBoard, type Board, type Label } from "./model.ts";
+import { sectionBounds, subtree } from "./sections.ts";
+
+function byId(a: { id: string }, b: { id: string }) {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function graphLabel({ label, runs }: Label, type?: string) {
+  // A link card's label is its source URL, not ordinary diagram text.
+  if (type === "link") return { label: "" };
+  if (!runs) return { label };
+  // Keep visible text and formatting, never destinations (including signed URLs).
+  return { label, runs: runs.map(({ text, marks, typeface, fontSize, code }) => ({
+    text, marks, typeface, fontSize, code,
+  })) };
+}
+
+/** Read an authorized board snapshot, never the editor, asset store or share session. */
+export function readGraph(snapshot: Board, sectionId?: string) {
+  const board = validateBoard(snapshot);
+  const section = sectionId === undefined ? null : { id: sectionId, bounds: sectionBounds(board, sectionId) };
+  if (section && ![section.bounds.width, section.bounds.height].every(size => Number.isFinite(size) && size > 0)) {
+    throw new Error("Section bounds cannot be represented");
+  }
+  const members = section && subtree(board, section.id);
+  const external = new Set<string>();
+  const assets = new Set<string>();
+  const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
+    const { id, type, parentId, x, y, width, height, assetId } = node;
+    if (parentId && members && !members.has(parentId)) external.add(parentId);
+    if (assetId) assets.add(assetId);
+    return {
+      id, type, parentId: parentId ?? null, x, y, width, height,
+      ...graphLabel(node, type), ...(assetId && { assetId }),
+    };
+  }).sort(byId);
+
+  const edges = board.edges.filter(edge => !members || members.has(edge.from) || members.has(edge.to))
+    .map(edge => {
+      const { id, from, to, fromSide, toSide, route } = edge;
+      if (members && !members.has(from)) external.add(from);
+      if (members && !members.has(to)) external.add(to);
+      return { id, from, to, fromSide, toSide, route, ...graphLabel(edge) };
+    }).sort(byId);
+
+  return {
+    graphVersion: 1 as const,
+    boardId: board.id,
+    revision: board.revision,
+    section,
+    nodes,
+    edges,
+    externalNodeIds: [...external].sort(),
+    assets: [...assets].sort().map(id => ({ id, kind: "image" as const })),
+  };
+}
+
+export function exportGraph(board: Board, sectionId?: string) {
+  return JSON.stringify(readGraph(board, sectionId), null, 2) + "\n";
+}
