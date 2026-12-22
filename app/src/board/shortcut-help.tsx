@@ -1,0 +1,63 @@
+import { Button } from "../components/instrument/button";
+import { XIcon } from "../components/instrument/icons";
+
+const mod = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
+
+function group(title: string, rows: readonly (readonly string[])[]) {
+  return (
+    <section>
+      <h3>{title}</h3>
+      <dl>
+        {rows.map(([label, ...keys]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{keys.map(key => <kbd key={key}>{key}</kbd>)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function ShortcutHelp({ tools, close }: {
+  tools: readonly (readonly [string, string])[];
+  close: (restore: boolean) => void;
+}) {
+  return (
+    <aside className="surface help" id="shortcuts" role="dialog" aria-labelledby="shortcuts-title"
+      onBlur={event => {
+        const next = event.relatedTarget;
+        if (next instanceof Element && !event.currentTarget.contains(next)) close(false);
+      }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.altKey) return;
+        if (event.key === "Escape" || event.key === "?") {
+          event.preventDefault();
+          if (!event.repeat) close(true);
+        }
+      }}>
+      <header>
+        <strong id="shortcuts-title">Keyboard shortcuts</strong>
+        <Button variant="ghost" autoFocus aria-label="Close shortcuts" onClick={() => close(true)}><XIcon /></Button>
+      </header>
+      <div className="shortcut-groups">
+        <div>
+          {group("Tools", tools)}
+          {group("View", [
+            ["Pan temporarily", "Space", "Drag"], ["Fit board", "Shift", "1"], ["Fit shape", "Shift", "2"],
+          ])}
+        </div>
+        <div>
+          {group("Edit", [
+            ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
+            ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
+            ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
+          ])}
+          {group("Board", [
+            ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
+          ])}
+        </div>
+      </div>
+    </aside>
+  );
+}
