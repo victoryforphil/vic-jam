@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { fileAction } from "./file-action.mjs";
 
 async function openBoard(t) {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
@@ -243,7 +244,7 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   };
   const open = async file => {
     const chooser = page.waitForEvent("filechooser");
-    await button("Open JSON").click();
+    await fileAction(page, "Open JSON");
     await (await chooser).setFiles(file);
   };
   const shape = { type: "box", x: 0, y: 0, width: 240, height: 132, fill: "#ffffff" };
@@ -320,7 +321,7 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   await press("Escape");
   assert.equal(await edge.locator("[data-code]").textContent(), "POST");
   const download = page.waitForEvent("download");
-  await button("Save JSON").click();
+  await fileAction(page, "Save JSON");
   const path = await (await download).path();
   await page.reload();
   await edge.waitFor();

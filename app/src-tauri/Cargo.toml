@@ -11,6 +11,7 @@ bridge-core.workspace = true
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["net", "sync", "time", "macros"] }
 getrandom = "0.4"
+open = "5"
 percent-encoding = "2"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
