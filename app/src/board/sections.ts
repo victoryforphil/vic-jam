@@ -102,8 +102,7 @@ export function moveEdits(board: Board, root: BoardNode, ids: Set<string>, delta
 }
 
 // World geometry, including outlying legacy children and external bends of internal paths.
-export function sectionBounds(board: Board, id: string): Bounds {
-  const ids = subtree(board, id);
+export function sectionBounds(board: Board, id?: string, ids = id === undefined ? undefined : subtree(board, id)): Bounds {
   const nodes = new Map<string, BoardNode>();
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
   function include(point: Point) {
@@ -113,13 +112,14 @@ export function sectionBounds(board: Board, id: string): Bounds {
     bottom = Math.max(bottom, point.y);
   }
   for (const node of board.nodes) {
-    if (!ids.has(node.id)) continue;
+    if (ids && !ids.has(node.id)) continue;
     nodes.set(node.id, node);
     const box = bounds(node);
     include(box);
     include({ x: box.x + box.width, y: box.y + box.height });
   }
-  if (nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
+  if (id !== undefined && nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
+  if (!nodes.size) throw new Error("The board is empty.");
   for (const edge of board.edges) {
     const a = nodes.get(edge.from), b = nodes.get(edge.to);
     if (a && b) include(edgePath(edge, anchor(a, edge.fromSide), anchor(b, edge.toSide)));
