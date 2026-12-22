@@ -61,6 +61,8 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   const image = page.locator(".shape.image");
   await image.locator("img").waitFor();
   assert.equal(await image.locator(".image-corner").count(), 4);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("textarea").count(), 0);
   await image.click({ button: "right" });
   await page.getByRole("menu", { name: "Image actions" }).waitFor();
   await page.keyboard.press("Escape");
@@ -76,7 +78,7 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   const resized = await image.boundingBox();
   assert.ok(resized.width < moved.width && Math.abs(resized.width / resized.height - 12 / 7) < 0.001);
   assert.ok(Math.abs(resized.x + resized.width - moved.x - moved.width) < 1);
-  for (let i = 0; i < 3; i++) await button("Undo").click();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
   assert.equal(await image.count(), 0);
   await button("Redo").click();
   await image.locator("img").waitFor();
