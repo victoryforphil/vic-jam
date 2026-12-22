@@ -16,11 +16,11 @@ Press **X** for a bent connector or **L** for a straight one. Drag between shape
 
 Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
 
-Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
+Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Select it and choose **Frame** or press **F** to show it as a card. Press again for the plain image. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
 
-[Selected image](docs/verification/image-selected.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
+[Selected image](docs/verification/image-selected.png) · [Framed and plain](docs/verification/image-frame-wide.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
 
-Open saved JSON with **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Drafts** beside **Open** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
+Open the **File menu** with the down arrow beside the board name. **Save JSON** (**Ctrl/⌘ + S**) writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 
@@ -30,15 +30,19 @@ For read-only review with the [board service](docs/designs/board-service.md#revi
 
 Select a shape or connector to format its whole label, or double-click and select just a few words. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
 
-[Before formatting](docs/verification/labels-before.png) · [Mixed selection](docs/verification/labels-mixed.png) · [After formatting](docs/verification/labels-after.png)
+[Before formatting](docs/verification/labels-before.png) · [After formatting](docs/verification/labels-after.png)
 
-Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
+Mixed selection: [desktop light](docs/verification/labels-mixed.png) · [desktop dark](docs/verification/labels-mixed-dark.png) · [narrow light](docs/verification/labels-mixed-narrow.png) · [narrow dark](docs/verification/labels-mixed-narrow-dark.png)
+
+Edit the name directly or choose **File menu → Settings**. Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name. Under **Preferences**, choose System, Light or Dark. The same choices appear under **Appearance** in the file menu. Appearance changes immediately on this device and stays out of shared files and undo history.
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
+Click a shape in the [bottom toolbar](docs/verification/compact-toolbar.md) to expand its options vertically above the icon. Choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. **Section** sits alone at the end of the dock and has no options.
+
 Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
 
-![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
+![Vic Jam with the file menu collapsed above a release review](docs/verification/compact-closed.jpg)
 
 <details>
 <summary>Settings, night canvas, narrow layout and desktop views</summary>
@@ -48,6 +52,8 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
+
+[File menu](docs/verification/compact-menu.jpg) · [Phone menu](docs/verification/compact-menu-narrow.jpg) · [Box options](docs/verification/compact-box.jpg) · [Compact on desktop](docs/verification/compact-native.jpg)
 
 [Share controls](docs/verification/share-link.png) · [Read-only review](docs/verification/review-link.png)
 

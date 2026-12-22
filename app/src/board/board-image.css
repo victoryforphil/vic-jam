@@ -3,6 +3,46 @@
   outline-offset: 0;
   border-radius: 0;
 }
+.shape.image { --frame-edge: 0px }
+.shape.image.framed { --frame-edge: var(--mat) }
+
+/* The frame paints around the image. Its box is always laid out so the actions stay put. */
+.image-frame { position: absolute; inset: calc(-1 * var(--mat)); pointer-events: none }
+.framed .image-frame { pointer-events: auto }
+.image-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: max(1px, var(--image-unit)) solid var(--card-line);
+  border-radius: calc(.6 * var(--mat));
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%), 0 calc(.3 * var(--mat)) var(--mat) calc(-.2 * var(--mat)) rgb(0 0 0 / 18%);
+  opacity: 0;
+  transform: scale(.965);
+}
+.framed .image-frame::before { opacity: 1; transform: none }
+.jam .shape.image.framed.selected { outline: none }
+/* Browsers round outline offsets, which hides the line under the card when zoomed in. */
+.framed.selected .image-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: 0 0 0 calc(1.5 * var(--image-unit)) var(--accent);
+}
+.framed .board-image { border-radius: calc(.2 * var(--mat)); background: var(--card) }
+.framed .board-image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 max(1px, var(--image-unit)) color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.jam { --card: #fff; --card-line: #d3dae0 }
+:root[data-appearance=dark] .jam { --card: #282828; --card-line: #484848 }
+
+.jam .image-actions { transform: translateX(-50%); z-index: 1; padding: 4px }
+.jam .image-actions .iu-toolbar { border: 0; min-height: 0; padding: 0; background: none }
 .board-image {
   position: absolute;
   inset: 0;
@@ -30,6 +70,7 @@
 .image-progress { position: absolute; bottom: 0; height: calc(2 * var(--image-unit)); width: 100%; background: var(--accent) }
 @media (prefers-reduced-motion: no-preference) {
   .board-image img { transition: opacity 120ms ease-out }
+  .image-frame::before { transition: opacity 120ms ease-out, transform 180ms cubic-bezier(.2, .9, .3, 1.25) }
   .image-progress { width: 40%; animation: image-upload 1s ease-in-out infinite alternate }
 }
 @keyframes image-upload { from { transform: translateX(-75%) } to { transform: translateX(75%) } }
@@ -50,8 +91,10 @@
   border: calc(1.5 * var(--image-unit)) solid var(--accent);
   background: var(--paper);
 }
-.image-corner.nw, .image-corner.ne { top: 0 }
-.image-corner.sw, .image-corner.se { top: 100% }
-.image-corner.nw, .image-corner.sw { left: 0 }
-.image-corner.ne, .image-corner.se { left: 100% }
+.image-corner.nw, .image-corner.ne { top: calc(-1 * var(--frame-edge)) }
+.image-corner.sw, .image-corner.se { top: calc(100% + var(--frame-edge)) }
+.image-corner.nw, .image-corner.sw { left: calc(-1 * var(--frame-edge)) }
+.image-corner.ne, .image-corner.se { left: calc(100% + var(--frame-edge)) }
 .image-corner.ne, .image-corner.sw { cursor: nesw-resize }
+/* Pressed labels are slightly heavier. Hold the width so nothing shifts. */
+.jam .image-actions .iu-button:not([data-icon-only]) { min-width: 82px }
