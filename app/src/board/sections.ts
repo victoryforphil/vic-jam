@@ -1,4 +1,5 @@
-import { anchor, edgePath, type Point } from "./geometry.ts";
+import { edgeEnds, edgePath, type Point } from "./geometry.ts";
+import { yarnExtent } from "./yarn.ts";
 import type { Board, BoardNode, Edit } from "./model.ts";
 
 type Bounds = Point & Pick<BoardNode, "width" | "height">;
@@ -121,7 +122,10 @@ export function sectionBounds(board: Board, id: string): Bounds {
   if (nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
   for (const edge of board.edges) {
     const a = nodes.get(edge.from), b = nodes.get(edge.to);
-    if (a && b) include(edgePath(edge, anchor(a, edge.fromSide), anchor(b, edge.toSide)));
+    if (!a || !b) continue;
+    const ends = edgeEnds(edge, a, b);
+    if (edge.route === "yarn") yarnExtent(...ends).forEach(include);
+    else include(edgePath(edge, ...ends));
   }
   return { x, y, width: right - x, height: bottom - y };
 }

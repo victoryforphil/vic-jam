@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { FileText, Settings, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
-import { TextInput } from "../components/instrument/fields";
+import { Switch, TextInput } from "../components/instrument/fields";
 import { AppearanceButton, appearanceOptions, useAppearance } from "./appearance";
+import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import type { Board } from "./model";
 import "./settings.css";
 
@@ -20,6 +21,7 @@ interface SettingsProps {
 
 export function BoardSettings({ board, onRename }: SettingsProps) {
   const appearance = useAppearance();
+  const yarn = useYarnPhysics();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -77,6 +79,10 @@ export function BoardSettings({ board, onRename }: SettingsProps) {
               <SegmentedControl label="Appearance" choices={choices} value={appearance.choice}
                 onChange={appearance.choose} />
             </div>
+            <Switch className="settings-yarn" label="Yarn physics" layout="inline" checked={yarn.physics} onChange={setYarnPhysics}
+              help={yarn.reduced && yarn.physics
+                ? "Your system asks for reduced motion, so yarn stays still."
+                : "Let yarn swing and settle when its pins move."} />
             <p>Changes apply immediately and stay on this device.</p>
           </section>
         </dialog>,

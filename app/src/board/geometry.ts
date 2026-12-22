@@ -1,4 +1,5 @@
-import type { BoardNode, BoardEdge, Side } from "./model.ts";
+import type { BoardNode, BoardEdge, Pin, Side } from "./model.ts";
+import { along, curveData, hang } from "./yarn.ts";
 
 export type Point = { x: number; y: number };
 export const sides: Side[] = ["left", "top", "right", "bottom"];
@@ -18,6 +19,15 @@ export function anchor(node: BoardNode, side: Side, gap = 0) {
   };
 }
 
+/** Where a connector end sits: its free pin, or the middle of the docked side. */
+export function attachment(node: BoardNode, side: Side, pin?: Pin) {
+  return pin ? { x: node.x + pin.x * node.width, y: node.y + pin.y * node.height } : anchor(node, side);
+}
+
+export function edgeEnds(edge: BoardEdge, from: BoardNode, to: BoardNode): [Point, Point] {
+  return [attachment(from, edge.fromSide, edge.fromPin), attachment(to, edge.toSide, edge.toPin)];
+}
+
 export function nearest(node: BoardNode, point: Point) {
   const distance = (side: Side) => {
     const p = anchor(node, side);
@@ -27,6 +37,10 @@ export function nearest(node: BoardNode, point: Point) {
 }
 
 export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">, a: Point, b: Point) {
+  if (edge.route === "yarn") {
+    const curve = hang(a, b);
+    return { d: curveData(curve), ...along(curve, 0.5) };
+  }
   const x = (a.x + b.x) / 2,
     y = (a.y + b.y) / 2;
   const start = "M " + a.x + " " + a.y;

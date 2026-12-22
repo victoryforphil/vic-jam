@@ -58,6 +58,26 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     assert.throws(() => boardService("http://example.org"), /HTTPS/);
   });
 
+  await t.test("keeps yarn color and pins for owners and reviewers, and rejects malformed ones", async () => {
+    const thread = { id: "thread", from: "photo", to: "note", fromSide: "right", toSide: "left", route: "yarn",
+      color: "#2f6fb3", fromPin: { x: 0.25, y: 0.1 }, label: "Seen here" } as const;
+    const board = applyBatch(createBoard("Case"), { baseRevision: 0, edits: [
+      { type: "create", node: { id: "photo", type: "box", x: 0, y: 0, width: 200, height: 100, label: "" } },
+      { type: "create", node: { id: "note", type: "ellipse", x: 400, y: 0, width: 160, height: 120, label: "" } },
+      { type: "connect", edge: thread },
+    ] });
+    const viewer = newOwnerToken();
+    assert.deepEqual(await client.create(board, owner), board);
+    await client.allowViewer(board.id, owner, viewer);
+    assert.deepEqual((await client.view(board.id, viewer)).edges, [thread]);
+    const put = (edge: object) => fetch(url + "/api/boards/" + board.id, { method: "PUT", headers,
+      body: JSON.stringify({ board: { ...board, revision: 2, edges: [edge] }, baseRevision: 1, requestId: "bad-yarn" }) });
+    for (const patch of [{ fromPin: { x: 2, y: 0 } }, { color: "url(#x)" }, { route: "bent" }, { swing: [1, 2] }]) {
+      assert.equal((await put({ ...thread, ...patch })).status, 400);
+    }
+    assert.deepEqual((await client.read(board.id, owner)).edges, [thread]);
+  });
+
   await t.test("isolates boards and rejects the wrong grant on every operation", async () => {
     assert.deepEqual(await client.create(original, owner), original);
     assert.deepEqual(await client.create(original, owner), original);
