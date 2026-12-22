@@ -1,6 +1,6 @@
 import { useState, type MouseEvent } from "react";
 import {
-  ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2,
+  ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
   RotateCcw, Square, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
@@ -16,6 +16,7 @@ export const tools = [
   ["diamond", Diamond, "Decision", "D"],
   ["bent", Workflow, "Bent connector", "X"],
   ["straight", ArrowUpRight, "Straight connector", "L"],
+  ["yarn", Pin, "Yarn connector", "Y"],
   ["section", Frame, "Section", "Shift+S"],
 ] as const;
 const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
@@ -80,7 +81,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
         icon={<span className="tool-glyph"><Glyph /></span>} iconOnly />
     );
 
-    const connector = value === "bent" || value === "straight";
+    const connector = value === "bent" || value === "straight" || value === "yarn";
     const navigation = value === "select" || value === "hand";
     const dimensions = `${shape.size.width} × ${shape.size.height}`;
     const title = `${label} (${shortcut})` + (navigation || connector ? "" : ` · ${dimensions}`);
@@ -100,10 +101,10 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           </div>
         ) : connector ? (
           <div className="tool-routes">
-            {tools.slice(5, 7).map(([route, RouteIcon]) => (
+            {tools.slice(5, 8).map(([route, RouteIcon, name]) => (
               <Button key={route} variant="ghost" pressed={route === tool}
                 icon={<RouteIcon />} onClick={event => { choose(route); dismiss(event); }}>
-                {route === "bent" ? "Bent" : "Straight"}
+                {name.replace(" connector", "")}
               </Button>
             ))}
           </div>
@@ -172,9 +173,9 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       <ToolbarSeparator />
       <ToolbarGroup label="Shapes">{tools.slice(2, 5).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Connectors">{tools.slice(5, 7).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Connectors">{tools.slice(5, 8).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Sections">{tools.slice(7).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Sections">{tools.slice(8).map(drawButton)}</ToolbarGroup>
     </Toolbar>
   );
 }
