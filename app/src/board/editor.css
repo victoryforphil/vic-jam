@@ -73,7 +73,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .filebar input { flex:1; border-color:var(--iu-line-control); font-size:14px; padding:6px 14px; height:30px }
 .brand svg { color:var(--jam-focus) }
 .jam .iu-button { border-radius:6px; height:32px; font-size:13px; --iu-button-icon-size:16px }
-.jam .iu-button-label { display:flex; align-items:center; gap:6px }
+.jam .iu-button-label { display:flex; align-items:center; gap:6px; line-height:1.35 }
 .jam .tools button { height:44px; border-radius:7px }
 .jam .iu-statusbar { position:absolute; inset:auto 0 0; width:100% }
 .jam .tools { bottom:46px }
@@ -126,8 +126,9 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .jam .colors { gap:7px; padding:6px 8px 6px 12px }
 .jam .colors > button:not(:last-child) { width:21px; height:21px; box-shadow:inset 0 0 0 1px #0001 }
 .jam .colors > button:not(:last-child):hover { outline:1px solid var(--iu-text-1); outline-offset:2px }
-.jam .colors > button:last-child, .jam .zoom button:nth-child(4) { margin-left:8px }
-.jam :is(.tools button:nth-child(3), .tools button:nth-child(6), .zoom button:nth-child(4), .colors > button:last-child)::before {
+.jam .colors > button:last-child { margin-left:8px }
+.jam .zoom .iu-toolbar-separator { margin:6px 3px; background:var(--jam-divider) }
+.jam :is(.tools button:nth-child(3), .tools button:nth-child(6), .colors > button:last-child)::after {
   content:""; position:absolute; left:-9px; height:19px; width:1px; background:var(--jam-divider); pointer-events:none
 }
 .jam .filebar .iu-button { padding-inline:10px }
@@ -154,7 +155,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
   .jam .tools .iu-toolbar-start { gap:1px }
   .jam .tools button { width:min(11vw,42px) }
   .jam .tools button:nth-child(3), .jam .tools button:nth-child(6) { margin-left:9px }
-  .jam .tools button::before { left:-6px }
+  .jam .tools button::after { left:-6px }
   .jam .filebar .iu-button { padding-inline:5px }
   .jam .zoom .iu-button, .jam .undo .iu-button { width:30px }
   .jam .zoom .iu-button:nth-child(2) { width:48px }

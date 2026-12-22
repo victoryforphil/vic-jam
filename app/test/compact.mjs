@@ -27,6 +27,11 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     for (const name of ["New board", "Open JSON", "Save JSON", "Share", "Undo", "Redo", "Fit board", "Help"]) {
       assert.ok(await button(name).isVisible(), name);
     }
+    await button("Settings").click();
+    await page.getByRole("dialog", { name: "Settings" }).waitFor();
+    await press("Escape");
+    assert.ok(await focused(button("Settings")));
+    assert.ok(await button("Appearance").isVisible());
     await button("Share").click();
     await button("Close sharing").click();
     await button("Select").focus();
@@ -44,7 +49,21 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await page.locator(".compact-tools :popover-open:focus").waitFor();
     const controls = await options.boundingBox();
     assert.ok(controls.x >= 0 && controls.x + controls.width <= width);
-    assert.ok(controls.y > 0 && controls.y + controls.height < (await button("Box").boundingBox()).y);
+    const dock = await page.locator(".compact-tools").boundingBox();
+    assert.ok(Math.abs(controls.x + controls.width / 2 - dock.x - dock.width / 2) < 1);
+    assert.equal(dock.y - controls.y - controls.height, 8);
+    const swatch = await button("Use fill #c9e5ff").boundingBox();
+    const size = await button("Large").boundingBox();
+    if (width === 390) {
+      assert.ok(swatch.width >= 40 && swatch.height >= 40 && size.height >= 40);
+      assert.ok(size.y >= swatch.y + swatch.height);
+    } else {
+      assert.ok(Math.abs(size.y - swatch.y) < 2);
+    }
+    await button("Box").click();
+    await options.waitFor({ state: "hidden" });
+    assert.equal(await button("Box").getAttribute("aria-pressed"), "true");
+    await button("Box").click();
     await button("Use fill #c9e5ff").click();
     await button("Large").click();
     await page.mouse.click(width / 2, 220);

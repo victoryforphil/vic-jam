@@ -1,5 +1,5 @@
 import { Button } from "../components/instrument/button";
-import { Toolbar } from "../components/instrument/toolbar";
+import { Toolbar, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react";
@@ -807,6 +807,7 @@ export function Editor({ review }: { review?: Board }) {
         <Button variant="ghost" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           <Plus />
         </Button>
+        <ToolbarSeparator />
         <Button variant="ghost" aria-label="Fit board" title="Fit board" onClick={() => fit()}>
           <Maximize />
         </Button>

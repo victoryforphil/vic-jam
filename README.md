@@ -14,7 +14,7 @@ Open **Settings** in the top bar (the gear on small screens). Under **Document**
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
-Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Pick a tool to see its options, then click the canvas once to start drawing. **Escape** closes the options and keeps the tool active. Use the same layout button to restore the full bars.
+Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Pick a shape, choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. Use the layout button again to restore the full bars.
 
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 

@@ -67,14 +67,14 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
 
     const connector = value === "bent" || value === "straight";
     const navigation = value === "select" || value === "hand";
+    const dimensions = `${shape.size.width} × ${shape.size.height}`;
+    const title = `${label} (${shortcut})` + (navigation || connector ? "" : ` · ${dimensions}`);
     return (
-      <ToolbarPopover key={value} label={label} icon={<Glyph />} pressed={value === tool}
+      <ToolbarPopover key={value} label={label} pressed={value === tool}
+        icon={<span className="tool-glyph" title={title}>
+          <Glyph fill={value === tool && preview ? preview : "none"} />
+        </span>}
         onOpen={() => choose(value)}>
-        <div className="tool-heading">
-          <Glyph fill={connector || navigation ? "none" : (preview ?? shape.fill)} />
-          <strong>{label}</strong><kbd>{shortcut}</kbd>
-          <Button variant="ghost" iconOnly icon={<X />} aria-label="Close tool options" onClick={dismiss} />
-        </div>
         {navigation ? (
           <div className="tool-view">
             <Button variant="ghost" icon={<Maximize />} onClick={event => { fit(); dismiss(event); }}>Fit diagram</Button>
@@ -91,7 +91,6 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           </div>
         ) : (
           <>
-            <div className="tool-row"><span>Fill</span></div>
             <div className="tool-fills" role="group" aria-label="New shape fill">
               {colors.map(fill => (
                 <Button key={fill} variant="ghost" pressed={shape.fill === fill}
@@ -103,17 +102,17 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
               <CustomFill fill={shape.fill} custom={!colors.includes(shape.fill)}
                 preview={setPreview} apply={fill => setShape({ ...shape, fill })} />
             </div>
-            <div className="tool-row"><span>Click size</span>
-              <span>{shape.size.width} × {shape.size.height}</span>
-            </div>
             <div className="tool-sizes" role="group" aria-label="New shape size">
               {sizes.map(size => (
                 <Button variant="ghost" key={size.label} pressed={shape.size === size}
-                  onClick={() => setShape({ ...shape, size })}>{size.label}</Button>
+                  aria-label={size.label} title={`${size.label} · ${size.width} × ${size.height}`}
+                  onClick={() => setShape({ ...shape, size })}>{size.label[0]}</Button>
               ))}
             </div>
           </>
         )}
+        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close tool options"
+          title="Close tool options (Esc)" onClick={dismiss} />
       </ToolbarPopover>
     );
   }
