@@ -18,7 +18,7 @@ Paste one HTTP(S) URL on the canvas to add a [movable link card](docs/verificati
 
 Paste, reopening and [read-only review](docs/verification/link-review.png) never contact the source. On a selected English Wikipedia article or GitHub repository, **Load preview** contacts that provider’s public API from your device without cookies, query or fragment. Wikipedia may also load a Wikimedia thumbnail. The provider sees your IP and the article or repository name. Text and a small image copy are saved with the board. **Remove preview** drops that copy from the current revision. Other sites, blocked requests, offline use and static PR previews keep the openable link. [Broader coverage](https://github.com/victoryforphil/vic-jam/issues/71).
 
-Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
+Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Select it and choose **Frame** or press **F** to show it as a card. Press again for the plain image. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
 
 [Selected image](docs/verification/image-selected.png) · [Framed and plain](docs/verification/image-frame-wide.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
 

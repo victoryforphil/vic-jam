@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { serve } from "../../worker/previews/router.mjs";
+import { fileAction } from "./file-action.mjs";
 
 const origin = process.env.BOARD_ORIGIN;
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -111,18 +112,18 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   assert.equal(await cards.count(), 3);
   if (process.env.EVIDENCE) await page.screenshot({ path: process.env.EVIDENCE + "/link-cards.png" });
   const download = page.waitForEvent("download");
-  await button("Save JSON").click();
+  await fileAction(page, "Save JSON");
   const file = await (await download).path();
   const document = JSON.parse(await readFile(file, "utf8"));
   assert.equal(document.nodes[0].label, article);
   assert.match(document.nodes[0].preview.image, /^data:image\/jpeg/);
   page.on("dialog", dialog => dialog.accept());
   const picker = page.waitForEvent("filechooser");
-  await button("Open JSON").click();
+  await fileAction(page, "Open JSON");
   await (await picker).setFiles(file);
   await page.getByTitle("Reset zoom").filter({ hasNotText: "100%" }).waitFor();
   assert.equal(await cards.count(), 3);
-  await button("Share").click();
+  await fileAction(page, "Share");
   await button("Create link").click();
   await button("Copy link").waitFor();
   const grant = await page.evaluate(() => {
@@ -148,7 +149,7 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   if (process.env.EVIDENCE) await page.screenshot({ path: process.env.EVIDENCE + "/link-review.png" });
   await page.setViewportSize({ width: 1100, height: 760 });
   await page.goto(origin + "/");
-  await button("New board").click();
+  await fileAction(page, "New board");
   await cards.first().waitFor({ state: "detached" });
   await paste(article, 400, 320);
   for (mode of ["redirect", "offline", "timeout"]) {
