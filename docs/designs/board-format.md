@@ -30,7 +30,7 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 ```
 
 - Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
-- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse` or `section`. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
+- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. No image bytes, URLs or grants are embedded. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
 - Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight` or `bent`. Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
 - Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
 

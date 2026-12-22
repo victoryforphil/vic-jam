@@ -5,6 +5,7 @@ import test from "node:test";
 import { start } from "./runtime.ts";
 import { boardService, BoardServiceError, newOwnerToken } from "../../app/src/board/cloud.ts";
 import { parseReview, sharing } from "../../app/src/board/sharing.ts";
+import { imageId } from "../../app/src/board/image-data.ts";
 import { applyBatch, createBoard } from "../../app/src/board/model.ts";
 
 
@@ -136,6 +137,39 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     await assert.rejects(client.view(grant.id, grant.token), status(403));
     assert.equal(parseReview(link.hash + "&origin=https://invalid.example"), null);
     assert.equal(parseReview("#view=bad.token"), null);
+  });
+
+  await t.test("images are immutable, owner-written and visible only through the current review snapshot", async () => {
+    const board = createBoard();
+    const { id } = board;
+    const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")]);
+    const assetId = await imageId(await png.arrayBuffer());
+    const node = { id: "photo", type: "image" as const, width: 60, height: 60, x: 0, y: 0, assetId, label: "" };
+    const withImage = applyBatch(board, { baseRevision: 0, edits: [{ type: "create", node }] });
+    await assert.rejects(client.create(withImage, owner), status(409));
+    await client.create(board, owner);
+    await client.allowViewer(id, owner, viewer);
+    await assert.rejects(client.save(withImage, owner, 0, "missing"), status(409));
+    await assert.rejects(client.uploadImage(id, viewer, assetId, png), status(403));
+    await assert.rejects(client.uploadImage(id, owner, stranger, png), status(400));
+    await assert.rejects(client.uploadImage(id, owner, assetId, new Blob(["broken"])), status(400));
+    await assert.rejects(client.uploadImage(id, owner, assetId, new Blob([new Uint8Array(8 * 1024 * 1024 + 1)])), status(413));
+    assert.equal((await client.uploadImage(id, owner, assetId, png)).status, 201);
+    assert.equal((await client.uploadImage(id, owner, assetId, png)).status, 200);
+    await assert.rejects(client.readImage(id, viewer, assetId), status(403));
+    await assert.rejects(client.readImage(id, owner, stranger), status(404));
+    await client.save(withImage, owner, 0, "publish");
+    const path = `${url}/api/boards/${id}/images/${assetId}`;
+    assert.equal((await fetch(path)).status, 401);
+    const response = await fetch(path, { headers: { Authorization: `Bearer ${viewer}` } });
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal(response.headers.get("Content-Type"), "image/png");
+    assert.deepEqual(await response.arrayBuffer(), await png.arrayBuffer());
+    await client.revokeViewer(id, owner);
+    await assert.rejects(client.readImage(id, viewer, assetId), status(403));
+    await client.allowViewer(id, owner, stranger);
+    await client.save({ ...board, revision: 2 }, owner, 1, "remove");
+    await assert.rejects(client.readImage(id, stranger, assetId), status(403));
   });
 
   await t.test("invalid, oversized and mismatched payloads preserve the saved revision", async () => {
