@@ -3,7 +3,7 @@ export type NotionMode = typeof notionModes[number];
 export const notionRef = /^n1\.eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0\.\.[\w-]{16}\.[\w-]{35,440}\.[\w-]{22}$/;
 export const notionLeaseMs = 60_000;
 
-const notionHost = /^(?:(?:[a-z0-9-]+\.)?notion\.site|(?:www\.|app\.)?notion\.so)$/i;
+const notionHost = /^(?:(?:[a-z0-9-]+\.)?notion\.site|(?:www\.|app\.)?notion\.so|app\.notion\.com)$/i;
 const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const pageTail = new RegExp(`(?:^|-)(${uuid}|[a-f0-9]{32})$`, "i");
 
