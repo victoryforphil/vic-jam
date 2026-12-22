@@ -79,7 +79,7 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   const key = crypto.randomUUID();
   const firstJournal = store.journal(key);
   firstJournal.write({ board, baseRevision: null, createTitle: board.title });
-  store.remember(board, true);
+  store.remember(board, "resume");
   assert.equal(store.last(), id);
   assert.deepEqual(webBoardRoute(boardPath(id), ""), { kind: "cloud", id });
   assert.deepEqual(webBoardRoute(boardPath(id), "#view=anything"), { kind: "review" });
