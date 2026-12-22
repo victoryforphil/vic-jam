@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Event bus</title>
+  <rect x="4" y="18" width="40" height="12" rx="6"/>
+  <path d="M12 24H35M32 21 35 24 32 27" fill="none" stroke="currentColor"/>
+  <path d="M13 12V18M35 12V18M24 30V36" fill="none"/>
+  <circle cx="13" cy="8" r="4"/>
+  <circle cx="35" cy="8" r="4"/>
+  <circle cx="24" cy="40" r="4"/>
+</svg>

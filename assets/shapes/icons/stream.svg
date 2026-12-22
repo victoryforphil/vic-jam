@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Stream</title>
+  <path d="M4 11C10.7 6 17.3 6 24 11S37.3 16 44 11V37C37.3 42 30.7 42 24 37S10.7 32 4 37z" stroke="none"/>
+  <path d="M4 19.7C10.7 14.7 17.3 14.7 24 19.7S37.3 24.7 44 19.7M4 28.3C10.7 23.3 17.3 23.3 24 28.3S37.3 33.3 44 28.3" fill="none" stroke="currentColor"/>
+  <path d="M4 11C10.7 6 17.3 6 24 11S37.3 16 44 11V37C37.3 42 30.7 42 24 37S10.7 32 4 37z" fill="none"/>
+</svg>

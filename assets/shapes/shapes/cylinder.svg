@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Cylinder</title>
+  <path d="M4 18A84 14 0 0 1 172 18V86A84 14 0 0 1 4 86z" stroke="none"/>
+  <path d="M4 18A84 14 0 0 0 172 18" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  <path d="M4 18A84 14 0 0 1 172 18V86A84 14 0 0 1 4 86z" fill="none" vector-effect="non-scaling-stroke"/>
+</svg>

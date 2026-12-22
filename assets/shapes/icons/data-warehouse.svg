@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Data warehouse</title>
+  <path d="M4 17.5 24 5 44 17.5V43H4z"/>
+  <rect x="12" y="29" width="6" height="8" fill="none" stroke="currentColor"/>
+  <rect x="21" y="21" width="6" height="16" fill="none" stroke="currentColor"/>
+  <rect x="30" y="25" width="6" height="12" fill="none" stroke="currentColor"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Component</title>
+  <path d="M20 4H172V100H20V80H4V62H20V42H4V24H20z" stroke="none"/>
+  <path d="M20 24H36V42H20M20 62H36V80H20" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  <path d="M20 4H172V100H20V80H4V62H20V42H4V24H20z" fill="none" vector-effect="non-scaling-stroke"/>
+</svg>

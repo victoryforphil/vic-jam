@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Observe</title>
+  <path d="M4 24C9 14.5 16 10 24 10S39 14.5 44 24C39 33.5 32 38 24 38S9 33.5 4 24z"/>
+  <circle cx="24" cy="24" r="7.5" fill="none" stroke="currentColor"/>
+  <circle cx="24" cy="24" r="3" fill="currentColor" stroke="none"/>
+</svg>

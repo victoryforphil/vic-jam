@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Sensor</title>
+  <rect x="10" y="27" width="28" height="17" rx="3"/>
+  <circle cx="17" cy="35.5" r="2" fill="currentColor" stroke="none"/>
+  <path d="M24 35.5H32" fill="none" stroke="currentColor"/>
+  <path d="M24 27V19M19 14A7 7 0 0 1 29 14M14 9A14 14 0 0 1 34 9" fill="none"/>
+</svg>

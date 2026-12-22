@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Entity</title>
+  <rect x="4" y="4" width="168" height="96" rx="4" vector-effect="non-scaling-stroke"/>
+  <path d="M8 4H168A4 4 0 0 1 172 8V32H4V8A4 4 0 0 1 8 4z" fill="currentColor" fill-opacity=".14" stroke="none"/>
+  <path d="M5 32H171" fill="none" stroke="currentColor" stroke-linecap="butt" vector-effect="non-scaling-stroke"/>
+  <path d="M5 54.7H171M5 77.3H171" fill="none" stroke="currentColor" stroke-linecap="butt" stroke-opacity=".4" vector-effect="non-scaling-stroke"/>
+</svg>

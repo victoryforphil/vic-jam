@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Firewall</title>
+  <rect x="4" y="8" width="40" height="33" rx="2" stroke="none"/>
+  <path d="M4 19H44M4 30H44M17 8V19M31 8V19M10 19V30M24 19V30M38 19V30M17 30V41M31 30V41" fill="none" stroke="currentColor"/>
+  <rect x="4" y="8" width="40" height="33" rx="2" fill="none"/>
+</svg>
