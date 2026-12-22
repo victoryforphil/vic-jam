@@ -145,9 +145,9 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
       <div className="share-body">
         <h3>Review link</h3>
         {session === "checking" ? <p role="status">Checking session…</p> : desktop && !connected ? <>
-          <p role="status">{waiting ? "Enter this code in your browser within two minutes."
-            : session === "expired" ? "Sharing session ended. Sign in again to manage review links."
-            : "Sign in through your browser to manage review links."}</p>
+          <p role="status">{waiting ? code ? "Complete any sign-in prompt, then enter this code in your browser within two minutes." : "Opening your browser…"
+            : session === "expired" ? "Sharing session ended. Your draft is still local. Sign in again to check the review link."
+            : "Sign in through your browser to manage review links. Signing in doesn’t publish your draft."}</p>
           {code && <input className="pair-code" aria-label="Pairing code" readOnly value={code}
             onFocus={event => event.currentTarget.select()} />}
           {waiting

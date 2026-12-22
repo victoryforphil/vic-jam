@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/instrument/button";
-import { desktopRequest, localOrigin, mainOrigin } from "./desktop-request";
+import { desktopRequest, localOrigin, mainOrigin, verifyDesktopSession } from "./desktop-request";
 import "./share.css";
 
-type Pair = { popup: Window; origin: string; code: string; connected: boolean };
+type Pair = {
+  popup: Window;
+  origin: string;
+  code: string;
+  phase: "opening" | "verifying" | "pairing" | "connected";
+  lifetime: AbortController;
+};
+
+function closePair(pair: { current: Pair | null }) {
+  const current = pair.current;
+  pair.current = null;
+  current?.lifetime.abort();
+  current?.popup.close();
+}
 
 export function Desktop() {
   const pair = useRef<Pair | null>(null);
@@ -12,9 +25,7 @@ export function Desktop() {
   const supported = [mainOrigin, localOrigin].includes(location.origin);
 
   function disconnect(message = "") {
-    const current = pair.current;
-    pair.current = null;
-    current?.popup.postMessage("disconnect", current.origin);
+    closePair(pair);
     setState("ended");
     setError(message);
   }
@@ -22,36 +33,39 @@ export function Desktop() {
   useEffect(() => {
     async function receive(event: MessageEvent) {
       const current = pair.current;
-      if (!current || event.origin !== current.origin || event.source !== current.popup) return;
-      const { popup, origin } = current;
+      if (!current || event.origin !== current.origin || event.source !== current.popup || typeof event.data !== "string") return;
+      const { popup, origin, lifetime } = current;
       try {
         if (event.data === "disconnected") return disconnect("Session ended. Start again in Vic Jam.");
-        if (event.data === "ready" && current.code) {
-          const response = await fetch("/api/desktop-session", {
-            redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
-          });
-          if (response.status !== 204) throw new Error();
-          if (pair.current === current) popup.postMessage(current.code, origin);
+        if (event.data === "ready" && current.phase === "opening") {
+          current.phase = "verifying";
+          await verifyDesktopSession(AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]));
+          if (pair.current !== current) return;
+          current.phase = "pairing";
+          popup.postMessage(current.code, origin);
           current.code = "";
-        } else if (event.data === "connected" && !current.code) {
-          current.connected = true;
+        } else if (event.data === "connected" && current.phase === "pairing") {
+          current.phase = "connected";
           setState("connected");
-        } else if (current.connected) {
-          const reply = await desktopRequest(event.data);
+        } else if (current.phase === "connected") {
+          const reply = await desktopRequest(event.data, lifetime.signal);
           if (pair.current === current) popup.postMessage(reply, origin);
         }
       } catch {
-        if (pair.current === current) disconnect("Check your connection and sign in again from Vic Jam.");
+        if (pair.current === current) disconnect("Check your connection. Return to Vic Jam, choose Sign in, and complete any Access prompt.");
       }
     }
+    const leave = () => { if (pair.current) disconnect(); };
     window.addEventListener("message", receive);
+    window.addEventListener("pagehide", leave);
     const timer = setInterval(() => {
       if (pair.current?.popup.closed) disconnect("Sharing window closed. Start again in Vic Jam.");
     }, 1000);
     return () => {
       window.removeEventListener("message", receive);
+      window.removeEventListener("pagehide", leave);
       clearInterval(timer);
-      pair.current?.popup.close();
+      closePair(pair);
     };
   }, []);
 
@@ -84,7 +98,7 @@ export function Desktop() {
           const popup = window.open(origin, "_blank", "popup,width=440,height=260");
           if (!popup) { setError("Allow pop-ups for this site and try again."); return; }
           input.value = "";
-          pair.current = { popup, origin, code, connected: false };
+          pair.current = { popup, origin, code, phase: "opening", lifetime: new AbortController() };
           setError("");
           setState("waiting");
         }}>
