@@ -1,0 +1,33 @@
+.jam .colors > .custom-fill {
+  background: radial-gradient(circle, var(--iu-surface-chrome) 38%, transparent 42%),
+    conic-gradient(#ff798f, #ffd579, #84e79f, #6edaff, #ae89ff, #ff798f);
+}
+.fill-dialog {
+  background: var(--iu-surface-chrome);
+  color: var(--iu-text-1);
+  border: 1px solid var(--iu-line-control);
+  border-radius: 14px;
+  padding: 20px;
+  width: min(286px, 94vw);
+  box-shadow: 0 12px 44px #0003;
+}
+.fill-dialog::backdrop { background: #0a142338 }
+.fill-dialog strong { font-size: 15px }
+.fill-inputs, .fill-dialog footer { display: flex; gap: 10px; margin-top: 16px }
+.fill-inputs input {
+  border: 1px solid var(--iu-line-control);
+  background: var(--iu-surface-selected);
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font: 14px var(--iu-font-data);
+  min-width: 0;
+  flex: 1;
+}
+.fill-inputs input[type=color] { flex: 0 0 44px; cursor: pointer; padding: 2px }
+.fill-inputs input::-webkit-color-swatch-wrapper { padding: 1px }
+.fill-inputs input::-webkit-color-swatch { border: 0; border-radius: 4px }
+.fill-dialog :focus-visible { outline: 2px solid #9ad5ff; outline-offset: 2px }
+.fill-dialog [role=status] { margin-top: 8px; color: var(--iu-text-2); font-size: 12px }
+.fill-dialog [aria-invalid=true] { border-color: #ffaa85 }
+.fill-dialog footer { justify-content: flex-end }

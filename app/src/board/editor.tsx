@@ -37,6 +37,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark } from "./model";
 import { useDocument } from "./use-document";
 import { LabelEditor } from "./label-editor";
+import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { AppearanceButton, readableInk } from "./appearance";
@@ -696,7 +697,7 @@ export function Editor() {
         <div
           className="surface colors"
           style={{
-            left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
+            left: Math.max(152, Math.min(innerWidth - 152, menuPos.left)),
             top: menuPos.top < 192
               ? Math.min(innerHeight - 170, menuPos.top + active.height * cam.zoom + 40)
               : menuPos.top - 82,
@@ -710,9 +711,15 @@ export function Editor() {
               style={{ background: fill }}
               onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
             >
-              {fill === active.fill && <Check size={12} />}
+              {fill === (active.fill ?? "#ffffff").toLowerCase() && <Check size={12} />}
             </Button>
           ))}
+          <CustomFill
+            key={active.id}
+            fill={active.fill}
+            custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
+            apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })}
+          />
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
