@@ -34,6 +34,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H23 | Adopt the approved Instrument UI comparison across the app. Complete the current batch, migrate together, verify the existing local URL and desktop app, then resume unrelated work. Include a coherent night appearance with a legible grid at different zooms. Preserve boards and round-trip rich formatting for all editable text. | [#32](https://github.com/victoryforphil/vic-jam/issues/32) [#37](https://github.com/victoryforphil/vic-jam/issues/37) |
 | H24 | Deploy the working board at [jam.victoryfor.dev](https://jam.victoryfor.dev) and each eligible PR at `jam-pr-<number>.victoryfor.dev`. Keep the URLs protected and automate cleanup on closure or merge. | [#42](https://github.com/victoryforphil/vic-jam/issues/42) |
 | H25 | Offer at least the same font choices as FigJam across editable text, with portable family and size choices. | [#48](https://github.com/victoryforphil/vic-jam/issues/48) [#37](https://github.com/victoryforphil/vic-jam/issues/37) |
+| H26 | Add a resizable, scrollable code editor panel to the canvas that is comfortable to type in. | [#170](https://github.com/victoryforphil/vic-jam/issues/170) |
 
 ## Under consideration
 

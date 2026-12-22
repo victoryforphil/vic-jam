@@ -5,7 +5,7 @@ import { sectionBounds } from "./sections.ts";
 const maxObjects = 256;
 const maxBytes = 1024 * 1024;
 const worldLimit = 1e7;
-const portableTypes: ReadonlySet<BoardNode["type"]> = new Set(["box", "diamond", "ellipse", "section", "symbol", "path"]);
+const portableTypes: ReadonlySet<BoardNode["type"]> = new Set(["box", "diamond", "ellipse", "section", "symbol", "path", "code"]);
 const hex = /^#[\da-f]{6}$/i;
 // Visible labels can contain pasted URLs or raw Vic Jam grants. Inspect the whole label, not individual runs.
 const referenceText = /(?:\/\/|\b(?:data|file|mailto):|\bwww\.|\bnotion\.(?:so|site|com)\b|\/b\/[\da-f]{8}-|#view=|\bn1\.eyJ|\b[\da-f]{64}\b)/i;
@@ -44,9 +44,14 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
   const nodes: BoardNode[] = [], edges: BoardEdge[] = [];
   try {
     for (const node of source.nodes) {
-      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol } = node;
+      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, source: code, language } = node;
       if (!portableTypes.has(type)) {
         skipped.add(type === "image" ? "images" : type === "drawing" ? "custom drawings" : node.notion ? "Notion cards" : "link cards");
+        continue;
+      }
+      // Source is copied exactly or not at all. Access links never travel between drawings.
+      if (code !== undefined && /#view=[\w-]{1,128}\.[\da-f]{64}/i.test(code)) {
+        skipped.add("code containing review links");
         continue;
       }
       if (node.notes) skipped.add("section notes");
@@ -58,7 +63,8 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
         if (point.in) checkPoint(point.in, width, height);
         if (point.out) checkPoint(point.out, width, height);
       }
-      const eligible = { id, type, x, y, width, height, parentId, groupId, fill: color, path, stroke, symbol, ...labelStyle(node) };
+      const eligible = { id, type, x, y, width, height, parentId, groupId, fill: color, path, stroke, symbol,
+        source: code, language, ...labelStyle(node) };
       if (!include(eligible)) return oversized;
       nodes.push(eligible);
     }

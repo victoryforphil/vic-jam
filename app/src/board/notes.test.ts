@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createBoardFiles, DraftConflict } from "./files.ts";
-import { applyBatch, createBoard, keepNotes, validateBoard, type Board, type BoardNode, type Edit } from "./model.ts";
+import { applyBatch, createBoard, keepDocuments, validateBoard, type Board, type BoardNode, type Edit } from "./model.ts";
 import { moveEdits, subtree } from "./sections.ts";
 
 const markdown = await readFile(new URL("../../test/fixtures/notes.md", import.meta.url), "utf8");
@@ -46,12 +46,12 @@ test("canvas undo keeps current notes and restores a deleted section with its ow
   const before = run(board, note(section.id, "First"));
   const moved = run(before, { type: "move", id: section.id, x: 9, y: 9 });
   const written = run(moved, note(section.id, "First and second"));
-  const undone = keepNotes(before, written);
+  const undone = keepDocuments(before, written);
   assert.equal(notesOf(undone), "First and second");
   assert.equal(undone.nodes[1].x, 0);
   // Clearing notes is an edit too. Undoing a move must not bring the old text back.
-  assert.equal(notesOf(keepNotes(before, run(moved, note(section.id, "")))), undefined);
-  assert.equal(notesOf(keepNotes(written, run(written, { type: "delete", id: section.id }))), "First and second");
+  assert.equal(notesOf(keepDocuments(before, run(moved, note(section.id, "")))), undefined);
+  assert.equal(notesOf(keepDocuments(written, run(written, { type: "delete", id: section.id }))), "First and second");
 });
 
 test("both section deletion choices preserve the right notes on undo", () => {
@@ -60,13 +60,13 @@ test("both section deletion choices preserve the right notes on undo", () => {
   assert.equal(notesOf(only, "rfc"), undefined);
   assert.equal(notesOf(only), markdown);
   const edited = run(only, note(section.id, "Changed after deletion"));
-  const restored = keepNotes(before, edited);
+  const restored = keepDocuments(before, edited);
   assert.equal(notesOf(restored, "rfc"), "Parent");
   assert.equal(notesOf(restored), "Changed after deletion");
 
   const withContents = run(before, { type: "delete", id: "rfc", withContents: true });
   assert.equal(withContents.nodes.length, 0);
-  const allRestored = keepNotes(before, withContents);
+  const allRestored = keepDocuments(before, withContents);
   assert.equal(notesOf(allRestored, "rfc"), "Parent");
   assert.equal(notesOf(allRestored), markdown);
 });

@@ -5,9 +5,11 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toString } from "mdast-util-to-string";
 import { gfm } from "micromark-extension-gfm";
 import type { Nodes } from "mdast";
-import { safeLink, type Board } from "./model.ts";
+import { safeLink, type Board, type BoardNode } from "./model.ts";
 import { fitsPng, rasterizePng, sectionPicture } from "./png-export.ts";
 import { exportSvg, svgLabel } from "./svg-export.ts";
+import { languageNames } from "./code.ts";
+import { subtree } from "./sections.ts";
 
 const encoder = new TextEncoder();
 const markdownSyntax = [gfm()];
@@ -107,11 +109,29 @@ export function sectionMarkdown(stem: string, title: string, notes: string) {
   return markdown;
 }
 
+const escapeMarkdown = (text: string) => text.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim()
+  .replace(/[\\`*_{}\[\]()<>!&~|#]/g, "\\$&");
+
+/** Notes, then each code panel in the section as a fenced block with its complete source. */
+export function withCodePanels(notes: string, panels: readonly BoardNode[]) {
+  return panels.reduce((text, panel) => {
+    const source = panel.source ?? "";
+    // A fence longer than any backtick run inside keeps the source from closing it.
+    const fence = "`".repeat(Math.max(3, ...Array.from(source.matchAll(/`+/g), run => run[0].length + 1)));
+    const title = escapeMarkdown(panel.label) || "Code";
+    const info = panel.language === "plain" ? "text" : panel.language;
+    const end = !source || source.endsWith("\n") ? "" : "\n";
+    return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}## ${title} (${languageNames[panel.language!]})\n\n${fence}${info}\n${source}${end}${fence}\n`;
+  }, notes);
+}
+
 export async function sectionMarkdownBundle(board: Board, sectionId: string) {
   const section = board.nodes.find(node => node.id === sectionId && node.type === "section");
   if (!section) throw new Error("This section is no longer on the board.");
   const stem = bundleStem(board, sectionId);
-  const source = section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "";
+  const members = subtree(board, sectionId);
+  const source = withCodePanels(section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "",
+    board.nodes.filter(node => node.type === "code" && members.has(node.id)));
   const markdown = encoder.encode(sectionMarkdown(stem, section.label, source));
   if (markdown.length > 16 * 1024 * 1024) throw new Error("The Markdown is too large to export.");
   const width = Math.ceil(section.width), height = Math.ceil(section.height);

@@ -1,0 +1,90 @@
+.jam .shape.code { display:block; text-align:left; font-weight:400; border-radius:8px }
+.jam .code-panel {
+  --code-keyword:#7a2f9e; --code-string:#1c6b35; --code-number:#974b00; --code-comment:#5f6670;
+  --code-type:#00627a; --code-name:#1d4e89; --code-def:#8a3b12; --code-surface:var(--iu-surface-raised);
+  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; outline:none;
+  container-type:inline-size; border:1px solid var(--iu-line-edge); border-radius:8px;
+  background:var(--code-surface); color:var(--iu-text-1); box-shadow:0 1px 3px #0002;
+}
+:root[data-appearance=dark] .jam .code-panel {
+  --code-keyword:#d0a8ee; --code-string:#a3d6a4; --code-number:#f0b47e; --code-comment:#9b9b9b;
+  --code-type:#83d2df; --code-name:#a3c6f2; --code-def:#efd9b2; --code-surface:var(--iu-surface-panel);
+}
+.jam .code-panel[data-editing] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+
+.jam .code-head {
+  flex:none; display:flex; align-items:center; gap:6px; height:34px; padding:0 4px 0 10px; cursor:move;
+  background:var(--iu-surface-chrome); border-bottom:1px solid var(--iu-line-hairline);
+}
+.jam .code-head > svg { flex:none; width:14px; height:14px; color:var(--iu-text-3) }
+.jam .code-title {
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font:500 var(--iu-label-size) var(--iu-font-label); letter-spacing:var(--iu-label-tracking); text-transform:uppercase; color:var(--iu-text-2);
+}
+.jam .code-hint { flex:none; font-size:11px; color:var(--iu-text-3) }
+.jam .code-hint kbd { background:var(--iu-surface-selected); padding:0 4px; font:10px/15px var(--iu-font-data) }
+.jam .code-head select {
+  flex:none; min-width:0; max-width:45%; height:24px; padding:0 4px; font:12px var(--iu-font-ui); cursor:pointer;
+  color:var(--iu-text-1); background:var(--code-surface); border:1px solid var(--iu-line-control); border-radius:5px;
+}
+.jam .code-head select:disabled { cursor:default; opacity:.75 }
+.jam .code-head select:focus-visible, .jam .code-head .iu-button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-1px }
+.jam .code-head .iu-button { flex:none; width:28px; height:26px; min-width:0; padding:0 }
+.jam .code-head .iu-button svg { width:14px; height:14px }
+@container (max-width:360px) { .jam .code-hint { display:none } }
+
+.jam .code-body { position:relative; flex:1; min-height:0; cursor:move }
+.jam .code-body[data-code-scroll=editing] { cursor:text }
+.jam .code-doc { height:100% }
+.jam .code-fallback { height:100%; margin:0; padding:6px 10px; overflow:auto; font:12.5px/19px "IBM Plex Mono", monospace; tab-size:4 }
+.jam .code-failed {
+  position:absolute; inset:auto 0 0; display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:4px 10px;
+  font-size:12px; background:var(--iu-surface-chrome); border-top:1px solid var(--iu-line-edge);
+}
+
+/* CodeMirror's own sheet is adopted after this one, so these rules are more specific than it. */
+.jam .world .code-panel .cm-editor { height:100%; outline:none; background:transparent; color:var(--iu-text-1) }
+.jam .world .code-panel .cm-scroller { overflow:auto; overscroll-behavior:contain; font:12.5px/19px "IBM Plex Mono", monospace }
+.jam .world .code-panel .cm-content { caret-color:var(--iu-text-1); padding:6px 0 }
+.jam .world .code-panel .cm-content[contenteditable=true] { user-select:text }
+.jam .world .code-panel .cm-content[aria-readonly] { user-select:text; outline:none }
+.jam .world .code-panel .cm-line { padding:0 10px 0 4px }
+.jam .world .code-panel .cm-gutters { background:var(--iu-surface-panel); color:var(--iu-text-3); border-right:1px solid var(--iu-line-hairline) }
+.jam .world .code-panel .cm-activeLine { background:var(--iu-surface-hover) }
+.jam .world .code-panel .cm-activeLineGutter { background:var(--iu-surface-selected); color:var(--iu-text-1) }
+.jam .world .code-panel .cm-cursor { border-left:2px solid var(--iu-text-1) }
+.jam .world .code-panel:not([data-editing]) .cm-cursorLayer { display:none }
+.jam .world .code-panel .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background:color-mix(in srgb, var(--accent) 30%, transparent) }
+.jam .world .code-panel .cm-selectionMatch { background:color-mix(in srgb, var(--accent) 16%, transparent) }
+.jam .world .code-panel .cm-matchingBracket { background:color-mix(in srgb, var(--accent) 28%, transparent); outline:1px solid var(--accent) }
+.jam .world .code-panel .cm-nonmatchingBracket { outline:1px solid var(--iu-state-warning) }
+.jam .world .code-panel .cm-searchMatch { background:#e0a80045; outline:1px solid #b88a00 }
+.jam .world .code-panel .cm-searchMatch-selected { background:#e0a80090 }
+.jam .world .code-panel .cm-foldPlaceholder { background:var(--iu-surface-selected); color:var(--iu-text-2); border:1px solid var(--iu-line-edge) }
+.jam .world .code-panel .cm-placeholder { color:var(--iu-text-3) }
+.jam .world .code-panel .cm-panels { background:var(--iu-surface-chrome); color:var(--iu-text-1); border-color:var(--iu-line-edge) }
+.jam .world .code-panel .cm-panel.cm-search { display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:5px 28px 5px 6px; max-height:50cqw; overflow:auto; font:12px var(--iu-font-ui); user-select:none }
+.jam .world .code-panel .cm-search br { flex-basis:100%; height:0 }
+.jam .world .code-panel .cm-search :is(input.cm-textfield, button.cm-button, label) { margin:0; font:12px var(--iu-font-ui) }
+.jam .world .code-panel .cm-search :is(input.cm-textfield, button.cm-button) {
+  height:24px; padding:0 7px; color:var(--iu-text-1); background:var(--code-surface); border:1px solid var(--iu-line-control); border-radius:5px;
+}
+.jam .world .code-panel .cm-search input.cm-textfield { width:150px; user-select:text }
+.jam .world .code-panel .cm-search label { display:inline-flex; align-items:center; gap:3px; color:var(--iu-text-2) }
+.jam .world .code-panel .cm-search button[name=close] { top:5px; right:6px; color:var(--iu-text-1); font-size:16px }
+.jam .world .code-panel .cm-search :is(input, button):focus-visible { outline:2px solid var(--jam-focus); outline-offset:-1px }
+
+.jam .world .code-panel .tok-keyword, .jam .world .code-panel .tok-atom, .jam .world .code-panel .tok-bool { color:var(--code-keyword) }
+.jam .world .code-panel :is(.tok-string, .tok-string2, .tok-inserted) { color:var(--code-string) }
+.jam .world .code-panel :is(.tok-number, .tok-literal) { color:var(--code-number) }
+.jam .world .code-panel :is(.tok-comment, .tok-meta) { color:var(--code-comment) }
+.jam .world .code-panel .tok-comment { font-style:italic }
+.jam .world .code-panel :is(.tok-typeName, .tok-className, .tok-namespace, .tok-macroName) { color:var(--code-type) }
+.jam .world .code-panel :is(.tok-propertyName, .tok-url, .tok-link, .tok-labelName) { color:var(--code-name) }
+.jam .world .code-panel :is(.tok-variableName.tok-definition, .tok-variableName2, .tok-heading) { color:var(--code-def) }
+.jam .world .code-panel :is(.tok-heading, .tok-strong) { font-weight:600 }
+.jam .world .code-panel .tok-emphasis { font-style:italic }
+.jam .world .code-panel :is(.tok-invalid, .tok-deleted) { color:var(--iu-state-warning) }
+
+/* Viewers scroll, select, copy and find. */
+.jam .world[data-review] .code-panel :is(.code-head button, .code-body, .code-body *) { pointer-events:auto }

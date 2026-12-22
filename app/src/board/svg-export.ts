@@ -3,6 +3,7 @@ import { pathMarkup } from "./paths.ts";
 import { drawingMarkup } from "./custom-drawings.ts";
 import { yarnSvg } from "./yarn.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
+import { languageNames } from "./code.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
@@ -146,6 +147,34 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   }
 }
 
+// A code panel as a picture: its title, language and the source that fits. What doesn't fit is
+// counted in the panel rather than silently left out. URLs are redacted as in other pictures.
+function codePicture(node: BoardNode) {
+  const { x, y, width, height } = node;
+  const lines = svgLabel(node.source ?? "").split(/\r\n?|\n/).map(line => line.replaceAll("\t", "    "));
+  if (lines.length > 1 && !lines.at(-1)) lines.pop();
+  const head = 34, line = 19, size = 12.5;
+  const room = Math.max(1, Math.floor((height - head - 10) / line));
+  const cut = lines.length > room;
+  const shown = lines.slice(0, cut ? room - 1 : room);
+  const columns = Math.max(1, Math.floor((width - 24) / (size * 0.6)));
+  const hidden = lines.length - shown.length;
+  const note = [hidden && `${hidden} more ${hidden === 1 ? "line" : "lines"}`,
+    shown.some(text => text.length > columns) && "long lines cut off"].filter(Boolean).join(", ");
+  const clip = `code-${stableId(node.id)}`;
+  const text = (value: string, at: number, extra: string, left = x + 12) =>
+    `<text xml:space="preserve" x="${left}" y="${at}" ${extra}>${escapeText(value)}</text>`;
+  const mono = `font-family="${fonts.Technical}" font-size="${size}" fill="#222833"`;
+  const caption = `font-family="${fonts.Simple}" fill="#5f6670"`;
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>` +
+    `<clipPath id="${clip}"><rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}"/></clipPath><g clip-path="url(#${clip})">` +
+    `<path d="M${x} ${y + head}H${x + width}" stroke="#d3dae0"/>` +
+    text(svgLabel(node.label || "Code"), y + 22, `${caption} font-size="12" font-weight="600"`) +
+    text(languageNames[node.language!], y + 22, `${caption} font-size="11" text-anchor="end"`, x + width - 12) +
+    shown.map((value, i) => text(value.slice(0, columns + 1), y + head + 17 + i * line, mono)).join("") +
+    (note ? text(`… ${note}`, y + height - 8, `${caption} font-size="11" font-style="italic"`) : "") + "</g>";
+}
+
 // The light card from board-image.css, without its shadow. The picture keeps its exact rectangle.
 function picture(node: BoardNode, href: string) {
   const { x, y, width, height } = node;
@@ -202,6 +231,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     if (node.type === "image" && assetId) {
       if (!images.has(assetId)) images.set(assetId, await embeddedPng(assetId));
       content = picture(node, images.get(assetId)!);
+    } else if (node.type === "code") {
+      content = codePicture(node);
     } else if (node.type === "drawing") {
       const drawing = drawings.get(node.drawingId!);
       if (!drawing) throw new Error("Missing custom drawing for SVG export.");

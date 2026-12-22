@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
+import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code";
 import { boardFiles as files, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepNotes, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
@@ -43,7 +44,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   const [status, setStatus] = useState("Local draft");
   const [conflict, setConflict] = useState(false);
   // Typing reaches the board in short bursts, so each keystroke doesn't validate and store it.
-  const typing = useRef<{ id: string; notes: string; timer: number }>(undefined);
+  const typing = useRef<{ id: string; field: "notes" | "source"; text: string; timer: number }>(undefined);
   const [writing, setWriting] = useState(false);
 
   useEffect(() => {
@@ -111,13 +112,13 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const edit = typing.current;
     if (!edit) return board;
     const node = board.nodes.find(item => item.id === edit.id);
-    if (!node || node.notion || (node.notes ?? "") === edit.notes) return board;
+    if (!node || (edit.field === "notes" && node.notion) || (node[edit.field] ?? "") === edit.text) return board;
     return applyBatch(board, { baseRevision: board.revision, edits: [
-      { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
+      { type: "updateNode", id: edit.id, patch: { [edit.field]: edit.text } },
     ] });
   }
 
-  // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
+  // Typing stays out of canvas history. Notes and code panels keep their own undo.
   function flush() {
     if (!typing.current) return;
     clearTimeout(typing.current.timer);
@@ -132,14 +133,38 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     }
   }
 
-  function write(id: string, notes: string) {
-    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
+  function keystrokes(id: string, field: "notes" | "source", text: string) {
     if (typing.current && typing.current.id !== id) flush();
     // Keep the first timer. Steady typing still saves every burst.
-    typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
-    if (cloud) flush(); // Persist notes to the outbox now; only the network write is debounced.
+    typing.current = { id, field, text, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
+    if (cloud) flush(); // Persist typing to the outbox now; only the network write is debounced.
     else setWriting(true);
   }
+
+  function write(id: string, notes: string) {
+    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
+    keystrokes(id, "notes", notes);
+  }
+
+  function writeSource(id: string, source: string) {
+    if (review || !current.current.nodes.some(node => node.id === id && node.type === "code")) return;
+    keystrokes(id, "source", source);
+  }
+
+  /** The newest text of a code panel, including keystrokes not yet on the board. */
+  function sourceOf(node: BoardNode) {
+    const edit = typing.current;
+    return edit?.id === node.id && edit.field === "source" ? edit.text : node.source ?? "";
+  }
+
+  // Leaving the board through browser history unmounts the editor without a blur.
+  const leaving = useRef(() => {});
+  leaving.current = () => {
+    if (!typing.current) return;
+    flush();
+    if (!cloud && !review) files.save(current.current).catch(() => {});
+  };
+  useEffect(() => () => leaving.current(), []);
 
   // Keep both sides of a conflict. The other tab's version stays under its original draft.
   function fork() {
@@ -199,6 +224,9 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const previous = current.current;
     try {
       const next = applyBatch(previous, { baseRevision: previous.revision, edits });
+      // A pasted or new code panel must still fit the hosted document.
+      if (cloud && edits.some(edit => edit.type === "create" && edit.node.source !== undefined) &&
+          utf8Bytes(JSON.stringify(next)) > maxCloudBoardBytes) throw new Error(codeLimitMessage);
       if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
       extension.current = undefined;
@@ -212,7 +240,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // A copy made after a conflict keeps its new identity when undo reaches older snapshots.
   function restore(snapshot: Board) {
     const { id, revision } = current.current;
-    replace({ ...keepNotes(snapshot, current.current), id, revision: revision + 1 });
+    replace({ ...keepDocuments(snapshot, current.current), id, revision: revision + 1 });
   }
 
   function commit(...edits: Edit[]) {
@@ -338,6 +366,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     drafts: files.drafts,
     openDraft,
     write,
+    writeSource,
+    sourceOf,
     switchNotes,
     attachNotionCard,
     flush,

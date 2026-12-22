@@ -71,6 +71,10 @@ export function ShortcutHelp({ tools, close }: {
             ["Back to canvas", "Esc"], ["Heading 1–3", mod, "Alt", "1–3"],
             ["Lists", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
           ])}
+          {group("While editing code", [
+            ["Edit selected panel", "Enter"], ["Close find, then leave", "Esc"], ["Indent / outdent", "Tab", "Shift Tab"],
+            ["Let Tab move focus", ...mod === "⌘" ? ["Shift", "Alt", "M"] : ["Ctrl", "M"]], ["Find and replace", mod, "F"],
+          ])}
           {group("Board", [
             ["Command palette", "K"], ["Command palette, too", mod, "K"], ["Command palette from Create", "Tap Space twice"],
             ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],

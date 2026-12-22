@@ -4,7 +4,7 @@ import test from "node:test";
 import { decodeJwt, SignJWT } from "jose";
 import { website } from "../../app/src/board/links.ts";
 import { isNotionHost, notionModes, notionPageId, notionRef, notionSource, type NotionPage } from "../../app/src/board/notion.ts";
-import { applyBatch, createBoard, keepNotes, omitSectionNotes, validateBoard } from "../../app/src/board/model.ts";
+import { applyBatch, createBoard, keepDocuments, omitSectionNotes, validateBoard } from "../../app/src/board/model.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
 import { exportSvg } from "../../app/src/board/svg-export.ts";
 import { parseBoardText, serializeBoardText } from "../../app/src/board/portable-file.ts";
@@ -339,8 +339,8 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
     { type: "updateNode", id: section.id, patch: { notion: { ref }, notes: undefined } },
     { type: "create", node: { ...card, notion: { ref, mode: "full" } } },
   ] });
-  assert.equal(keepNotes(omitSectionNotes(draft, new Set([section.id])), next).nodes[0].notes, undefined);
-  assert.equal(keepNotes(draft, next).nodes[0].notion?.ref, ref);
+  assert.equal(keepDocuments(omitSectionNotes(draft, new Set([section.id])), next).nodes[0].notes, undefined);
+  assert.equal(keepDocuments(draft, next).nodes[0].notion?.ref, ref);
   assert.equal(applyBatch(next, { baseRevision: 1, edits: [{ type: "updateNode", id: section.id, patch: { notion: undefined } }] }).nodes[0].notes, undefined);
   assert.throws(() => validateBoard({ ...next, nodes: [{ ...next.nodes[0], notes: dormant }] }), /cannot carry/);
   assert.equal(next.nodes[1].notion, undefined);

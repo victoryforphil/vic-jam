@@ -8,7 +8,7 @@ export interface GraphV1 {
   boardId: string;
   revision: number;
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
-  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "drawingId"> &
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "drawingId" | "source" | "language"> &
     Pick<Label, "label" | "runs"> & { parentId: string | null; symbolName?: string | null; drawingName?: string })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin">[];
   externalNodeIds: string[];
@@ -42,7 +42,7 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   const assets = new Set<string>();
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing.name]));
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
-    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId, drawingId } = node;
+    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId, drawingId, source, language } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
     if (assetId) assets.add(assetId);
     return {
@@ -51,6 +51,7 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
       // The name explains the ID without this library. Null means the ID is not in it.
       ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
       ...(drawingId && { drawingId, drawingName: drawings.get(drawingId)! }),
+      ...(type === "code" && { source, language }),
     };
   }).sort(byId);
 

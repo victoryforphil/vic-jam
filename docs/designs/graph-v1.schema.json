@@ -97,7 +97,7 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
@@ -108,7 +108,9 @@
         "groupId": { "$ref": "#/definitions/id" },
         "symbolName": { "type": ["string", "null"] },
         "drawingId": { "$ref": "#/definitions/id" },
-        "drawingName": { "type": "string" }
+        "drawingName": { "type": "string" },
+        "source": { "type": "string" },
+        "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell"] }
       },
       "allOf": [{
         "if": { "properties": { "type": { "const": "symbol" } } },
@@ -122,6 +124,10 @@
         "if": { "properties": { "type": { "const": "drawing" } } },
         "then": { "required": ["drawingId", "drawingName"] },
         "else": { "properties": { "drawingId": false, "drawingName": false } }
+      }, {
+        "if": { "properties": { "type": { "const": "code" } } },
+        "then": { "required": ["source", "language"] },
+        "else": { "properties": { "source": false, "language": false } }
       }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },
