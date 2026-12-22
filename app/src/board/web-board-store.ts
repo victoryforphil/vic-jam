@@ -1,0 +1,94 @@
+import { validateBoard, type Board } from "./model.ts";
+import { webBoardId } from "./web-board-path.ts";
+
+const RECENTS = "vic-jam:web-recents";
+const LAST = "vic-jam:web-last";
+const OUTBOX = "vic-jam:web-outbox:";
+
+export type Journal = {
+  board: Board;
+  baseRevision: number | null;
+  attempt?: { board: Board; requestId: string };
+  conflict?: boolean;
+};
+
+type Recent = { id: string; title: string };
+
+export function webBoardStore(storage: Storage = localStorage) {
+  function recents(): Recent[] {
+    const rows: unknown = JSON.parse(storage.getItem(RECENTS) ?? "[]");
+    return Array.isArray(rows) ? rows.filter(row => webBoardId.test(row?.id) && typeof row?.title === "string") : [];
+  }
+
+  // Only an opened board changes the startup route; background saves may update its label.
+  function remember(board: Board, opened = false) {
+    try {
+      const rows = recents();
+      const seen = rows.find(row => row.id === board.id);
+      if (opened || !seen) rows.unshift({ id: board.id, title: board.title });
+      else if (seen.title !== board.title) seen.title = board.title;
+      else return;
+      storage.setItem(RECENTS, JSON.stringify(opened ? rows.filter((row, i) => !i || row.id !== board.id).slice(0, 30) : rows.slice(0, 30)));
+      if (opened) storage.setItem(LAST, board.id);
+    } catch {
+      // Recents are optional; a journal failure, unlike this, must be shown in the editor.
+    }
+  }
+
+  function last() {
+    const id = storage.getItem(LAST);
+    return id && webBoardId.test(id) ? id : undefined;
+  }
+
+  function journal(key: string) {
+    const name = OUTBOX + key;
+    let seen = storage.getItem(name);
+    function read(id?: string): Journal | undefined {
+      if (seen === null) return undefined;
+      const entry = JSON.parse(seen) as Journal;
+      entry.board = validateBoard(entry.board);
+      if (!webBoardId.test(entry.board.id) || (id && id !== entry.board.id)) throw new Error("Recovery board ID mismatch.");
+      if (entry.baseRevision !== null && (!Number.isSafeInteger(entry.baseRevision) || entry.baseRevision < 0 || entry.board.revision <= entry.baseRevision)) {
+        throw new Error("Invalid recovery revision.");
+      }
+      if (entry.attempt) {
+        entry.attempt.board = validateBoard(entry.attempt.board);
+        if (entry.baseRevision === null || entry.attempt.board.id !== entry.board.id || !webBoardId.test(entry.attempt.requestId) ||
+            entry.attempt.board.revision <= entry.baseRevision || entry.attempt.board.revision > entry.board.revision) {
+          throw new Error("Invalid recovery request.");
+        }
+      }
+      return entry;
+    }
+    function write(entry?: Journal) {
+      if (seen !== storage.getItem(name)) throw new Error("Another tab has this recovery draft open.");
+      if (entry) {
+        const raw = JSON.stringify(entry);
+        if (raw !== seen) storage.setItem(name, raw);
+        seen = raw;
+      } else {
+        if (seen !== null) storage.removeItem(name);
+        seen = null;
+      }
+    }
+    return { read, write };
+  }
+
+  function recoveries() {
+    const rows: { key: string; board: Board }[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const name = storage.key(i);
+      if (!name?.startsWith(OUTBOX)) continue;
+      const key = name.slice(OUTBOX.length);
+      try {
+        const entry = journal(key).read();
+        if (entry) rows.push({ key, board: entry.board });
+      } catch {
+        // Leave malformed recovery bytes in storage; don't open them as documents.
+      }
+    }
+    return rows;
+  }
+
+  return { recents, remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST) };
+}

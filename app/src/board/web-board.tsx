@@ -1,0 +1,111 @@
+import { useEffect, useState } from "react";
+import { Button } from "../components/instrument/button";
+import { boardService, BoardServiceError } from "./cloud";
+import { cloudSync, type CloudSync } from "./cloud-sync";
+import { Editor } from "./editor";
+import { localImage } from "./images";
+import type { BoardChoice } from "./local-drafts";
+import { boardFiles } from "./files";
+import { createBoard } from "./model";
+import { boardPath } from "./web-board-path";
+import { webBoardStore } from "./web-board-store";
+
+const TAB_JOURNAL = "vic-jam:web-tab-journal";
+type Navigate = (path: string, key?: string, replace?: boolean) => void;
+
+export function resumeWebBoard(navigate: Navigate) {
+  try {
+    const id = webBoardStore().last();
+    if (!id) return false;
+    const tab = JSON.parse(sessionStorage.getItem(TAB_JOURNAL) ?? "null");
+    navigate(boardPath(id), tab?.id === id ? tab.key : undefined, true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function webNavigation(navigate: Navigate, id?: string, key?: string) {
+  function local() {
+    try { webBoardStore().useLocal(); } catch { /* The legacy local editor still works with portable files. */ }
+    navigate("/?local");
+  }
+  return {
+    key,
+    local,
+    latest: () => { if (id) navigate(boardPath(id)); },
+    newBoard() {
+      const board = createBoard();
+      const draft = crypto.randomUUID();
+      webBoardStore().journal(draft).write({ board, baseRevision: null });
+      navigate(boardPath(board.id), draft);
+    },
+    async list(): Promise<BoardChoice[]> {
+      const drafts = await boardFiles.drafts();
+      const store = webBoardStore();
+      return [
+        ...store.recents().map(row => ({ ...row, kind: "cloud" as const })),
+        ...store.recoveries().map(({ key, board }) => ({ key, id: board.id, title: board.title, kind: "recovery" as const })),
+        ...drafts.map(row => ({ ...row, kind: "local" as const })),
+      ];
+    },
+    async open(choice: BoardChoice) {
+      if (choice.kind === "local") {
+        await boardFiles.activate(choice.id);
+        local();
+      } else navigate(boardPath(choice.id), choice.kind === "recovery" ? choice.key : undefined);
+    },
+  };
+}
+
+export type WebNavigation = ReturnType<typeof webNavigation>;
+
+export function WebBoard({ id, journalKey, navigate }: { id?: string; journalKey?: string; navigate: Navigate }) {
+  const [key] = useState(() => journalKey ?? crypto.randomUUID());
+  const [sync, setSync] = useState<CloudSync>();
+  const [error, setError] = useState(id ? "" : "This board address is invalid.");
+  const web = webNavigation(navigate, id, key);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    async function open(id: string) {
+      try {
+        const store = webBoardStore();
+        const outbox = store.journal(key);
+        const entry = outbox.read(id);
+        const service = boardService(location.origin).edit;
+        const board = entry?.board ?? await service.read(id);
+        if (!active) return;
+        history.replaceState({ ...history.state, webJournal: key }, "");
+        try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
+        store.remember(board, true);
+        setSync(() => cloudSync({ board, journal: entry, service, loadImage: localImage, online: () => navigator.onLine,
+          persist(next) {
+            outbox.write(next);
+            if (next) store.remember(next.board);
+          },
+        }));
+      } catch (reason) {
+        if (!active) return;
+        setError(reason instanceof BoardServiceError && [401, 403, 404].includes(reason.status)
+          ? "This board doesn’t exist or you don’t have editing access."
+          : "Couldn’t open this board. Check your connection and site access, then try again.");
+      }
+    }
+    void open(id);
+    return () => { active = false; };
+  }, [id, key]);
+
+  if (sync) return <Editor compact cloud={sync} web={web} />;
+  return <main className="jam">
+    <section className="surface review-message" role="status">
+      <strong>{error ? "Board unavailable" : "Opening cloud board…"}</strong>
+      {error && <>
+        <p>{error}</p>
+        {id && <Button variant="primary" onClick={() => location.reload()}>Try again</Button>}
+        <Button variant="ghost" onClick={web.local}>Return to local drafts</Button>
+      </>}
+    </section>
+  </main>;
+}

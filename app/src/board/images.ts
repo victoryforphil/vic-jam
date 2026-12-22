@@ -1,7 +1,5 @@
 import { dimensions, imageId, maxImageBytes, pngSize } from "./image-data.ts";
-import { isIcon, shapeAsset } from "./shapes.ts";
-import type { BoardNode } from "./model.ts";
-import { bounds, type Point } from "./geometry.ts";
+import type { BoardNode, Point } from "./model.ts";
 
 // History, recovered drafts and same-profile JSON copies share immutable image bytes.
 export function localImage(id: string, blob?: Blob): Promise<Blob> {
@@ -66,27 +64,5 @@ export async function pasteImage(file: File, center: Point, zoom: number): Promi
     type: "image", assetId, id: crypto.randomUUID(), label: "Pasted image",
     x: center.x - width * scale / 2, y: center.y - height * scale / 2,
     width: width * scale, height: height * scale,
-  };
-}
-
-export const corners = ["nw", "ne", "sw", "se"] as const;
-export type Corner = typeof corners[number];
-
-export function resized(node: BoardNode, delta: Point, corner: Corner = "se") {
-  if (shapeAsset(node)?.resize === "proportional") {
-    const size = Math.max(isIcon(shapeAsset(node)) ? 24 : 44, node.width + Math.max(delta.x, delta.y));
-    return { width: size, height: size };
-  }
-  if (node.type === "path") return { width: Math.max(1, node.width + delta.x), height: Math.max(1, node.height + delta.y) };
-  if (!node.assetId) return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
-  const { width, height } = node;
-  const box = bounds(node), mat = node.x - box.x;
-  const west = corner.endsWith("w"), north = corner.startsWith("n");
-  const distance = (west ? -delta.x : delta.x) * box.width + (north ? -delta.y : delta.y) * box.height;
-  const scale = Math.max(48 / Math.min(width, height), 1 + distance / (box.width ** 2 + box.height ** 2));
-  return {
-    width: width * scale, height: height * scale,
-    x: box.x + mat * scale + (west ? box.width * (1 - scale) : 0),
-    y: box.y + mat * scale + (north ? box.height * (1 - scale) : 0),
   };
 }

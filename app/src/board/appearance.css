@@ -49,7 +49,6 @@
 .jam .shape .outline { stroke: var(--wire) }
 .jam .shape.target .outline { stroke: var(--accent) }
 .jam .shape .port { background: var(--accent); color: var(--paper); border-color: var(--paper) }
-.jam .resize { background: var(--paper); border-color: var(--accent) }
 .jam .ghost { background: color-mix(in srgb, var(--accent) 10%, transparent) }
 .jam .edge-label { background: var(--paper); color: var(--ink) }
 .jam .shape:focus-visible, .jam .port:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }

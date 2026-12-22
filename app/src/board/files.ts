@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { checkBoardFileSize, parseBoardText, serializeBoardText } from "./portable-file.ts";
+import { validateBoard } from "./model.ts";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
 type StorageAccess = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length">>;
@@ -192,3 +193,5 @@ export function createBoardFiles<T extends Document>(
     download: (board: T) => downloadFile(fileName(board.title, ".vicjam.json"), serialize(board)),
   };
 }
+
+export const boardFiles = createBoardFiles(validateBoard);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/instrument/button";
 import { loadPreview, provider } from "./link-preview";
 import type { BoardNode } from "./model";
+import type { LinkPreview } from "./links";
 import "./link-card.css";
 
 export function LinkCard({ node, onError }: { node: BoardNode; onError: (message: string) => void }) {
@@ -35,9 +36,9 @@ export function LinkCard({ node, onError }: { node: BoardNode; onError: (message
   );
 }
 
-export function LinkActions({ node, apply, remove }: {
+export function LinkActions({ node, setPreview, remove }: {
   node: BoardNode;
-  apply: (patch: Pick<BoardNode, "height" | "preview">) => void;
+  setPreview: (preview?: LinkPreview) => void;
   remove: () => void;
 }) {
   const api = provider(node.label);
@@ -59,12 +60,12 @@ export function LinkActions({ node, apply, remove }: {
     request.current = null;
     if (!preview) return setStatus("failed");
     setStatus("idle");
-    apply({ preview, height: 68 + (preview.image ? 120 : 0) + (preview.title ? 18 : 0) + (preview.description ? 36 : 0) });
+    setPreview(preview);
   }
 
   return <>
     {node.preview ? (
-      <Button variant="ghost" onClick={() => apply({ preview: undefined, height: 68 })}>Remove preview</Button>
+      <Button variant="ghost" onClick={() => setPreview()}>Remove preview</Button>
     ) : api ? (
       <Button variant="ghost" disabled={status === "loading"} onClick={load}
         title={`Contact ${api.name} for public details${api.imageHost ? ` and ${api.imageHost} for a thumbnail` : ""}. Save them on this board.`}>

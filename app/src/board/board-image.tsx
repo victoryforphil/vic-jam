@@ -5,16 +5,26 @@ import { localImage } from "./images";
 import { parseReview, type ImageUpload } from "./sharing";
 import "./board-image.css";
 
-type Props = { asset: string; reviewId?: string; upload?: ImageUpload };
+type Props = { asset: string; reviewId?: string; cloudId?: string; upload?: ImageUpload };
 
-async function load(asset: string, reviewId?: string) {
-  if (!reviewId) return localImage(asset);
-  const grant = parseReview(location.hash);
-  if (grant?.id !== reviewId) throw new Error("Invalid review link.");
-  return boardService().readImage(reviewId, grant.token, asset);
+async function load(asset: string, reviewId?: string, cloudId?: string) {
+  if (reviewId) {
+    const grant = parseReview(location.hash);
+    if (grant?.id !== reviewId) throw new Error("Invalid review link.");
+    return boardService().readImage(reviewId, grant.token, asset);
+  }
+  try {
+    return await localImage(asset);
+  } catch (error) {
+    if (!cloudId) throw error;
+    const blob = await boardService(location.origin).edit.readImage(cloudId, asset);
+    // Undo, exports and local recovery use the same immutable image cache.
+    void localImage(asset, blob).catch(() => {});
+    return blob;
+  }
 }
 
-export function BoardImage({ asset, reviewId, upload }: Props) {
+export function BoardImage({ asset, reviewId, cloudId, upload }: Props) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -22,14 +32,14 @@ export function BoardImage({ asset, reviewId, upload }: Props) {
     let url: string | undefined;
     setSrc("");
     setFailed(false);
-    load(asset, reviewId).then(blob => {
+    load(asset, reviewId, cloudId).then(blob => {
       if (active) setSrc(url = URL.createObjectURL(blob));
     }).catch(() => { if (active) setFailed(true); });
     return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [asset, reviewId]);
+  }, [asset, reviewId, cloudId]);
 
   const state = upload?.id === asset ? upload.state : undefined;
   return <div className="board-image" data-state={state}>

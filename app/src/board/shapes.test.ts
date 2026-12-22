@@ -6,7 +6,6 @@ import Ajv from "ajv";
 import { bundle } from "../../../assets/shapes/tools/app.mjs";
 import { adjacentCenter, anchor, edgeEnds, makeEdge, makeShape } from "./geometry.ts";
 import { readGraph } from "./graph-export.ts";
-import { resized } from "./images.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type Board, type BoardNode } from "./model.ts";
 import { resizeEdits } from "./sections.ts";
 import { assets } from "./shape-assets.ts";
@@ -80,9 +79,7 @@ test("replacing artwork keeps text, fill, center, sides and pins in one undo ste
   assert.deepEqual(undoBatch(next, start).nodes, start.nodes);
 });
 
-test("icons and proportional shapes keep their ratio", () => {
-  assert.deepEqual(resized(board.nodes[1], { x: 30, y: 5 }), { width: 94, height: 94 });
-  assert.deepEqual(resized(board.nodes[1], { x: -300, y: -300 }), { width: 24, height: 24 });
+test("proportional shapes start square even when drawn in a rectangular box", () => {
   assert.equal(makeShape("star", { x: 0, y: 0 }, { width: 200, height: 90 }).height, 200);
 });
 

@@ -58,8 +58,9 @@ test("draw, rename, drag, resize, remove, undo and fit nested sections", async t
   assert.equal((await worker.boundingBox()).x, 666);
   assert.equal((await sections.nth(1).boundingBox()).x, 475);
   assert.deepEqual(await page.locator(".edge-label").allTextContents(), ["POST", "Accepted"]);
-  const handle = await sections.last().locator(".resize").boundingBox();
-  await drag(handle.x + 5, handle.y + 5, handle.x + 25, handle.y + 15);
+  const handle = await page.locator(".resize-handle.se").boundingBox();
+  const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
+  await drag(x, y, x + 20, y + 10);
   assert.equal((await sections.last().boundingBox()).width, 650);
   await keyboard.press("Delete");
   assert.equal(await sections.count(), 2);
