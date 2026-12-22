@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vic Jam · Desktop sharing</title>
+<style>
+  body { color-scheme: dark; background: #202020; color: #eee; font: 16px/1.5 system-ui; margin: 2rem }
+  h1 { font-size: 20px }
+</style>
+<h1>Vic Jam · Desktop sharing</h1>
+<p role="status">Connecting…</p>
+<script>
+  const site = "SERVICE_ORIGIN";
+  const peer = window.opener;
+  const statusLine = document.querySelector("p");
+  const socket = new WebSocket("ws://" + location.host + "/session");
+  function end() {
+    statusLine.textContent = "Disconnected. You can close this window.";
+    socket.close();
+    peer?.postMessage("disconnected", site);
+    clearInterval(check);
+  }
+  const check = setInterval(() => { if (!peer || peer.closed) end(); }, 1000);
+  window.addEventListener("message", event => {
+    if (!peer || event.source !== peer || event.origin !== site) return;
+    if (event.data === "disconnect") end();
+    else if (socket.readyState === WebSocket.OPEN) socket.send(event.data);
+  });
+  socket.onopen = () => peer?.postMessage("ready", site);
+  socket.onclose = end;
+  socket.onmessage = event => {
+    if (event.data === "connected") {
+      statusLine.textContent = "Connected. Return to Vic Jam to publish. Keep both browser windows open while sharing.";
+    }
+    peer?.postMessage(event.data, site);
+  };
+</script>

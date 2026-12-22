@@ -29,6 +29,7 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
 
   await t.test("creation defaults to denied without Access", async () => {
     await assert.rejects(server.client.create(original, owner), status(403));
+    assert.equal((await fetch(server.url + "/api/desktop-session")).status, 403);
     await server.stop();
     server = await start(dir);
   });
@@ -40,6 +41,7 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
   await t.test("serves the app and keeps API requests out of the SPA fallback", async () => {
     assert.match(await (await fetch(url)).text(), /<script[^>]*src=/);
     assert.equal((await fetch(url + "/api/missing")).status, 404);
+    assert.equal((await fetch(url + "/api/desktop-session")).status, 204);
     assert.equal((await fetch(endpoint)).status, 401);
   });
 

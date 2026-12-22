@@ -19,7 +19,10 @@ export class BoardServiceError extends Error {
 }
 
 // The origin is deployment configuration. Never take it from a board document or shared link.
-export function boardService(origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN || location.origin) {
+export function boardService(
+  origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN || location.origin,
+  relay?: (message: string) => Promise<Response>,
+) {
   const url = new URL(origin);
   const loopback = url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
   if ((!loopback && url.protocol !== "https:") || url.origin !== origin) {
@@ -28,14 +31,20 @@ export function boardService(origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN
 
   async function request(method: string, id: string, token: string, data?: object, path = ""): Promise<Board> {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Unsupported cloud board ID.");
-    const headers = new Headers({ Authorization: "Bearer " + token });
-    if (data) headers.set("Content-Type", "application/json");
+    const route = "/api/boards/" + id + path;
+    const body = data ? JSON.stringify(data) : undefined;
     let response: Response;
     try {
-      response = await fetch(origin + "/api/boards/" + id + path, {
-        method, headers, body: data ? JSON.stringify(data) : undefined,
-        signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
-      });
+      if (relay) {
+        response = await relay(JSON.stringify({ method, path: route, token, body }));
+      } else {
+        const headers = new Headers({ Authorization: "Bearer " + token });
+        if (data) headers.set("Content-Type", "application/json");
+        response = await fetch(origin + route, {
+          method, headers, body,
+          signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
+        });
+      }
     } catch {
       throw new BoardServiceError(0, "Board service unreachable. Keep your local copy and retry.");
     }
