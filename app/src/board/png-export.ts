@@ -5,10 +5,12 @@ export async function rasterizePng(svg: string): Promise<Blob> {
   try {
     const image = new Image();
     image.src = url;
-    await image.decode().catch(() => { throw new Error("Could not render this section. Check its images."); });
+    await image.decode().catch(() => {
+      throw new Error("Could not render this section. Check its images.");
+    });
     const { naturalWidth: width, naturalHeight: height } = image;
     // Bound the RGBA backing store to 64 MiB before allocating it.
-    if (!width || !height || width > 16384 || height > 16384 || width * height > 16777216) {
+    if (!width || !height || width > 16_384 || height > 16_384 || width * height > 16_777_216) {
       throw new Error("Section too large for PNG. Choose a smaller section or save as SVG.");
     }
     canvas.width = width;
@@ -28,6 +30,8 @@ export async function rasterizePng(svg: string): Promise<Blob> {
   }
 }
 
+export const copyFallback = "Could not copy the image. Choose Save as PNG from the section menu instead.";
+
 export async function copyPng(png: Promise<Blob>) {
   try {
     // Start the write inside the menu click. WebKit checks user activation before rendering finishes.
@@ -35,6 +39,6 @@ export async function copyPng(png: Promise<Blob>) {
   } catch {
     // Keep a missing-asset or rendering error instead of reporting a permission issue.
     await png;
-    throw new Error("Could not copy the image. Choose Save as PNG from the section menu instead.");
+    throw new Error(copyFallback);
   }
 }
