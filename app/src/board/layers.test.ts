@@ -59,7 +59,7 @@ test("overlapping shapes, nested frames and independent sibling sets round trip 
     assert.deepEqual(ids(current.nodes), order);
   }
   const disk = new Map<string, string>();
-  const storage = { getItem: (key: string) => disk.get(key) ?? null, setItem: (key: string, value: string) => { disk.set(key, value); } };
+  const storage = { getItem: (key: string) => disk.get(key) ?? null, setItem: disk.set.bind(disk), removeItem: disk.delete.bind(disk) };
   const files = createBoardFiles(validateBoard, storage);
   const opened = await files.open(new File([files.serialize(current)], "synthetic.vicjam.json"));
   assert.deepEqual(opened, current);

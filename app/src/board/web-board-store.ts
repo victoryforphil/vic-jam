@@ -1,5 +1,6 @@
 import { validateBoard, type Board } from "./model.ts";
 import { webBoardId } from "./web-board-path.ts";
+import { isRecentRemoved, setRecentRemoved } from "./recent-visibility.ts";
 
 const RECENTS = "vic-jam:web-recents";
 const LAST = "vic-jam:web-last";
@@ -15,22 +16,38 @@ export type Journal = {
 
 type Recent = { id: string; title: string };
 
-export function webBoardStore(storage: Storage = localStorage) {
-  function recents(): Recent[] {
+type StorageAccess = Pick<Storage, "getItem" | "setItem" | "removeItem" | "length" | "key">;
+
+export function webBoardStore(storage: StorageAccess = localStorage) {
+  const removed = (id: string) => isRecentRemoved(storage, "cloud", id);
+
+  function entries(): Recent[] {
     const rows: unknown = JSON.parse(storage.getItem(RECENTS) ?? "[]");
     return Array.isArray(rows) ? rows.filter(row => webBoardId.test(row?.id) && typeof row?.title === "string") : [];
   }
 
-  // Only an opened board changes the startup route; background saves may update its label.
-  function remember(board: Board, opened = false) {
+  // Startup may resume a hidden board without restoring its Recent entry.
+  function remember(board: Board, source: "explicit" | "resume" | "background" = "background") {
     try {
-      const rows = recents();
-      const seen = rows.find(row => row.id === board.id);
-      if (opened || !seen) rows.unshift({ id: board.id, title: board.title });
-      else if (seen.title !== board.title) seen.title = board.title;
-      else return;
-      storage.setItem(RECENTS, JSON.stringify(opened ? rows.filter((row, i) => !i || row.id !== board.id).slice(0, 30) : rows.slice(0, 30)));
-      if (opened) storage.setItem(LAST, board.id);
+      const { id, title } = board;
+      if (source !== "background") storage.setItem(LAST, id);
+      const hidden = removed(id);
+      if (hidden && source !== "explicit") return;
+      const rows = entries();
+      const seen = rows.find(row => row.id === id);
+      if (source !== "background" || !seen) {
+        let next = [{ id, title }, ...rows.filter(row => row.id !== id)];
+        if (!seen) {
+          // Keep hidden rows out of the visible limit, so Undo only changes visibility.
+          let visible = 0;
+          next = next.filter(row => (row.id !== id && removed(row.id)) || ++visible <= 30);
+        }
+        storage.setItem(RECENTS, JSON.stringify(next));
+      } else if (seen.title !== title) {
+        seen.title = title;
+        storage.setItem(RECENTS, JSON.stringify(rows));
+      }
+      if (hidden) setRecentRemoved(storage, "cloud", id, false);
     } catch {
       // Recents are optional; a journal failure, unlike this, must be shown in the editor.
     }
@@ -94,5 +111,9 @@ export function webBoardStore(storage: Storage = localStorage) {
     return rows;
   }
 
-  return { recents, remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST) };
+  return {
+    recents: () => entries().filter(row => !removed(row.id)),
+    setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(storage, "cloud", id, removed),
+    remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST),
+  };
 }

@@ -17,19 +17,21 @@ let navigation = 0;
 function navigate(path: string, key?: string, replace = false) {
   if (replace) history.replaceState({ webJournal: key }, "", path);
   else history.pushState({ webJournal: key }, "", path);
-  renderRoute();
+  // Home resumes with replace; keyed routes keep a local journal rather than opening a cloud copy.
+  renderRoute(!replace && !key);
 }
-function renderRoute() {
+function renderRoute(explicitOpen = false) {
   const route = webBoardRoute(location.pathname, location.hash);
   if (location.pathname === "/desktop") root.render(<Desktop />);
   else if (route.kind === "review") root.render(<Review key={++navigation} />);
   else if (isTauri()) root.render(<Editor compact />);
   else if (route.kind === "cloud") root.render(<WebBoard key={++navigation} id={route.id}
-    journalKey={history.state?.webJournal} navigate={navigate} />);
+    journalKey={history.state?.webJournal} explicitOpen={explicitOpen} navigate={navigate} />);
   else if (location.pathname !== "/" || location.search || !resumeWebBoard(navigate)) {
     root.render(<Editor key={++navigation} compact web={webNavigation(navigate)} />);
   }
 }
-window.addEventListener("hashchange", renderRoute);
-window.addEventListener("popstate", renderRoute);
-renderRoute();
+window.addEventListener("hashchange", () => renderRoute());
+window.addEventListener("popstate", () => renderRoute());
+const arrival = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+renderRoute(arrival?.type === "navigate" && !history.state?.webJournal);

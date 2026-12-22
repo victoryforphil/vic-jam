@@ -1,13 +1,18 @@
 import { FolderClock, X } from "lucide-react";
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../components/instrument/button";
 import type { Draft } from "./files";
 import "./local-drafts.css";
 
-export type BoardChoice = (Draft & { kind: "local" }) |
-  { kind: "cloud"; id: string; title: string } |
-  { kind: "recovery"; id: string; key: string; title: string };
+export type RecentBoard = (Draft & { kind: "local" }) |
+  { kind: "cloud"; id: string; title: string; removed?: boolean };
+export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string };
+export type DraftControls = { show: (remove?: RecentBoard) => void };
+
+export function boardChoiceKey(choice: BoardChoice) {
+  return choice.kind + ":" + (choice.kind === "recovery" ? choice.key : choice.id);
+}
 
 type Props = {
   compact: boolean;
@@ -15,26 +20,51 @@ type Props = {
   current: { id: string; cloud: boolean; key?: string };
   list: () => Promise<BoardChoice[]>;
   open: (choice: BoardChoice) => Promise<void>;
-  controls?: Ref<{ show: () => void }>;
+  setRemoved: (choice: RecentBoard, removed: boolean) => void;
+  controls?: Ref<DraftControls>;
 };
 
-export function LocalDrafts({ compact, web, current, list, open, controls }: Props) {
+export function LocalDrafts({ compact, web, current, list, open, setRemoved, controls }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<BoardChoice[]>([]);
+  const [change, setChange] = useState<{ choice: RecentBoard; removed: boolean }>();
   const title = web ? "Recent boards" : "Local drafts";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const showingRecovery = drafts.some(draft => draft.kind === "recovery" && draft.key === current.key);
 
-  async function show() {
+  const recent = drafts.filter(draft => draft.kind === "recovery" || !draft.removed);
+  const removedLocal = drafts.filter(draft => draft.kind === "local" && draft.removed);
+
+  function changeRecent(choice: RecentBoard, removed: boolean) {
     setError("");
+    try {
+      setRemoved(choice, removed);
+      const key = boardChoiceKey(choice);
+      setDrafts(rows => rows.map(row => boardChoiceKey(row) === key ? { ...choice, removed } : row));
+      setChange({ choice, removed });
+    } catch {
+      setError("Couldn’t update Recents in this profile. No drawings were changed.");
+    }
+  }
+
+  async function show(remove?: RecentBoard) {
+    if (dialog.current?.open) return;
+    setError("");
+    setChange(undefined);
     setDrafts([]);
     setBusy(true);
     dialog.current?.showModal();
     heading.current?.focus();
     try {
-      setDrafts(await list());
+      const rows = await list();
+      setDrafts(rows);
+      if (remove) {
+        const choice = rows.find(row => boardChoiceKey(row) === boardChoiceKey(remove));
+        if (choice && choice.kind !== "recovery" && !choice.removed) changeRecent(choice, true);
+      }
     } catch {
       setError("Couldn’t read boards from this profile. Save a JSON copy before leaving this board.");
     } finally {
@@ -42,7 +72,10 @@ export function LocalDrafts({ compact, web, current, list, open, controls }: Pro
     }
   }
 
-  useImperativeHandle(controls, () => ({ show: () => void show() }));
+  useImperativeHandle(controls, () => ({ show: remove => void show(remove) }));
+  useLayoutEffect(() => {
+    if (change) (returnFocus.current ?? heading.current)?.focus();
+  }, [change]);
 
   async function switchDraft(choice: BoardChoice) {
     heading.current?.focus();
@@ -58,10 +91,38 @@ export function LocalDrafts({ compact, web, current, list, open, controls }: Pro
     }
   }
 
+  function row(draft: BoardChoice) {
+    const active = draft.kind === "recovery" ? draft.key === current.key :
+      !showingRecovery && draft.id === current.id && (draft.kind === "cloud") === current.cloud;
+    const removed = draft.kind !== "recovery" && draft.removed;
+    const corrupt = draft.kind === "local" && draft.revision === null;
+    const detail = draft.kind === "cloud" ? "Cloud board" : draft.kind === "recovery" ? "Unsynced recovery draft" :
+      `Local draft ${draft.number} · ${corrupt ? "Cannot open" : "Revision " + draft.revision}`;
+    const key = boardChoiceKey(draft);
+    const name = draft.title || "Untitled";
+    const removeLabel = `Remove from Recents: ${name} (${detail})`;
+    return (
+      <li key={key}>
+        <Button variant="ghost" className="draft-open" aria-current={active ? "true" : undefined}
+          aria-label={removed && !corrupt ? `Reopen ${name} and return it to Recents` : undefined}
+          disabled={(active && !removed) || corrupt || busy} onClick={() => switchDraft(draft)}>
+          <span className="draft-title">{name}</span>
+          {active && <span className="draft-current">Current</span>}
+          <small>{detail}</small>
+        </Button>
+        {draft.kind !== "recovery" && !removed && (
+          <Button variant="ghost" className="draft-remove" disabled={busy} title={removeLabel} aria-label={removeLabel}
+            ref={change && !change.removed && boardChoiceKey(change.choice) === key ? returnFocus : undefined}
+            onClick={() => changeRecent(draft, true)}>Remove from Recents</Button>
+        )}
+      </li>
+    );
+  }
+
   return (
     <>
       <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label={title} title={title}
-        aria-haspopup="dialog" onClick={show}>
+        aria-haspopup="dialog" onClick={() => void show()}>
         <FolderClock /> <span>{web ? "Recent boards…" : compact ? "Local drafts…" : "Drafts"}</span>
       </Button>
       {createPortal(
@@ -73,29 +134,27 @@ export function LocalDrafts({ compact, web, current, list, open, controls }: Pro
             <Button variant="ghost" aria-label={web ? "Close recent boards" : "Close drafts"} disabled={busy}
               onClick={() => dialog.current?.close()}><X /></Button>
           </div>
-          <p id="draft-privacy">{web ? "Cloud boards open for editing with site access. Local drafts and recovery copies stay in this browser." :
-            "Drafts are private to this site in your browser or to your desktop profile. Use Open for a JSON file."}</p>
+          <p id="draft-privacy">Removing a board only hides it from Recents in this profile. {web
+            ? "Drawings, links and access stay unchanged."
+            : "Your saved drawings stay unchanged."}</p>
           {error && <p role="alert">{error}</p>}
-          {!busy && !error && !drafts.length && <p>Start drawing to save your first draft here.</p>}
-          <ul aria-busy={busy}>
-            {drafts.map(draft => {
-              const active = draft.kind === "recovery" ? draft.key === current.key :
-                !showingRecovery && draft.id === current.id && (draft.kind === "cloud") === current.cloud;
-              const corrupt = draft.kind === "local" && draft.revision === null;
-              const detail = draft.kind === "cloud" ? "Cloud board" : draft.kind === "recovery" ? "Unsynced recovery draft" :
-                `${web ? "Local draft" : "Draft"} ${draft.number} · ${corrupt ? "Cannot open" : "Revision " + draft.revision}`;
-              return (
-                <li key={draft.kind === "recovery" ? draft.key : draft.kind + draft.id}>
-                  <Button variant="ghost" aria-current={active ? "true" : undefined}
-                    disabled={active || corrupt || busy} onClick={() => switchDraft(draft)}>
-                    <span className="draft-title">{draft.title || "Untitled"}</span>
-                    {active && <span className="draft-current">Current</span>}
-                    <small>{detail}</small>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="draft-feedback">
+            <div role="status">{change && (change.removed
+              ? `“${change.choice.title || "Untitled"}” removed from Recents. Drawing kept.`
+              : `“${change.choice.title || "Untitled"}” restored to Recents.`)}</div>
+            {change?.removed && <Button variant="secondary" ref={returnFocus} disabled={busy}
+              aria-label={`Undo removal: ${change.choice.title || "Untitled"}`}
+              onClick={() => changeRecent(change.choice, false)}>Undo</Button>}
+          </div>
+          {!busy && !error && !recent.length && <p>No recent boards.</p>}
+          <ul aria-label="Recents" aria-busy={busy}>{recent.map(row)}</ul>
+          {removedLocal.length > 0 && (
+            <details className="draft-removed">
+              <summary>Removed local drafts ({removedLocal.length})</summary>
+              <p>These drawings are still saved in this profile. Reopen one to return it to Recents.</p>
+              <ul aria-label="Removed local drafts">{removedLocal.map(row)}</ul>
+            </details>
+          )}
         </dialog>,
         document.body,
       )}

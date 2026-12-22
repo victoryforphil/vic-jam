@@ -30,7 +30,7 @@ test("a new drawing chooses its title only on creation and saves it as ordinary 
   assert.equal(draws.length, 0);
 
   const data = new Map<string, string>();
-  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: data.set.bind(data) };
+  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: data.set.bind(data), removeItem: data.delete.bind(data) };
   const files = createBoardFiles(validateBoard, storage);
   await files.save(board);
   const reopened = createBoardFiles(validateBoard, storage);

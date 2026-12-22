@@ -60,7 +60,12 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
 
 export type WebNavigation = ReturnType<typeof webNavigation>;
 
-export function WebBoard({ id, journalKey, navigate }: { id?: string; journalKey?: string; navigate: Navigate }) {
+export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
+  id?: string;
+  journalKey?: string;
+  explicitOpen: boolean;
+  navigate: Navigate;
+}) {
   const [key] = useState(() => journalKey ?? crypto.randomUUID());
   const [sync, setSync] = useState<CloudSync>();
   const [error, setError] = useState(id ? "" : "This board address is invalid.");
@@ -79,7 +84,7 @@ export function WebBoard({ id, journalKey, navigate }: { id?: string; journalKey
         if (!active) return;
         history.replaceState({ ...history.state, webJournal: key }, "");
         try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
-        store.remember(board, true);
+        store.remember(board, explicitOpen ? "explicit" : "resume");
         setSync(() => cloudSync({ board, journal: entry, service, loadImage: localImage, online: () => navigator.onLine,
           persist(next) {
             outbox.write(next);
@@ -95,7 +100,7 @@ export function WebBoard({ id, journalKey, navigate }: { id?: string; journalKey
     }
     void open(id);
     return () => { active = false; };
-  }, [id, key]);
+  }, [id, key, explicitOpen]);
 
   if (sync) return <Editor compact cloud={sync} web={web} />;
   return <main className="jam">

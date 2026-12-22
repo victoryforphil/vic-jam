@@ -83,10 +83,11 @@ import { ContextMenu } from "./context-menu";
 import type { CreateCategory, CreateEntry } from "./create-menu";
 import { SpaceTap } from "./create-shortcuts";
 import { rememberCreated } from "./create-preference";
-import { downloadFile } from "./files";
+import { boardFiles, downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
 import { SectionExport, type ExportAction } from "./section-export";
-import { LocalDrafts, type BoardChoice } from "./local-drafts";
+import { LocalDrafts, boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
+import { webBoardStore } from "./web-board-store";
 import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -182,7 +183,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [recent, setRecent] = useState<BoardChoice[]>([]);
   const commandsRef = useRef<() => Entry[]>(() => []);
   const settings = useRef<{ open: () => void }>(null);
-  const draftList = useRef<{ show: () => void }>(null);
+  const draftList = useRef<DraftControls>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const exportNotes = useRef(false);
   const yarn = useYarnPhysics();
@@ -474,6 +475,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // Recent boards, as the drafts dialog and the command palette list and open them.
   const listBoards = web?.list ??
     (async (): Promise<BoardChoice[]> => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })));
+
+  function setBoardRemoved(choice: RecentBoard, removed: boolean) {
+    const store = choice.kind === "cloud" ? webBoardStore() : boardFiles;
+    store.setRecentRemoved(choice.id, removed);
+  }
 
   async function openBoard(choice: BoardChoice) {
     if (choice.kind !== "local" || cloud) {
@@ -925,13 +931,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
       add("File", web ? "Recent boards…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
       for (const choice of recent) {
+        if (choice.kind !== "recovery" && choice.removed) continue;
+        const id = boardChoiceKey(choice);
+        const detail = choice.kind === "cloud" ? "Cloud board" : choice.kind === "recovery" ? "Unsynced recovery draft" : `Local draft ${choice.number}`;
+        const title = choice.title || "Untitled";
         const open = choice.kind === "recovery" ? choice.key === web?.key
           : choice.id === board.id && (choice.kind === "cloud") === !!cloud;
-        if (open || choice.kind === "local" && choice.revision === null) continue;
-        const detail = choice.kind === "cloud" ? "Cloud board" : choice.kind === "recovery" ? "Unsynced recovery draft" : `Draft ${choice.number}`;
-        add("File / Open recent", choice.title || "Untitled", () => {
-          openBoard(choice).catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
-        }, { id: choice.kind === "recovery" ? choice.key : choice.kind + choice.id, detail, keywords: "recent file draft reopen board" });
+        if (!open && !(choice.kind === "local" && choice.revision === null)) {
+          add("File / Open recent", title, () => {
+            openBoard(choice).catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
+          }, { id, detail, keywords: "recent file draft reopen board" });
+        }
+        if (choice.kind !== "recovery") {
+          add("File / Remove from Recents", title, () => draftList.current?.show(choice), { id, detail });
+        }
       }
       if (cloud && doc.sync?.message) {
         if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
@@ -1817,7 +1830,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
           <LocalDrafts controls={draftList} compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
-            list={listBoards} open={openBoard} />
+            list={listBoards} open={openBoard} setRemoved={setBoardRemoved} />
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
