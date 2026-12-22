@@ -1,3 +1,4 @@
+import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 
 const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link"] as const;
@@ -83,7 +84,7 @@ export type Edit =
   | { type: "connect"; edge: BoardEdge }
   | { type: "move"; id: string; x: number; y: number }
   | { type: "label"; id: string; label: string }
-  | { type: "delete"; id: string }
+  | { type: "delete"; id: string; withContents?: boolean }
   | { type: "updateNode"; id: string; patch: Partial<Omit<BoardNode, "id">> }
   | { type: "updateEdge"; id: string; patch: Partial<Omit<BoardEdge, "id">> }
   | { type: "title"; title: string };
@@ -345,12 +346,17 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
       case "delete": {
         if (edges.delete(edit.id)) break;
         const removed = required(nodes, edit.id);
-        nodes.delete(edit.id);
+        const ids = removed.type === "section" && edit.withContents
+          ? subtree({ nodes: [...nodes.values()] }, edit.id)
+          : new Set([edit.id]);
+        for (const id of ids) nodes.delete(id);
         for (const edge of edges.values()) {
-          if (edge.from === edit.id || edge.to === edit.id) edges.delete(edge.id);
+          if (ids.has(edge.from) || ids.has(edge.to)) edges.delete(edge.id);
         }
-        for (const child of nodes.values()) {
-          if (child.parentId === edit.id) nodes.set(child.id, { ...child, parentId: removed.parentId });
+        if (removed.type === "section" && !edit.withContents) {
+          for (const child of nodes.values()) {
+            if (child.parentId === edit.id) nodes.set(child.id, { ...child, parentId: removed.parentId });
+          }
         }
         break;
       }

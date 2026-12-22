@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1, "id": "png-review", "revision": 1, "title": "Request path",
+  "nodes": [
+    { "id": "rfc", "type": "section", "label": "Request path", "x": -300, "y": -160, "width": 860, "height": 340 },
+    { "id": "validation", "parentId": "rfc", "type": "section", "label": "Validation", "x": -40, "y": -70, "width": 540, "height": 200 },
+    { "id": "gateway", "parentId": "rfc", "type": "box", "label": "Gateway", "x": -260, "y": -10, "width": 140, "height": 80, "fill": "#e9dcff" },
+    { "id": "worker", "parentId": "validation", "type": "box", "label": "Worker", "x": 0, "y": -10, "width": 140, "height": 80, "fill": "#bce6ff" },
+    { "id": "valid", "parentId": "validation", "type": "diamond", "label": "Valid?", "x": 300, "y": -38, "width": 160, "height": 136, "fill": "#c4f2d7" }
+  ],
+  "edges": [
+    { "id": "crossing", "from": "gateway", "to": "worker", "fromSide": "right", "toSide": "left", "label": "POST", "route": "straight" },
+    { "id": "internal", "from": "worker", "to": "valid", "fromSide": "right", "toSide": "left", "label": "Check", "route": "straight" }
+  ]
+}
