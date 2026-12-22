@@ -1,0 +1,124 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Button } from "../components/instrument/button";
+import { resolveAppearance, type Appearance } from "./theme";
+import "./appearance.css";
+
+export { readableInk } from "./theme";
+
+const preference = "vic-jam:appearance";
+const options = [
+  { value: "system", label: "System", icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+] as const;
+
+function initialChoice(): Appearance {
+  try {
+    const value = localStorage.getItem(preference);
+    if (value === "light" || value === "dark") return value;
+  } catch {
+    // Site storage can be disabled. The OS preference still works.
+  }
+  return "system";
+}
+
+export function AppearanceButton() {
+  const [choice, setChoice] = useState(initialChoice);
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const current = options.find(option => option.value === choice) ?? options[0];
+  const Icon = current.icon;
+
+  useLayoutEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.appearance = resolveAppearance(choice, media.matches);
+    };
+    apply();
+    if (choice !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [choice]);
+
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    function dismiss(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  function choose(value: Appearance) {
+    setChoice(value);
+    try {
+      localStorage.setItem(preference, value);
+    } catch {
+      // Keep the selected appearance for this visit even without storage.
+    }
+    close();
+  }
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    event.stopPropagation();
+    if (event.key === "Tab") {
+      close();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+      return;
+    }
+    const items = Array.from(event.currentTarget.querySelectorAll("button"));
+    const index = items.findIndex(item => item === event.target);
+    let next: number;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = items.length - 1; break;
+      case "ArrowDown": next = (index + 1) % items.length; break;
+      case "ArrowUp": next = (index + items.length - 1) % items.length; break;
+      default: return;
+    }
+    event.preventDefault();
+    items[next]?.focus();
+  }
+
+  return (
+    <div className="appearance-control" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
+      <Button ref={trigger} variant="ghost" iconOnly icon={<Icon />} title={"Appearance · " + current.label}
+        aria-label="Appearance" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        onKeyDown={event => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }} />
+      {open && (
+        <div ref={menu} id={id} className="appearance-menu" role="menu" aria-label="Appearance"
+          onMouseDown={event => event.preventDefault()} onKeyDown={navigate}>
+          {options.map(({ value, label, icon: OptionIcon }) => (
+            <Button key={value} variant="ghost" role="menuitemradio" aria-checked={choice === value}
+              tabIndex={-1} icon={<OptionIcon />} onClick={() => choose(value)}>
+              {label}
+              {choice === value && <Check aria-hidden="true" />}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,65 @@
+/* The chrome stays in Instrument UI's dark theme. Only the drawing surface
+   follows the resolved local appearance. Dot size stays in screen pixels. */
+:root[data-appearance] .jam {
+  --paper: #f6f8fa;
+  --dot: #c7cfd7;
+  --ink: #222833;
+  --muted-ink: #545f6c;
+  --wire: #414e5b;
+  --accent: #315f88;
+  color: var(--ink);
+}
+
+:root[data-appearance="dark"] .jam {
+  --paper: #161b21;
+  --dot: #495562;
+  --ink: #edf2f7;
+  --muted-ink: #b5c1cd;
+  --wire: #c0cbd6;
+  --accent: #9ad5ff;
+}
+
+.jam .canvas {
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--dot) .85px, transparent 1.15px);
+}
+
+.jam .line { stroke: var(--wire) }
+.jam .chosen .line, .jam .line.preview { stroke: var(--accent) }
+.jam .end { fill: var(--paper); stroke: var(--accent) }
+.jam .shape .outline { stroke: var(--wire) }
+.jam .shape.target .outline { stroke: var(--accent) }
+.jam .shape .port { background: var(--accent); color: var(--paper); border-color: var(--paper) }
+.jam .resize { background: var(--paper); border-color: var(--accent) }
+.jam .ghost { background: color-mix(in srgb, var(--accent) 10%, transparent) }
+.jam .edge-label, .jam .edge-label textarea { background: var(--paper); color: var(--ink) }
+.jam .caption textarea { color: inherit; caret-color: currentColor }
+.jam .caption textarea::placeholder { color: currentColor; opacity: .75 }
+.jam .shape:focus-visible, .jam .port:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.jam .welcome p { color: var(--muted-ink) }
+.jam .welcome kbd { color: var(--ink); background: var(--paper); border-color: var(--dot) }
+.jam .welcome .sample { color: var(--accent) }
+.jam .surface.error { background: var(--iu-state-warning-wash); color: var(--iu-text-1); border-color: var(--iu-state-warning) }
+.jam .surface :is(input, button):focus-visible { outline: var(--iu-focus-ring); outline-offset: var(--iu-focus-offset) }
+.jam .surface, .jam dialog { color-scheme: dark }
+
+.appearance-control { position: relative; flex: none }
+.jam .appearance-control > .iu-button { width: 32px }
+.jam .appearance-menu {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  z-index: 20;
+  width: 144px;
+  display: grid;
+  gap: var(--iu-space-2);
+  padding: var(--iu-space-3);
+  background: var(--iu-surface-chrome);
+  color: var(--iu-text-1);
+  border: 1px solid var(--iu-line-control);
+  border-radius: var(--iu-radius-2);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
+}
+.jam .appearance-menu .iu-button { justify-content: flex-start; width: 100% }
+.jam .appearance-control .iu-button-icon { display: inline-grid }
+.jam .appearance-menu .iu-button-label { display: flex; flex: 1; justify-content: space-between }
+.jam .appearance-menu [aria-checked="true"] { background: var(--iu-surface-selected); color: var(--iu-text-1) }
