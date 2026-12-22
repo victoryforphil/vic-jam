@@ -65,6 +65,7 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
     await page.mouse.dblclick(1250, y);
     await type("cancel me");
     await press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement.matches(".canvas")), true);
     assert.deepEqual(await caption.allTextContents(), labels);
     await press("Enter");
     // Emulate both ordinary composition and WebKit's 229 key at composition end.
@@ -74,6 +75,8 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
       }));
       el.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       key({ isComposing: true });
+      key({ key: "Escape" });
+      key({ ctrlKey: true });
       key({});
       el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
       key({ keyCode: 229 });
