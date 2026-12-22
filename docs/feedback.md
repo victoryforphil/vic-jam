@@ -54,3 +54,5 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 ### 2026-12-21 · F12 dark sections
 
 For [nested sections #14](https://github.com/victoryforphil/vic-jam/issues/14), use a subtle lighter gray over the dark canvas by default. Keep the grid and crossing connectors visible through overlapping sections. Titles, boundaries and selection should remain distinct three levels deep without washing out the background or requiring a shade adjustment.
+
+The user liked the current direction. Keep the quiet frames and attached title tabs shown in the [light](verification/sections.png) and [dark](verification/sections-dark.png) examples.

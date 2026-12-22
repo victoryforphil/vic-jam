@@ -70,12 +70,7 @@ export function placementEdits(board: Board, node: BoardNode): Edit[] {
   return edits;
 }
 
-export function resized(node: BoardNode, delta: Point) {
-  return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
-}
-
-export function resizeEdits(board: Board, node: BoardNode, delta: Point): Edit[] {
-  const size = resized(node, delta);
+export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "width" | "height"> & Partial<Point>): Edit[] {
   const next = { ...node, ...size };
   const parentId = parentFor(board, next, subtree(board, node.id));
   const edits: Edit[] = [{ type: "updateNode", id: node.id, patch: { ...size, parentId } }];

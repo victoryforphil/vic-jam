@@ -40,7 +40,7 @@ import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, 
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
-import { moveEdits, placementEdits, resized, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
+import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
@@ -72,7 +72,7 @@ type Camera = Point & { zoom: number };
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "move"; start: Point; node: BoardNode; ids: Set<string> }
-  | { kind: "resize"; start: Point; node: BoardNode }
+  | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
   | { kind: "create"; start: Point; shape: Shape | "section" }
   | {
       kind: "connect";
@@ -118,7 +118,7 @@ export function Editor({ review }: { review?: Board }) {
   const nodes = board.nodes.map((n) => {
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
     if (drag?.kind === "move" && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
-    if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta) };
+    if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta, drag.corner) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -304,6 +304,7 @@ export function Editor({ review }: { review?: Board }) {
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
       run: remove,
     };
+    if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[deleteItem]} />;
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
@@ -339,14 +340,14 @@ export function Editor({ review }: { review?: Board }) {
       if (!file) return;
       event.preventDefault();
       void pasteImage(file, local(center(), cam), cam.zoom).then(node => {
-        if (!canvas.current || !doc.isCurrent(board.id)) return;
+        if (!canvas.current || doc.current.id !== board.id) return;
         el.focus({ preventScroll: true });
         setContext(undefined);
         choose();
-        commit({ type: "create", node });
+        commit(...placementEdits(doc.current, node));
         select(node.id);
       }).catch(reason => {
-        if (doc.isCurrent(board.id)) doc.setError("Could not paste image. " + reason.message);
+        if (doc.current.id === board.id) doc.setError("Could not paste image. " + reason.message);
       });
     }
     function down(e: KeyboardEvent) {
@@ -378,7 +379,7 @@ export function Editor({ review }: { review?: Board }) {
       }
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
-        if (e.repeat || drag) return;
+        if (e.repeat || drag || active?.assetId) return;
         if (mod && active && active.type !== "section") extend(active, "right");
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
@@ -468,7 +469,7 @@ export function Editor({ review }: { review?: Board }) {
           route: reconnect?.route ?? (connecting ? tool : "bent"),
           reconnect,
         });
-      else if (resize) setDrag({ kind: "resize", start, node });
+      else if (corner) setDrag({ kind: "resize", start, node, corner });
       else setDrag({ kind: "move", start, node, ids: node.type === "section" ? subtree(board, node.id) : new Set([node.id]) });
     } else select("");
   }
@@ -522,7 +523,7 @@ export function Editor({ review }: { review?: Board }) {
       }
     }
     if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
-    if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, { x, y }));
+    if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }
 
   const preview = connection
@@ -661,6 +662,7 @@ export function Editor({ review }: { review?: Board }) {
                 transform: `translate(${node.x}px, ${node.y}px)`,
                 width: node.width, height: node.height,
                 zIndex: node.type === "section" ? depths.get(node.id)! - depths.size : undefined,
+                ...node.assetId && { "--image-unit": `${1 / cam.zoom}px` },
               }}
               onFocus={review ? undefined : (e) => {
                 if (e.target === e.currentTarget) select(node.id);
@@ -731,6 +733,7 @@ export function Editor({ review }: { review?: Board }) {
                   <span className="resize" onPointerDown={(e) => begin(e, node, undefined, "se")} />
                 </>
               )}
+              </>}
             </div>;
           })}
           {paths

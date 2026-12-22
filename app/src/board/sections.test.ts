@@ -59,9 +59,9 @@ test("enclose, shrink and grow without scaling or adopting a descendant as paren
   const wrapped = run(board, placementEdits(board, frame("Wrap", 90, 420)));
   assert.equal(wrapped.nodes[2].parentId, "Wrap");
   assert.equal(wrapped.nodes[1].parentId, inner.id);
-  const shrunk = run(board, resizeEdits(board, child, { x: -100, y: 0 }));
+  const shrunk = run(board, resizeEdits(board, child, { width: 100, height: 200 }));
   assert.deepEqual(shrunk.nodes[0], { ...box, parentId: inner.id });
-  const grown = run(shrunk, resizeEdits(shrunk, shrunk.nodes[1], { x: 100, y: 0 }));
+  const grown = run(shrunk, resizeEdits(shrunk, shrunk.nodes[1], { width: 200, height: 200 }));
   assert.deepEqual(grown.nodes, board.nodes);
   const legacy = validateBoard({ ...board, nodes: board.nodes.map(n => n === board.nodes[1] ? { ...n, x: -50, width: 800 } : n) });
   assert.equal(run(legacy, moveEdits(legacy, outer, subtree(legacy, outer.id), { x: 1, y: 0 })).nodes[3].parentId, undefined);
