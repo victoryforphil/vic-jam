@@ -135,7 +135,7 @@
   /* Share the 8 px edges of the file bar and zoom row; spread the groups across. */
   .jam .compact-tools { left:8px; right:8px; width:auto; transform:none; max-width:none }
   .jam .compact-tools .iu-toolbar-start { flex:1; justify-content:space-between; gap:0 }
-  .jam .compact-tools .iu-toolbar-group > .iu-button { width:min(9vw,40px) }
+  .jam .compact-tools .iu-toolbar-group > .iu-button { width:min(8.2vw,40px) }
   .jam .compact-tools .iu-toolbar-group { gap:1px }
 }
 @media(max-width:380px) {

@@ -85,22 +85,30 @@ export function useDocument(review?: Board) {
     setBoard(next);
   }
 
+  // Include text still in the debounce window without asking export to save or change the draft.
+  function snapshotForExport() {
+    const board = current.current;
+    const edit = typing.current;
+    if (!edit) return board;
+    const node = board.nodes.find(item => item.id === edit.id);
+    if (!node || (node.notes ?? "") === edit.notes) return board;
+    return applyBatch(board, { baseRevision: board.revision, edits: [
+      { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
+    ] });
+  }
+
   // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
   function flush() {
-    const edit = typing.current;
-    if (!edit) return;
-    clearTimeout(edit.timer);
-    typing.current = undefined;
-    setWriting(false);
-    const board = current.current;
-    const node = board.nodes.find(item => item.id === edit.id);
-    if (!node || (node.notes ?? "") === edit.notes) return;
+    if (!typing.current) return;
+    clearTimeout(typing.current.timer);
     try {
-      replace(applyBatch(board, { baseRevision: board.revision, edits: [
-        { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
-      ] }));
+      const next = snapshotForExport();
+      if (next !== current.current) replace(next);
     } catch (reason) {
       setError(String(reason));
+    } finally {
+      typing.current = undefined;
+      setWriting(false);
     }
   }
 
@@ -253,6 +261,7 @@ export function useDocument(review?: Board) {
     openDraft,
     write,
     flush,
+    snapshotForExport,
     fork,
     conflict,
     status: writing && status !== "Unsaved" ? "Saving…" : status,

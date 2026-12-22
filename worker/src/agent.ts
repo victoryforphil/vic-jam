@@ -1,30 +1,25 @@
-import { readEditBatch } from "../../app/src/board/edit-input.ts";
-import type { Board, Edit } from "../../app/src/board/model.ts";
+import type { Board } from "../../app/src/board/model.ts";
 import { readGraph, type GraphV1 } from "../../app/src/board/graph-export.ts";
+import { agentBatch, batchObject, type AgentBatch } from "./agent-input.ts";
+import { boardGrantPattern, digest } from "./auth.ts";
+import type { BoardRoom } from "./room.ts";
 
-export interface AgentBatch {
-  baseRevision: number;
-  requestId: string;
-  actor: string;
-  edits: Edit[];
-  preview: boolean;
-  reviewToken: string;
+export { agentBatch, type AgentBatch } from "./agent-input.ts";
+
+export function httpAgentBatch(value: unknown) {
+  const { reviewToken, ...body } = batchObject(value);
+  if (typeof reviewToken !== "string" || !boardGrantPattern.test(reviewToken)) {
+    throw new Error("Supply an active independent reviewToken for the review link.");
+  }
+  return { batch: agentBatch(body), reviewToken };
 }
 
-export function agentBatch(value: unknown): AgentBatch {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an agent batch.");
-  const body = value as Record<string, unknown>;
-  if (Object.keys(body).some(key => !["baseRevision", "requestId", "actor", "edits", "preview", "reviewToken"].includes(key))) {
-    throw new Error("Unsupported agent batch field.");
-  }
-  const batch = readEditBatch(body);
-  const { requestId, actor, preview, reviewToken } = body;
-  if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) throw new Error("Expected a stable requestId (1–128 letters, digits, _ or -).");
-  if (typeof actor !== "string" || !actor.trim() || actor.length > 128 || /[\x00-\x1f\x7f]/.test(actor)) throw new Error("Expected an actor label up to 128 characters.");
-  if (typeof preview !== "boolean") throw new Error("Set preview to true for a dry run or false to commit.");
-  if (typeof reviewToken !== "string" || !/^[a-f0-9]{64}$/.test(reviewToken)) throw new Error("Supply an active independent reviewToken for the review link.");
-  if (batch.edits.some(edit => edit.type === "reorderNodes")) throw new Error("Invalid edit. Layer ordering is not supported by the agent API.");
-  return { ...batch, requestId, actor, preview, reviewToken };
+export async function submitAgentBatch(room: DurableObjectStub<BoardRoom>, grant: string, reviewToken: string, batch: AgentBatch) {
+  const reviewGrant = await digest(reviewToken);
+  const fingerprint = await digest(JSON.stringify({
+    baseRevision: batch.baseRevision, requestId: batch.requestId, actor: batch.actor, edits: batch.edits, reviewGrant,
+  }));
+  return room.agent(grant, reviewGrant, batch, fingerprint);
 }
 
 export interface AgentAcknowledgment {

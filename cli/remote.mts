@@ -1,8 +1,8 @@
-import { agentBatch } from "../worker/src/agent.ts";
+import { agentBatch } from "../worker/src/agent-input.ts";
+import { safeBoardId } from "../worker/src/http.ts";
 import { CliError, isRecord, maxBatchBytes, readBatchFile } from "./io.mts";
 
 const batchFields = ["baseRevision", "requestId", "actor", "edits"];
-const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 
 function serviceOrigin(value: string) {
   const origin = URL.parse(value);
@@ -76,7 +76,7 @@ export async function remoteJson(
   command: "graph" | "preview" | "commit", id: string, origin: string,
   options: { section?: string; batch?: string }, env = process.env,
 ) {
-  if (!safeId.test(id)) throw new CliError(2, "Expected a board ID, not a review URL.");
+  if (!safeBoardId.test(id)) throw new CliError(2, "Expected a board ID, not a review URL.");
   const url = serviceOrigin(origin);
   url.pathname = `/api/boards/${id}/${command === "graph" ? "graph" : "agent"}`;
   const { headers, secrets } = accessHeaders(url, env);
@@ -94,8 +94,8 @@ export async function remoteJson(
     const reviewToken = boardGrant(env, "VICJAM_REVIEW_GRANT");
     if (reviewToken === grant) throw new CliError(4, "The review grant must be independent of the owner grant.");
     secrets.push(reviewToken);
-    batch = agentBatch({ ...await readBatchFile(options.batch, batchFields), preview: command === "preview", reviewToken });
-    body = JSON.stringify(batch);
+    batch = agentBatch(await readBatchFile(options.batch, batchFields), command === "preview");
+    body = JSON.stringify({ ...batch, reviewToken });
     if (Buffer.byteLength(body) > maxBatchBytes) throw new CliError(2, "Request exceeds the API's 1 MiB batch limit.");
     headers.set("Content-Type", "application/json");
   }

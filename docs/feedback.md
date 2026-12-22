@@ -82,3 +82,7 @@ While trying section notes in a narrow Orca pane, the user saw no editor and fou
 ### 2026-12-21 · F17 selection and layer order
 
 Make multi-select feel like a normal canvas gesture: drag from empty space, use Shift to add or toggle, and move the result together even when it includes nested sections. Keep panning, editing and connector handles familiar. Provide layer commands beside related context actions and through familiar shortcuts. Preserve relative order, section ownership and attached arrows, and show the same stacking after reopening or following a review link. Track with [#92 selection](https://github.com/victoryforphil/vic-jam/issues/92) and [#93 layer order](https://github.com/victoryforphil/vic-jam/issues/93).
+
+### 2026-12-21 · F18 shape library
+
+The user wants shape search to feel like FigJam: familiar tools keep their places and shortcuts, and a searchable library sits beside them. It should be polished and cohesive, use only original artwork, and produce readable SVG, PNG and graph data. [#13 Shape library](https://github.com/victoryforphil/vic-jam/issues/13)

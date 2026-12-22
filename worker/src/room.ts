@@ -55,24 +55,33 @@ export class BoardRoom extends DurableObject {
     return { status: 200, board: JSON.parse(current.document) };
   }
 
-  view(grant: string): Result {
+  private hasViewerGrant(grant: string) {
     const sql = this.ctx.storage.sql;
-    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'viewer'").toArray().length) return denied;
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'viewer'").toArray().length) return false;
     const viewer = sql.exec<{ hash: string }>("SELECT hash FROM viewer WHERE id = 1").toArray()[0];
-    if (!viewer || !matchesGrant(viewer.hash, grant)) return denied;
-    const current = this.snapshot();
+    return !!viewer && matchesGrant(viewer.hash, grant);
+  }
+
+  view(grant: string): Result {
+    const current = this.hasViewerGrant(grant) && this.snapshot();
     return current ? { status: 200, board: JSON.parse(current.document) } : denied;
+  }
+
+  canReadGraph(grant: string) {
+    const sql = this.ctx.storage.sql;
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length) return false;
+    const row = sql.exec<{ owner: string }>("SELECT owner FROM board WHERE id = 1").toArray()[0];
+    return !!row && (matchesGrant(row.owner, grant) || this.hasViewerGrant(grant));
   }
 
   graph(grant: string, section?: string) {
     const current = this.snapshot();
-    if (!current) return denied;
-    const result = matchesGrant(current.owner, grant) ? this.read(grant) : this.view(grant);
-    if (!("board" in result)) return result;
-    if (section !== undefined && !result.board.nodes.some(node => node.id === section && node.type === "section")) {
+    if (!current || (!matchesGrant(current.owner, grant) && !this.hasViewerGrant(grant))) return denied;
+    const board: Board = JSON.parse(current.document);
+    if (section !== undefined && !board.nodes.some(node => node.id === section && node.type === "section")) {
       return { status: 404, error: "Section not found. Read the whole graph to select a current section ID." };
     }
-    return { status: 200, graph: readGraph(result.board, section) };
+    return { status: 200, graph: readGraph(board, section) };
   }
 
   private agentReceipts() {
@@ -96,13 +105,14 @@ export class BoardRoom extends DurableObject {
   agent(grant: string, reviewGrant: string, batch: AgentBatch, fingerprint: string) {
     const current = this.snapshot();
     if (!current || !matchesGrant(current.owner, grant)) return denied;
-    if (reviewGrant === grant || !("board" in this.view(reviewGrant))) {
+    if (reviewGrant === grant || !this.hasViewerGrant(reviewGrant)) {
       return { status: 403, error: "Review grant is invalid or revoked. Ask the owner for an active review link." };
     }
-    const sql = this.agentReceipts();
-    const receipt = sql.exec<{ fingerprint: string; response: string }>(
-      "SELECT fingerprint, response FROM agent_receipts WHERE id = ?", batch.requestId,
-    ).toArray()[0];
+    const sql = this.ctx.storage.sql;
+    const receipt = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'agent_receipts'").toArray().length
+      ? sql.exec<{ fingerprint: string; response: string }>(
+        "SELECT fingerprint, response FROM agent_receipts WHERE id = ?", batch.requestId,
+      ).toArray()[0] : undefined;
     if (receipt) {
       if (receipt.fingerprint !== fingerprint) return { status: 409, error: "Request ID already used for a different batch. Keep retries identical or use a new ID." };
       const response = JSON.parse(receipt.response) as AgentAcknowledgment;
@@ -126,6 +136,7 @@ export class BoardRoom extends DurableObject {
     if (batch.preview) return { status: 200, ...response, replayed: false };
     // Synchronous validation, revision check, document and attributed receipt share one turn.
     this.ctx.storage.transactionSync(() => {
+      this.agentReceipts();
       sql.exec("UPDATE board SET document = ?, revision = ? WHERE id = 1", document, board.revision);
       sql.exec("INSERT INTO agent_receipts VALUES (?, ?, ?, ?)", batch.requestId, fingerprint, board.revision, JSON.stringify(response));
       sql.exec("DELETE FROM agent_receipts WHERE id IN (SELECT id FROM agent_receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");

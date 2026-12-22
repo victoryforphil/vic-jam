@@ -1,6 +1,7 @@
-import { Check, ChevronRight, CodeXml, Copy, NotebookPen, NotebookText, X } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { ChevronRight, CodeXml, Download, NotebookPen, NotebookText, X } from "lucide-react";
+import { Fragment, useEffect, useId, useState, type RefObject } from "react";
 import { Button } from "../components/instrument/button";
+import { downloadFile } from "./files";
 import type { Board, BoardNode } from "./model";
 import type { NotesEditorProps } from "./notes-editor";
 import type { useDocument } from "./use-document";
@@ -42,7 +43,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   section: BoardNode;
   readOnly: boolean;
   takeFocus: RefObject<boolean>;
-  doc: Pick<ReturnType<typeof useDocument>, "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError">;
+  doc: Pick<ReturnType<typeof useDocument>, "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError" | "snapshotForExport">;
   onSelect: (id: string) => void;
   onLeave: (close?: boolean) => void;
 }) {
@@ -50,8 +51,9 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   const [Editor, setEditor] = useState<(props: NotesEditorProps) => React.ReactNode>();
   const [failed, setFailed] = useState(false);
   const [raw, setRaw] = useState(false);
-  const [copied, setCopied] = useState("");
-  const timer = useRef(0);
+  const [exporting, setExporting] = useState(false);
+  const [feedback, setFeedback] = useState<{ id: string; error?: string; status?: string }>();
+  const result = feedback?.id === section.id ? feedback : undefined;
   const source = section.notes ?? "";
   const label = plain(section.label);
   const path = ancestors(board, section);
@@ -61,13 +63,23 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
     loadEditor().then(module => setEditor(() => module.default), () => setFailed(true));
   }
   useEffect(load, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
-  async function copy() {
-    const done = await navigator.clipboard.writeText(source).then(() => "Copied", () => "Couldn’t copy. Select the text instead.");
-    setCopied(done);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(""), 2500);
+  async function exportZip() {
+    if (exporting) return;
+    const { id } = section;
+    setExporting(true);
+    setFeedback(undefined);
+    try {
+      // Capture before loading the exporter or awaiting asset reads.
+      const snapshot = doc.snapshotForExport();
+      const { sectionMarkdownBundle } = await import("./markdown-export");
+      const { name, contents } = await sectionMarkdownBundle(snapshot, id);
+      if (await downloadFile(name, contents)) setFeedback({ id, status: "ZIP ready · extract both files together" });
+    } catch (error) {
+      setFeedback({ id, error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setExporting(false);
+    }
   }
 
   const words = source.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
@@ -90,8 +102,8 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
         </div>
         <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={raw} aria-label="Markdown source"
           title={raw ? "Show formatted notes" : "Show Markdown source"} onClick={() => setRaw(!raw)} />
-        <Button variant="ghost" iconOnly icon={copied === "Copied" ? <Check /> : <Copy />} aria-label="Copy Markdown" title="Copy Markdown"
-          disabled={!source} onClick={copy} />
+        <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
+          title="Export Markdown and PNG together" aria-disabled={exporting} onClick={exportZip}>Export ZIP</Button>
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close notes" title="Close notes" onClick={() => onLeave(true)} />
       </header>
       {Editor ? (
@@ -114,8 +126,12 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
           </>}
         </div>
       )}
+      {result?.error && <p className="notes-export-error" role="alert"><strong>ZIP not exported.</strong> {result.error}</p>}
       <footer>
-        <span role="status">{copied || (readOnly ? "View only" : unsaved ? "Not saved" : doc.status)}</span>
+        <span role="status">
+          {readOnly ? "View only" : unsaved ? "Not saved" : doc.status}
+          {exporting ? " · Preparing ZIP…" : result?.status && ` · ${result.status}`}
+        </span>
         <span>{words === 1 ? "1 word" : `${words.toLocaleString()} words`}</span>
       </footer>
     </aside>
