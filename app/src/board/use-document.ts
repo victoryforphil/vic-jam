@@ -86,21 +86,46 @@ export function useDocument(review?: Board) {
     }
   }
 
+  function switchTo(next: Board) {
+    past.current = [];
+    future.current = [];
+    setError("");
+    replace(next);
+    return next;
+  }
+
+  async function openDraft(id: string) {
+    if (review) return;
+    const previous = current.current;
+    if (previous.id === id) return;
+    if (previous !== start.board || previous.revision || previous.nodes.length) {
+      try {
+        await files.save(previous);
+      } catch {
+        setStatus("Unsaved");
+        throw new Error("Couldn’t save the current board. Keep it open and save a JSON copy before reloading.");
+      }
+    }
+    try {
+      return switchTo(await files.activate(id));
+    } catch {
+      throw new Error("Couldn’t open this draft. The current board is still open.");
+    }
+  }
+
   async function open(blank = false) {
     if (review) return;
     if (
       (current.current.nodes.length || status === "Unsaved") &&
-      !window.confirm("Switch boards? Save a JSON copy first if you need to come back to this board.")
+      !window.confirm(status === "Unsaved"
+        ? "This board could not be saved. Switch anyway and lose unsaved edits?"
+        : "Switch boards? Return through Drafts in this profile or save a JSON backup first.")
     )
       return;
     try {
       const next = blank ? createBoard() : await files.pick();
       if (!next) return;
-      past.current = [];
-      future.current = [];
-      setError("");
-      replace(next);
-      return next;
+      return switchTo(next);
     } catch (reason) {
       setError(String(reason));
     }
@@ -112,6 +137,8 @@ export function useDocument(review?: Board) {
     history,
     save,
     open,
+    drafts: files.drafts,
+    openDraft,
     status,
     error,
     setError,

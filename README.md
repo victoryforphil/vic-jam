@@ -4,7 +4,9 @@ Personal drawing / story boarding tool for planning and reviewing visual request
 
 Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or drag a **+** to an existing shape or open space. Double-click a connector to label it. **Shift + 1** fits the diagram.
 
-**Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Keep a file backup before switching profiles or clearing site data. Copies are independent.
+Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
+
+**Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Drafts** beside **Open** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 
@@ -29,6 +31,8 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
+[Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
+
 [Share controls](docs/verification/share-link.png) · [Read-only review](docs/verification/review-link.png)
 
 ![Night appearance and grid](docs/verification/board-dark.png)
@@ -47,6 +51,7 @@ The charcoal canvas uses gray dots and connectors. Changing appearance keeps the
 
 - [Human Requests](docs/human-requests.md) records the product scope and priority order.
 - [Product feedback](docs/feedback.md) carries field feedback across generations.
+- [ORCA delivery process](docs/delivery.md) covers issue selection, design review, draft PRs and handoffs.
 - [Implementation plan and GitHub issues](docs/designs/visual-rfc.md) gives the delivery sequence and acceptance checks.
 - [FigJam field notes and screenshots](docs/learning/figjam/README.md) document the interactions behind the plan.
 - [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.

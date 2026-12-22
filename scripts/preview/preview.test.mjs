@@ -14,7 +14,7 @@ const run = {
   path: ".github/workflows/preview-build.yml", conclusion: "success",
 };
 const pr = {
-  number: 123, state: "open", author_association: "OWNER", base: { ref: "main" },
+  number: 123, state: "open", author_association: "OWNER", base: { ref: "main" }, labels: [],
   head: { repo, sha, ref: "diagram" },
 };
 const event = { repository: repo, workflow_run: run };
@@ -28,6 +28,16 @@ test("only successful trusted current-head builds may publish", () => {
   for (const change of [{ state: "closed" }, { author_association: "NONE" }, { head: { ...pr.head, repo: {} } }]) {
     assert.equal(resolveTarget(event, () => [{ ...pr, ...change }]), undefined);
   }
+});
+
+test("local branches and a late ci-none label block publication, not prior cleanup", () => {
+  const suppressed = { ...pr, labels: [{ name: "ci-verify" }, { name: "ci-none" }] };
+  assert.equal(resolveTarget(event, () => [suppressed]), undefined);
+  const ref = "vfp/agent/local-test";
+  assert.equal(resolveTarget({ ...event, workflow_run: { ...run, head_branch: ref } },
+    () => [{ ...pr, head: { ...pr.head, ref } }]), undefined);
+  assert.equal(resolveTarget({ repository: repo, inputs: { closed_pr: "123" } },
+    () => ({ ...suppressed, state: "closed" })), "pr-123");
 });
 
 test("a stale main run cannot overwrite the stable preview", () => {
