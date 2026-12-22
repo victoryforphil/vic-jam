@@ -94,6 +94,8 @@ export async function handleNotion(request: Request, env: Bindings, url: URL, he
     const generation = await generationFor(request, env, owner);
     if (action === "connect" && request.method === "GET") {
       const connected = generation && await reader.grant(generation);
+      // no-referrer makes a browser form POST send Origin: null even to this origin.
+      headers.set("Referrer-Policy", "same-origin");
       headers.set("Content-Type", "text/html; charset=utf-8");
       headers.set("Content-Security-Policy", "default-src 'none'; form-action 'self' https://api.notion.com https://www.notion.so https://app.notion.com; frame-ancestors 'none'; base-uri 'none'");
       return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Vic Jam · Notion</title>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import { SignJWT } from "jose";
+import { decodeJwt, SignJWT } from "jose";
 import { notionModes, notionPageId, notionRef, notionSource, type NotionPage } from "../../app/src/board/notion.ts";
 import { applyBatch, createBoard, keepNotes, omitSectionNotes, validateBoard } from "../../app/src/board/model.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
@@ -10,9 +11,10 @@ import { resized } from "../../app/src/board/resize.ts";
 import { startWebRuntime } from "./web-runtime.ts";
 
 const origin = "https://vicjam.test";
+const connectPath = "/api/notion/connect", callbackPath = "/api/notion/callback";
 const page = "abcd".repeat(8), unknown = "4".repeat(32), nested = "3".repeat(32);
 const secret = "42".repeat(32);
-const start = () => startWebRuntime({ origin, bindings: {
+const start = (entryPoint?: URL) => startWebRuntime({ origin, entryPoint, bindings: {
   NOTION_CLIENT_ID: "fixture-id", NOTION_CLIENT_SECRET: "fixture-secret", NOTION_KEY: secret,
   NOTION_REDIRECT_URI: origin + "/api/notion/callback",
 }, upstream: `
@@ -76,6 +78,136 @@ const start = () => startWebRuntime({ origin, bindings: {
     throw new Error('Read wandered outside the explicit page or native child tree');
   }
 ` });
+
+test("Notion consent survives Access and Notion navigations without relaxing Origin checks", { timeout: 15_000 }, async t => {
+  const runtime = await start(new URL("./notion-runtime.mjs", import.meta.url));
+  t.after(runtime.stop);
+  const [alice, bob, wrongAudience] = await Promise.all([
+    runtime.assertion("alice"), runtime.assertion("bob"), runtime.assertion("alice", "wrong-audience"),
+  ]);
+  const navigation = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+  const accessReturn = { ...navigation, "Sec-Fetch-Site": "cross-site", "Cf-Access-Jwt-Assertion": alice };
+  const direct = { ...navigation, "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1" };
+  const request = (path: string | URL, headers: Record<string, string>, method = "GET") =>
+    runtime.fetch(path, { method, redirect: "manual", headers });
+  const noCors = (response: Awaited<ReturnType<typeof request>>) => {
+    for (const name of ["Origin", "Methods", "Headers", "Credentials"]) {
+      assert.equal(response.headers.get("Access-Control-Allow-" + name), null);
+    }
+  };
+
+  // The edge handles login. An unauthenticated request reaching the Worker still fails closed.
+  assert.equal((await request(connectPath, direct)).status, 401);
+  const first = await request(connectPath, { ...direct, "Cf-Access-Jwt-Assertion": alice });
+  assert.equal(first.status, 200);
+  assert.match(await first.text(), /Connect to Notion/);
+  const screen = await request(connectPath, accessReturn); // Return from Access: no Origin on a navigation GET.
+  assert.equal(screen.status, 200);
+  noCors(screen);
+  const match = /<form method="post" action="([^"]+)">/.exec(await screen.text());
+  assert.ok(match);
+  const [, formAction] = match;
+  assert.equal(formAction, connectPath);
+  const policy = screen.headers.get("Referrer-Policy");
+  // Fetch's Origin-header algorithm makes a no-referrer navigation POST opaque even on its own origin.
+  const form = { ...navigation, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-User": "?1",
+    "Content-Type": "application/x-www-form-urlencoded", "Cf-Access-Jwt-Assertion": alice };
+  const deniedPost = async (headers: Record<string, string>, status: number) => {
+    const response = await request(formAction, headers, "POST");
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("Location"), null);
+    assert.equal(response.headers.getSetCookie().length, 0);
+    noCors(response);
+    return response;
+  };
+  assert.deepEqual(await (await deniedPost({ ...form, Origin: "null" }, 403)).json(), { error: "Origin denied." });
+  await deniedPost(form, 403);
+  await deniedPost({ ...form, Origin: origin, "Cf-Access-Jwt-Assertion": wrongAudience }, 401);
+  await deniedPost({ ...form, Origin: "https://untrusted.test", "Sec-Fetch-Site": "cross-site" }, 403);
+
+  async function submitForm() {
+    const begin = await request(formAction, { ...form, Origin: policy === "no-referrer" ? "null" : origin,
+      ...(policy === "same-origin" && { Referer: origin + connectPath }) }, "POST");
+    assert.equal(begin.status, 303, `Form navigation POST under Referrer-Policy: ${policy}`);
+    assert.equal(policy, "same-origin");
+    assert.equal(begin.headers.get("Referrer-Policy"), "no-referrer");
+    noCors(begin);
+    const authorize = new URL(begin.headers.get("Location")!);
+    assert.equal(authorize.origin, "https://api.notion.com");
+    assert.equal(authorize.pathname, "/v1/oauth/authorize");
+    const callback = new URL(authorize.searchParams.get("redirect_uri")!);
+    assert.equal(callback.href, origin + callbackPath);
+    const state = authorize.searchParams.get("state")!;
+    assert.match(state, /^[a-f0-9-]{36}$/);
+    const nonce = "vicjam_notion_state=" + state;
+    // The cookie stays off the Notion host; Lax allows it on the cross-site top-level callback GET.
+    assert.deepEqual(begin.headers.getSetCookie(), [`${nonce}; Max-Age=300; Path=/api/notion/; HttpOnly; SameSite=Lax; Secure`]);
+    callback.search = new URLSearchParams({ state, code: "alice" }).toString();
+    return { callback, nonce };
+  }
+
+  function assertReturn(response: Awaited<ReturnType<typeof request>>) {
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("Location"), connectPath);
+    assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+    noCors(response);
+  }
+  async function deniedCallback(url: string | URL, headers: Record<string, string>) {
+    const response = await request(url, headers);
+    assertReturn(response);
+    assert.ok(response.headers.getSetCookie().every(cookie => cookie.startsWith("vicjam_notion_state=; Max-Age=0;")));
+  }
+
+  const expired = await submitForm();
+  const { NOTION_READERS } = await runtime.bindings<{
+    NOTION_READERS: { getByName(name: string): { expirePendingState(): Promise<void> } };
+  }>();
+  const { iss, sub } = decodeJwt(alice);
+  const owner = createHash("sha256").update(JSON.stringify([iss, sub])).digest("hex");
+  await NOTION_READERS.getByName(owner).expirePendingState();
+  // Even if a client resends the expired cookie, Worker-side expiry blocks the exchange.
+  await deniedCallback(expired.callback, { ...accessReturn, Cookie: expired.nonce });
+
+  const { callback, nonce } = await submitForm();
+  const callbackHeaders = { ...accessReturn, Cookie: nonce };
+  const missing = new URL(callback);
+  missing.searchParams.delete("state");
+  const invalid = new URL(callback);
+  invalid.searchParams.set("state", "invalid");
+  await deniedCallback(missing, callbackHeaders);
+  await deniedCallback(invalid, callbackHeaders);
+  await deniedCallback(callback, accessReturn); // Another browser lacks the nonce cookie.
+  await deniedCallback(callback, { ...callbackHeaders, "Cf-Access-Jwt-Assertion": bob });
+  await deniedCallback(callback, { ...callbackHeaders, "Cf-Access-Jwt-Assertion": "invalid" });
+  await deniedCallback(new URL(callback.pathname + callback.search, "https://other.vicjam.test"), callbackHeaders);
+  assert.equal((await request(new URL(connectPath, "https://other.vicjam.test"), accessReturn)).status, 503);
+
+  for (const source of ["null", "https://untrusted.test"]) {
+    const headers = { ...callbackHeaders, Origin: source };
+    for (const response of [await request(connectPath, headers), await request(callback, headers),
+      await request(callback, { ...headers, "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" }),
+      await request(callbackPath, { ...headers, "Access-Control-Request-Method": "GET" }, "OPTIONS"),
+      await request("/api/desktop-session", headers)]) {
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.getSetCookie().length, 0);
+      noCors(response);
+    }
+  }
+  assert.equal((await request(callback, { ...callbackHeaders, Origin: origin }, "PUT")).status, 405);
+  const exchanges = async () => (await (await runtime.upstream("/counts")).json() as { exchangeCount: number }).exchangeCount;
+  assert.equal(await exchanges(), 0);
+
+  const returned = await request(callback, callbackHeaders); // Notion redirect: no Origin, with the nonce.
+  assertReturn(returned);
+  const [clear, session] = returned.headers.getSetCookie();
+  assert.equal(clear, "vicjam_notion_state=; Max-Age=0; Path=/api/notion/; HttpOnly; SameSite=Lax; Secure");
+  assert.match(session, /^vicjam_notion=[^;]+; Max-Age=28800; Path=\/api\/notion\/; HttpOnly; SameSite=Lax; Secure$/);
+  const connected = await request(returned.headers.get("Location")!, { ...accessReturn, Cookie: session.split(";")[0] });
+  assert.equal(connected.status, 200);
+  assert.match(await connected.text(), /Connected\. Return to your board/);
+  await deniedCallback(callback, callbackHeaders); // Match the old cookie again to prove Worker state was consumed.
+  assert.equal(await exchanges(), 1);
+});
 
 test("Notion OAuth and board reads isolate readers, references, permissions and native content", { timeout: 40_000 }, async t => {
   const runtime = await start();
