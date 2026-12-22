@@ -1,5 +1,8 @@
 import { boardService, BoardServiceError, newOwnerToken } from "./cloud.ts";
-import type { Board } from "./model.ts";
+import { createBoard, imageIds, type Board } from "./model.ts";
+import { localImage } from "./images.ts";
+
+export type ImageUpload = { id: string; state: "uploading" | "failed" };
 
 // Fragments stay out of HTTP requests. The caller never chooses the service origin.
 export function parseReview(hash: string) {
@@ -40,7 +43,7 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     }
   }
 
-  async function publish(board: Board, current: Published | null) {
+  async function publish(board: Board, current: Published | null, progress?: (upload?: ImageUpload) => void) {
     if (board.id !== id) throw new Error("Board changed. Open Share again.");
     const latest = await active();
     if (latest?.url !== current?.url || latest?.revision !== current?.revision) {
@@ -49,6 +52,13 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     const data = read() ?? { owner: newOwnerToken() };
     // Save the owner credential before any upload, even if the response gets lost.
     remember(data);
+    const images = imageIds(board);
+    if (images.size && data.revision === undefined) {
+      // Reserve an owner-only room. No viewer gets the snapshot until every image exists.
+      await service.create(createBoard("Untitled", id), data.owner);
+      data.revision = 0;
+      remember(data);
+    }
     if (data.revision === undefined) {
       await service.create(board, data.owner);
     } else {
@@ -57,6 +67,18 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
         if (saved.revision !== data.revision || board.revision <= saved.revision) {
           throw new Error("The saved board changed. Save a local copy and reopen before publishing.");
         }
+        const existing = imageIds(saved);
+        for (const asset of images) {
+          if (existing.has(asset)) continue;
+          progress?.({ id: asset, state: "uploading" });
+          try {
+            await service.uploadImage(id, data.owner, asset, await localImage(asset));
+          } catch {
+            progress?.({ id: asset, state: "failed" });
+            throw new Error("Image upload failed. Retry or remove the image. Your draft is unchanged.");
+          }
+        }
+        progress?.();
         await service.save(board, data.owner, saved.revision, crypto.randomUUID());
       }
     }
@@ -85,7 +107,8 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
   }
   return {
     active,
-    publish: (board: Board, current: Published | null) => exclusive(() => publish(board, current)),
+    publish: (board: Board, current: Published | null, progress?: (upload?: ImageUpload) => void) =>
+      exclusive(() => publish(board, current, progress)),
     revoke: () => exclusive(revoke),
   };
 }

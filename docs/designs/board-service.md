@@ -55,6 +55,16 @@ Cancel or close Share while waiting to stop pairing. A failed attempt or two min
 
 For a bundled local rehearsal, build with `VIC_JAM_LOCAL_SHARING=1 npm --prefix app run tauri -- build --debug --bundles deb` (use `app` on macOS). From `worker/` run `npx wrangler dev --local --ip 127.0.0.1 --port 8757 --var LOCAL_AUTH:loopback`. Only debug builds accept this switch, which pins pairing to `http://127.0.0.1:8757`. The local override cannot demonstrate production identity. Production pairing requires deploying the matching main site first.
 
+### Images
+
+Paste validates PNG or JPEG before decoding, then writes a normalized PNG to IndexedDB. Source and converted image are capped at 8 MiB, 8192 pixels per side and 16,777,216 pixels total. The JSON retains only an `assetId` and normal node properties. A missing local image is shown in place, not dropped.
+
+Publishing first reserves an owner-only room if needed. `PUT /api/boards/:id/images/:assetId` accepts a PNG matching its digest. The paired desktop relay base64-encodes this separate request for its text channel; the browser sends binary bytes. SQLite stores immutable chunks in the board room. Retry reuses the same digest. A revision with missing images cannot replace the published snapshot. Old chunks remain for undo and retries; garbage collection is deferred.
+
+`GET` on the same route checks the owner grant or the **current** viewer grant and published image membership on each request. Responses are `no-store`. Reviewers fetch with the grant, never via local draft storage or a public URL. Revocation denies future requests; it cannot recall downloaded pixels.
+
+After building the app and installing Worker dependencies, `npm --prefix app run test:images` exercises a synthetic paste through review and revocation on a disposable local Worker.
+
 ### Local development
 
 From the repo root use Node 24, the checked-in lockfiles and local bindings. Build the web assets before starting Wrangler. The [Wrangler configuration](../../worker/wrangler.jsonc) is the single project configuration. The [Cloudflare CLI](https://developers.cloudflare.com/cf/wrangler/) inspect script searches local command metadata and prints the namespace list schema without calling an account.
