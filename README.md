@@ -16,6 +16,8 @@ Click a section title to [write its notes](docs/verification/notes.png) beside t
 
 [Writing and switching sections](docs/verification/notes-flow.gif) · [Night](docs/verification/notes-dark.png) · [Narrow layout](docs/verification/notes-narrow.png) · [Review link](docs/verification/notes-review.png) · [Edited in two tabs](docs/verification/notes-conflict.png)
 
+Choose [**Export ZIP**](docs/verification/section-markdown/sidebar.png) in the notes sidebar to download the section PNG and a [Markdown file](docs/verification/section-markdown/validation.md) that shows the diagram first, followed by your notes. Extract into a new folder and keep the two files together when moving them into a repository. The ZIP works without hosting or clipboard permissions. If the notes reference an unavailable image, an unbundled file, or a private review link, export stops without changing your notes.
+
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 
 Press **Y** for [detective-board yarn](docs/verification/yarn-flow.gif). Drag from any spot on an element to any other: the pins stay at those spots as elements move and resize. Drop near the middle of a side to dock there instead. Drag a pin to move or reattach it, and select the thread to recolor it or switch to an ordinary route. Turn off **Yarn physics** in Settings to keep yarn still. Your system’s reduced motion setting does the same.

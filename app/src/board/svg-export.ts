@@ -31,6 +31,13 @@ async function embeddedPng(asset: string) {
   const bytes = await (await localImage(asset)).arrayBuffer();
   pngSize(bytes);
   if (await imageId(bytes) !== asset) throw new Error("Image does not match the board asset.");
+  // SVG may still load successfully when the browser silently drops an undecodable image.
+  if (typeof createImageBitmap === "function") {
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" })).catch(() => {
+      throw new Error("Could not decode an image in this section.");
+    });
+    image.close();
+  }
   const data = new Uint8Array(bytes);
   let binary = "";
   for (let i = 0; i < data.length; i += 32768) binary += String.fromCharCode(...data.subarray(i, i + 32768));

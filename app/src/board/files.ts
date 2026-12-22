@@ -41,7 +41,7 @@ export function fileName(title: string, extension: ".vicjam.json" | ".svg" | ".p
 export async function downloadFile(name: string, contents: string | Blob) {
   if (isTauri()) {
     if (typeof contents === "string") return invoke<boolean>("save_board_file", { name, contents });
-    return invoke<boolean>("save_png_file", await contents.arrayBuffer(), {
+    return invoke<boolean>("save_binary_export", await contents.arrayBuffer(), {
       headers: { "x-file-name": encodeURIComponent(name) },
     });
   }

@@ -86,41 +86,51 @@ fn save_as(
     Ok(true)
 }
 
-fn png_name(header: &str) -> Result<String, String> {
+fn binary_export(
+    header: &str,
+    bytes: &[u8],
+) -> Result<(String, (&'static str, &'static str)), String> {
     let name = percent_encoding::percent_decode_str(header)
         .decode_utf8()
-        .map_err(|_| "Invalid PNG filename.")?;
-    let stem = name.strip_suffix(".png").ok_or("Invalid PNG extension.")?;
+        .map_err(|_| "Invalid export filename.")?;
+    let (stem, ext) = name
+        .rsplit_once('.')
+        .ok_or("Missing export file extension.")?;
     if stem.is_empty()
         || stem.len() > 240
         || !stem
             .chars()
             .all(|c| c.is_alphanumeric() || "_ -".contains(c))
     {
-        return Err("Invalid PNG filename.".into());
+        return Err("Invalid export filename.".into());
     }
-    Ok(name.into_owned())
+    let filter = match ext {
+        "png" if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() <= 72 * 1024 * 1024 => {
+            ("PNG image", "png")
+        }
+        "zip" if bytes.starts_with(b"PK\x03\x04") && bytes.len() <= 89 * 1024 * 1024 => {
+            ("Markdown and PNG bundle", "zip")
+        }
+        _ => return Err("Invalid or oversized PNG or ZIP export.".into()),
+    };
+    Ok((name.into_owned(), filter))
 }
 
 #[tauri::command]
-pub async fn save_png_file(
+pub async fn save_binary_export(
     app: tauri::AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<bool, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Expected PNG bytes.".into());
+        return Err("Expected PNG or ZIP bytes.".into());
     };
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() > 72 * 1024 * 1024 {
-        return Err("Invalid or oversized PNG.".into());
-    }
-    let name = png_name(
-        request
-            .headers()
-            .get("x-file-name")
-            .and_then(|h| h.to_str().ok())
-            .unwrap_or("Section.png"),
-    )?;
-    save_as(app, name, bytes, ("PNG image", "png"))
+    let header = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|h| h.to_str().ok())
+        .ok_or("Missing export filename.")?;
+    let (name, filter) = binary_export(header, bytes)?;
+    save_as(app, name, bytes, filter)
 }
 
 #[cfg(test)]
@@ -149,18 +159,26 @@ mod tests {
     }
 
     #[test]
-    fn png_suggestions_are_names_not_paths() {
-        assert_eq!(png_name("Flow%20%C3%A9.png").unwrap(), "Flow é.png");
+    fn binary_exports_check_suggested_names_and_match_the_format() {
+        let png = b"\x89PNG\r\n\x1a\n";
+        let zip = b"PK\x03\x04";
+        assert_eq!(
+            binary_export("Flow%20%C3%A9.png", png).unwrap().0,
+            "Flow é.png"
+        );
+        assert_eq!(binary_export("validation.zip", zip).unwrap().1.1, "zip");
         for invalid in [
-            "..%2Fboard.png",
-            "a%5Cb.png",
-            "C%3Aimage.png",
+            "..%2Fboard.zip",
+            "a%5Cb.zip",
+            "C%3Aimage.zip",
             "a.json",
-            ".png",
-            "a%00.png",
+            ".zip",
+            "a%00.zip",
         ] {
-            assert!(png_name(invalid).is_err());
+            assert!(binary_export(invalid, zip).is_err());
         }
+        assert!(binary_export("validation.zip", png).is_err());
+        assert!(binary_export("validation.png", zip).is_err());
     }
 
     #[test]

@@ -28,6 +28,9 @@
 .notes nav button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .jam .notes .iu-button[data-icon-only] { width:28px; min-width:28px; height:28px; padding:0; flex:none }
+.jam .notes .notes-export { flex:none; margin-inline:4px; white-space:nowrap }
+.notes-export-error { margin:0; padding:8px 20px; border-top:1px solid var(--iu-state-warning); color:var(--iu-text-1); background:var(--iu-state-warning-wash); font-size:13px }
+.notes footer > :last-child { white-space:nowrap }
 .jam .notes .notes-tools { border:0; border-top:1px solid var(--jam-divider); padding:5px 8px; background:none; height:auto; min-height:0 }
 .jam .notes-tools .iu-toolbar-start { gap:2px; flex-wrap:wrap }
 .jam .notes-tools .iu-toolbar-separator { align-self:center; height:18px; margin:0 5px; background:var(--jam-divider) }
