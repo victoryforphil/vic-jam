@@ -16,7 +16,7 @@ The [Worker](../../worker/src/index.ts) serves the built web assets and routes `
 - Creation requires a [verified Cloudflare Access assertion](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/). Configure the trusted team slug in `ACCESS_TEAM` and application audience in `ACCESS_AUDIENCE`. The Worker checks signature, issuer, audience, subject and expiry. Missing configuration denies creation. A loopback-only development override is passed explicitly by the dev script.
 - Create a fresh random owner token for each board before sending the first request. The caller must retain that token separately from the document. Losing it loses access. Never put it in a file export, URL, log, screenshot or build variable. The service stores its SHA-256 digest. Owner reads and saves require the matching token even for an authenticated creator. Unknown and inaccessible boards return the same denial.
 - An edit can span several local revisions. Save the full validated snapshot with the last acknowledged revision as the baseline. A single synchronous transaction updates the snapshot and saves an idempotency receipt. The last 64 request IDs retain their input fingerprints. Repeating the same request returns its original acknowledgement, even if the board has since changed. A different payload under a retained request ID fails. An evicted retry fails the stale revision check.
-- No user-controlled credential is accepted as a service origin. Both clients use the same [client library](../../app/src/board/cloud.ts). The default is same-origin. For a separate client build, set `VITE_BOARD_SERVICE_ORIGIN` to an approved HTTPS origin or a loopback development origin, with no trailing slash. Cross-origin requests are limited to the explicit Tauri and local Vite origins in the Worker. Keep the native CSP limited to the selected host. Never connect an untrusted PR preview to real board storage.
+- Both clients use the same [client library](../../app/src/board/cloud.ts). Production requests are same-origin. Only loopback development accepts the explicit Tauri and Vite origins. Never connect a PR preview to real board storage.
 
 ## Interfaces
 
@@ -44,6 +44,16 @@ Reviewers need both site access and the link. Sign in to the protected site firs
 The owner profile keeps its credentials in separate local storage scoped by service and board. A portable file contains only the board. Revoke links before clearing profile data, since losing the owner token also loses the ability to manage that link. The viewer can pan, zoom, fit and change appearance. It bypasses draft loading and autosave, so a review cannot replace an unrelated local board.
 
 [Owner controls](../verification/share-link.png) · [Review](../verification/review-link.png) · [Narrow screen](../verification/review-narrow.png) · [Revoked](../verification/review-revoked.png)
+
+### Pair a desktop session
+
+The packaged app on macOS and Linux opens `https://jam.victoryfor.dev/desktop` via the system browser. Linux requires `xdg-open`. Use a browser that permits a user-initiated loopback popup and preserves its opener. Windows is not supported for pairing. The browser must already be eligible for the site's Cloudflare Access policy. Complete any identity or consent prompts yourself. The code from **Share → Sign in** identifies a random loopback port and a single-use secret. Never send it to a reviewer.
+
+The browser checks `GET /api/desktop-session` using the same verified Access assertion required for creation. The popup talks to its exact opener and origin using `postMessage` and to the app over a same-origin loopback WebSocket. The app checks Host, Origin and the code, then stops listening. Only board API requests cross the session. Access cookies stay in the browser. Board grants and explicitly published content pass through the trusted browser in memory. API redirects are errors. There is no remote WebView or added shell permission.
+
+Cancel or close Share while waiting to stop pairing. A failed attempt or two minutes ends pairing. **Sign out**, disconnecting the browser, quitting or one hour ends a connected session. An expired Access login interrupts the next request. Reconnect via Share and check the link before retrying a write. Signing out keeps local owner grants and does not sign out of the browser or revoke a link.
+
+For a bundled local rehearsal, build with `VIC_JAM_LOCAL_SHARING=1 npm --prefix app run tauri -- build --debug --bundles deb` (use `app` on macOS). From `worker/` run `npx wrangler dev --local --ip 127.0.0.1 --port 8757 --var LOCAL_AUTH:loopback`. Only debug builds accept this switch, which pins pairing to `http://127.0.0.1:8757`. The local override cannot demonstrate production identity. Production pairing requires deploying the matching main site first.
 
 ### Local development
 
@@ -84,4 +94,4 @@ Full snapshots simplify conditional saves. The 1 MiB service bound intentionally
 
 ## Current status
 
-Local service and client tests pass, including process restart, duplicate retry, concurrent saves, malformed data, denial and offline recovery. [Verification screenshot](../verification/board-service.png). The client has no embedded production credentials. Sharing requires the board service. Static PR previews have no bindings. Loopback links only work on the same machine. Production desktop use requires an approved origin, matching CSP and Access enrollment. The checks above run locally and leave the live Access tenant unchanged.
+Local service and client tests cover process restart, duplicate retry, concurrent saves, malformed data, denial and offline recovery. [Verification screenshot](../verification/board-service.png). Static PR previews have no bindings. Loopback links only work on the same machine. The checks above leave the live Access tenant unchanged.

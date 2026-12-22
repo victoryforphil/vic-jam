@@ -81,14 +81,20 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
     const headers = new Headers({ "Cache-Control": "no-store", "Vary": "Origin" });
-    if (origin && origin !== new URL(request.url).origin) {
-      if (!localClients.has(origin)) return Response.json({ error: "Origin denied." }, { status: 403, headers });
+    const url = new URL(request.url);
+    if (origin && origin !== url.origin) {
+      if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname) || !localClients.has(origin)) {
+        return Response.json({ error: "Origin denied." }, { status: 403, headers });
+      }
       headers.set("Access-Control-Allow-Origin", origin);
       headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
       headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     try {
+      if (url.pathname === "/api/desktop-session" && request.method === "GET") {
+        return new Response(null, { status: await mayCreate(request, env) ? 204 : 403, headers });
+      }
       const { status, ...data } = await route(request, env);
       return Response.json(data, { status, headers });
     } catch {

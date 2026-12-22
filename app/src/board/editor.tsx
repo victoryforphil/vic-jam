@@ -101,6 +101,7 @@ export function Editor({ review }: { review?: Board }) {
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
+  const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
@@ -779,6 +780,7 @@ export function Editor({ review }: { review?: Board }) {
         <Button
           variant="ghost"
           aria-label="Share"
+          ref={shareButton}
           title="Share for review"
           aria-expanded={share}
           onClick={() => setShare(!share)}
@@ -789,7 +791,10 @@ export function Editor({ review }: { review?: Board }) {
         <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} close={() => setShare(false)} save={doc.save} />}
+      {!review && share && <SharePanel key={board.id} board={board} close={() => {
+        setShare(false);
+        shareButton.current?.focus();
+      }} save={doc.save} />}
 
       <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
         <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>

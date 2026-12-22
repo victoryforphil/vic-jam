@@ -1,5 +1,8 @@
 import { Copy, Eye, Link2, Link2Off, LockKeyhole, RefreshCw, Waypoints, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { boardService } from "./cloud";
+import { localOrigin, mainOrigin } from "./desktop-request";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, useAppearance } from "./appearance";
 import { sharing, type Published } from "./sharing";
@@ -22,6 +25,107 @@ export function ReviewBar({ board }: { board: Board }) {
 }
 
 export function SharePanel({ board, close, save }: { board: Board; close: () => void; save: () => void }) {
+  const desktop = isTauri() && !(import.meta.env.DEV && import.meta.env.VITE_BOARD_SERVICE_ORIGIN === "http://127.0.0.1:8791");
+  const [session, setSession] = useState(desktop ? "checking" : "web");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+  const generation = useRef(0);
+  const starting = useRef(false);
+  const connected = session.startsWith("http");
+  const waiting = session === "waiting";
+
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    async function check() {
+      const before = generation.current;
+      const value = await invoke<string>("sharing_status").catch(() => "expired");
+      if (!active || starting.current || before !== generation.current) return;
+      pending.current = value === "waiting";
+      if (!pending.current) setCode("");
+      setSession(value);
+    }
+    void check();
+    const timer = setInterval(check, 1000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      generation.current++;
+      if (pending.current && !starting.current) void invoke("stop_sharing");
+    };
+  }, [desktop]);
+
+  async function signIn() {
+    const attempt = ++generation.current;
+    starting.current = true;
+    pending.current = true;
+    setSession("waiting");
+    setError("");
+    try {
+      const value = await invoke<string>("start_sharing");
+      if (generation.current !== attempt) await invoke("stop_sharing");
+      else setCode(value);
+    } catch {
+      pending.current = false;
+      setSession("");
+      setError("Could not open the browser. Check your default browser and try again.");
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function disconnect() {
+    generation.current++;
+    await invoke("stop_sharing");
+    pending.current = false;
+    setCode("");
+    setSession("");
+  }
+
+  return (
+    <aside className="surface share" aria-label="Sharing" onKeyDown={event => {
+      event.stopPropagation();
+      if (event.key === "Escape") close();
+    }}>
+      <div className="share-row">
+        <LockKeyhole size={16} />
+        <strong>Share for review</strong>
+        <Button autoFocus variant="ghost" aria-label="Close sharing" onClick={close}><X /></Button>
+      </div>
+      {session === "checking" ? <p role="status">Checking session…</p> : desktop && !connected ? <>
+        <p role="status">{waiting ? "Waiting for your browser. Enter this code within two minutes:"
+          : session === "expired" ? "Sharing session ended. Sign in again to manage links."
+          : "Sign in through your browser to create or manage a review link."}</p>
+        {code && <input className="pair-code" aria-label="Pairing code" readOnly value={code}
+          onFocus={event => event.target.select()} />}
+        <p>Signing in never publishes edits. Drawing and JSON files work without signing in.</p>
+        {waiting
+          ? <Button onClick={disconnect}>Cancel</Button>
+          : <Button variant="primary" onClick={signIn}>{session === "expired" || error ? "Sign in again" : "Sign in"}</Button>}
+        {error && <p role="alert">{error}</p>}
+      </> : <>
+        <ShareControls board={board} origin={connected ? session : undefined} />
+        {connected && <div className="share-file">
+          <span role="status">{session === localOrigin ? "Local session" : "Desktop connected"}</span>
+          <Button variant="ghost" onClick={disconnect}>Sign out</Button>
+        </div>}
+      </>}
+      <div className="share-file">
+        <span>Editable JSON</span>
+        <Button variant="ghost" onClick={() => { close(); save(); }}>Save a copy</Button>
+      </div>
+    </aside>
+  );
+}
+
+async function relay(body: string) {
+  const reply = JSON.parse(await invoke<string>("sharing_request", { body }));
+  return new Response(reply.body, { status: reply.status });
+}
+
+function ShareControls({ board, origin }: { board: Board; origin?: string }) {
+  const access = () => sharing(board.id, origin ? boardService(origin, relay) : undefined);
   const [published, setPublished] = useState<Published | null>(null);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
@@ -44,8 +148,8 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
   }
 
   useEffect(() => {
-    void run(() => sharing(board.id).active());
-  }, [board.id]);
+    void run(() => access().active());
+  }, [board.id, origin]);
 
   async function copy(url: string) {
     try {
@@ -60,19 +164,14 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
   const blank = !board.nodes.length && !board.revision;
   const changed = published && published.revision !== board.revision;
   return (
-    <aside className="surface share" aria-label="Sharing" onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === "Escape") close();
-    }}>
-      <div className="share-row">
-        {published ? <Link2 size={17} /> : <LockKeyhole size={16} />}
-        <strong>{published ? "Read-only link" : "Share for review"}</strong>
-        <Button variant="ghost" aria-label="Close sharing" onClick={close}><X /></Button>
-      </div>
+    <>
+      {published && <p className="share-row"><Link2 size={17} /> Read-only link</p>}
       <p>
-        {published
-          ? "Anyone with site access and this link can view revision " + published.revision + "."
-          : "Only you can edit. Create a link to let anyone with site access view revision " + board.revision + "."}
+        {origin === mainOrigin || location.origin === mainOrigin
+          ? `Site access is owner-only. ${published ? "This link shows revision " + published.revision : "Create a read-only link to revision " + board.revision}.`
+          : published
+            ? "Anyone with site access and this link can view revision " + published.revision + "."
+            : "Only you can edit. Create a link to let anyone with site access view revision " + board.revision + "."}
         {" "}Edits stay local until you publish updates.
       </p>
       {!published && blank && <p>Add a shape or name the board first.</p>}
@@ -80,7 +179,7 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
       <div className="share-actions">
         {(!published || changed) && (
           <Button variant="primary" disabled={busy || blank} onClick={() =>
-            void run(() => sharing(board.id).publish(board, published), published ? "Update published." : "Link ready.")
+            void run(() => access().publish(board, published), published ? "Update published." : "Link ready.")
           }>
             {!published ? "Create link" : "Publish revision " + board.revision}
           </Button>
@@ -91,7 +190,7 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
               <Copy /> Copy link
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => void run(async () => {
-              await sharing(board.id).revoke();
+              await access().revoke();
               return null;
             }, "Link revoked. Previously opened copies may remain visible.")}>
               <Link2Off /> Revoke
@@ -104,10 +203,6 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
       {fallback && published && (
         <input aria-label="Review link" readOnly autoFocus onFocus={event => event.target.select()} value={published.url} />
       )}
-      <div className="share-file">
-        <span>Editable JSON</span>
-        <Button variant="ghost" onClick={() => { close(); save(); }}>Save a copy</Button>
-      </div>
-    </aside>
+    </>
   );
 }
