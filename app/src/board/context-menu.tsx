@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { CreateMenu, type Create } from "./create-menu";
+import { runMenuMnemonic } from "./create-shortcuts";
 import type { Point } from "./geometry";
 import "./context-menu.css";
 
@@ -19,8 +20,9 @@ function place(at: number, size: number, viewport: number) {
   return Math.max(8, Math.min(end, at <= end ? at : at - size));
 }
 
-export function ContextMenu({ at, label, actions, create, close }: {
+export function ContextMenu({ at, label, actions, create, keyboard, close }: {
   at: Point;
+  keyboard?: boolean;
   label: string;
   actions: Action[];
   create?: Create;
@@ -41,6 +43,8 @@ export function ContextMenu({ at, label, actions, create, close }: {
   }, [at, drilled]);
 
   function keyDown(event: React.KeyboardEvent<HTMLElement>) {
+    // Modified shortcuts belong to the application, not to Create mnemonics.
+    if (create && (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing)) return;
     event.stopPropagation();
     const { key, currentTarget } = event;
     if (key === "Escape" || key === "Tab") {
@@ -48,11 +52,15 @@ export function ContextMenu({ at, label, actions, create, close }: {
       close();
       return;
     }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
-    event.preventDefault();
     // A flyout and the submenu openers are not rows of this menu.
     const items = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>("button:not(.create-arrow)"))
       .filter(item => item.closest(".context-menu") === currentTarget);
+    if (create && runMenuMnemonic(event.nativeEvent, items)) {
+      event.preventDefault();
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key) || !items.length) return;
+    event.preventDefault();
     const index = items.indexOf(event.target as HTMLButtonElement);
     const step = key === "ArrowDown" ? 1 : -1;
     const next = key === "Home" ? 0 : key === "End" ? items.length - 1 : (index + step + items.length) % items.length;
@@ -61,7 +69,11 @@ export function ContextMenu({ at, label, actions, create, close }: {
 
   return (
     <div ref={menu} className="surface context-menu" role="menu" aria-label={label}
+      data-create={create ? "" : undefined} data-keyboard={keyboard ? "" : undefined}
       onContextMenu={event => event.preventDefault()}
+      onKeyDownCapture={event => { if (create && !event.nativeEvent.isComposing) event.currentTarget.dataset.keyboard = ""; }}
+      onPointerDown={event => { if (create) delete event.currentTarget.dataset.keyboard; }}
+      onPointerMove={event => { if (create && event.pointerType === "mouse") delete event.currentTarget.dataset.keyboard; }}
       onKeyDown={keyDown}
     >
       {create && <CreateMenu create={create} drilled={drilled} setDrilled={setDrilled} close={close} keyDown={keyDown} />}

@@ -81,6 +81,7 @@ import { NotionCard, NotionCardActions } from "./notion-card";
 import { linkNotion } from "./notion-client";
 import { ContextMenu } from "./context-menu";
 import type { CreateCategory, CreateEntry } from "./create-menu";
+import { SpaceTap } from "./create-shortcuts";
 import { rememberCreated } from "./create-preference";
 import { downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
@@ -214,6 +215,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     route: BoardEdge["route"];
   }>();
   const [space, setSpace] = useState(false);
+  const spaceTap = useRef(new SpaceTap());
   const [fillPreview, setFillPreview] = useState<string>();
   const [upload, setUpload] = useState<ImageUpload>();
   const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
@@ -222,6 +224,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [exportAction, setExportAction] = useState<ExportAction>();
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
+  const createPointer = useRef<Point>(undefined);
   const [notes, setNotes] = useState("");
   const [hoveredSection, setHoveredSection] = useState<string>();
   const pendingNotes = useRef<number | undefined>(undefined);
@@ -230,7 +233,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // The notes panel narrows the canvas, so measure it rather than the window.
   const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
-  const [context, setContext] = useState<{ at: Point; world: Point; origin: HTMLElement | SVGElement }>();
+  const [context, setContext] = useState<{
+    at: Point; world: Point; origin: HTMLElement | SVGElement; keyboard: boolean; createOnly: boolean;
+  }>();
   const [ghost, setGhost] = useState<CreateEntry>();
   const drawings = useMemo(() => new Map(board.customDrawings?.map(drawing => [drawing.id, drawing])), [board.customDrawings]);
   const connection = drag?.kind === "connect" ? drag : undefined;
@@ -613,7 +618,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
   const otherRoutes = (["straight", "bent", "yarn"] as const).filter(route => route !== edge?.route);
 
-  function showContext(id: string | undefined, at: Point, origin: HTMLElement | SVGElement) {
+  function showContext(id: string | undefined, at: Point, origin: HTMLElement | SVGElement,
+    keyboard = false, createOnly = false) {
     endDrag();
     setPicker(undefined);
     setHelp(undefined);
@@ -623,7 +629,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       setLibrary(undefined);
       setLibraryOrigin(undefined);
     }
-    setContext({ at, world: local(at, cam), origin });
+    setContext({ at, world: local(at, cam), origin, keyboard, createOnly });
+  }
+
+  function rememberCreatePoint(event: Pointer | React.MouseEvent) {
+    const at = point(event);
+    if (canvas.current?.contains(document.elementFromPoint(at.x, at.y))) createPointer.current = at;
+  }
+
+  function createPoint(el: HTMLDivElement) {
+    const at = createPointer.current;
+    if (at && el.contains(document.elementFromPoint(at.x, at.y))) return at;
+    const rect = el.getBoundingClientRect();
+    const notesTop = noted && !besideCanvas() ? el.parentElement?.querySelector(".notes")?.getBoundingClientRect().top : undefined;
+    return { x: rect.left + rect.width / 2, y: (rect.top + (notesTop ?? rect.bottom)) / 2 };
   }
 
   function cancelNotesClick() {
@@ -681,14 +700,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
   }
 
-  function startConnection(route: "straight" | "yarn", at: Point, node?: BoardNode, done?: () => void) {
-    const start = local(at, cam);
+  function startConnection(route: "straight" | "yarn", start: Point, node?: BoardNode, done?: () => void) {
     choose();
-    setPos(at);
+    setPos({ x: cam.x + start.x * cam.zoom, y: cam.y + start.y * cam.zoom });
     setDrag({ kind: "connect", start, fixed: endpointAt(node, start, cam.zoom, route), route, quick: true, grip: zero, done });
   }
 
-  function createCategories({ at, world: origin }: NonNullable<typeof context>, node?: BoardNode): CreateCategory[] {
+  function createItems({ world: origin }: NonNullable<typeof context>, node?: BoardNode): (CreateCategory | CreateEntry)[] {
     const shapeEntry = (type: string, name?: string, category?: string): CreateEntry => {
       const draft = draftShape(type, origin);
       const drawing = draft.drawingId && drawings.get(draft.drawingId);
@@ -704,7 +722,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {art}
         </div>,
         run: () => {
-          placeShape(type, origin, undefined, !category);
+          placeShape(type, origin, undefined, !category && type !== "section");
           if (category) rememberCreated(category, type);
         },
       };
@@ -717,22 +735,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <circle className="snap" cx={origin.x} cy={origin.y} r={5 / cam.zoom} />
           <path className="line preview" d={`M${origin.x} ${origin.y}l${64 / cam.zoom} ${-32 / cam.zoom}`} />
         </svg>,
-        run: () => startConnection(route, at, node, () => rememberCreated("lines", route)),
+        run: () => startConnection(route, origin, node, () => rememberCreated("lines", route)),
       };
     };
     const group = (id: string, label: string, types: string[]) =>
       ({ id, label, entries: types.map(type => shapeEntry(type, undefined, id)) });
     const { recents } = pickerEntries(board);
     return [
-      { id: "basic", label: "Basic", entries: [shapeEntry("box", "Rectangle", "basic"), shapeEntry("rounded-rectangle", undefined, "basic")] },
-      group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]),
+      { id: "basic", label: "Basic", mnemonic: "b", entries: [shapeEntry("box", "Rectangle", "basic"), shapeEntry("rounded-rectangle", undefined, "basic")] },
+      { ...group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]), mnemonic: "s" },
       { id: "lines", label: "Lines", entries: [lineEntry("straight", "Arrow"), lineEntry("yarn", "Yarn")] },
-      { id: "sections", label: "Sections", entries: [shapeEntry("section", "Section", "sections")] },
+      shapeEntry("section", "Section"),
       group("flowchart", "Flowchart", ["document", "predefined-process", "delay"]),
       group("callouts", "Callouts", ["speech-bubble", "note", "annotation"]),
       { id: "recents", label: "Recent shapes", browse: <History />, entries: [
         ...recents.map(item => shapeEntry(item.id, item.name)),
-        { id: ":more", label: "More shapes…", action: "More shapes…", icon: <Shapes />, run: () => {
+        { id: ":more", label: "More shapes…", mnemonic: "m", action: "More shapes…", icon: <Shapes />, run: () => {
           choose();
           setLibraryOrigin(origin);
           setLibrary("place");
@@ -742,11 +760,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   /** The actions for what is selected, as the context menu and the command palette offer them. */
-  function contextActions(at: Point) {
+  function contextActions(world: Point) {
     const starts = (["straight", "yarn"] as const).map(route => ({
       label: route === "straight" ? "Start arrow here" : "Start yarn here",
       icon: routeActions[route].icon,
-      run: () => startConnection(route, at, active),
+      run: () => startConnection(route, world, active),
     }));
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => { if (selected) edit(selected); } };
     const layers = layerCommands.map(({ order, label, key, step }, index) => ({
@@ -815,14 +833,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ] };
   }
 
-  function contextMenu(context: { at: Point; world: Point; origin: HTMLElement | SVGElement }) {
-    const { at } = context;
-    const menu = contextActions(at);
-    if (menu) return <ContextMenu at={at} label={menu.label} close={closeContext} actions={menu.actions}
-      create={menu.create && { categories: createCategories(context, menu.create), preview: setGhost }} />;
-    return <ContextMenu at={at} label="Canvas actions" close={closeContext}
-      create={{ categories: createCategories(context), preview: setGhost }} actions={
-        nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []} />;
+  function contextMenu(state: NonNullable<typeof context>) {
+    const { at, keyboard, world } = state;
+    const menu = state.createOnly ? undefined : contextActions(world);
+    const actions = menu?.actions ?? (nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []);
+    return <ContextMenu at={at} keyboard={keyboard} label={menu?.label ?? "Canvas actions"} close={closeContext} actions={actions}
+      create={(!menu || menu.create) ? { items: createItems(state, menu?.create), preview: setGhost } : undefined} />;
   }
 
   function fitSelection() {
@@ -834,7 +850,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   function openPalette() {
     cancelNotesClick();
     endDrag();
-    setContext(undefined);
+    closeContext();
     setPicker(undefined);
     setHelp(undefined);
     setPalette(true);
@@ -869,7 +885,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const notesTarget = active?.type === "section" ? active : noted;
 
     if (!review) {
-      const menu = contextActions(center());
+      const menu = contextActions(local(center(), cam));
       for (const action of menu?.actions ?? []) {
         add(actionCategories[action.label] ?? "Edit", action.label, () => { current(); action.run(); }, {
           keywords: actionAliases[action.label], icon: <action.icon />,
@@ -1035,17 +1051,44 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         if (doc.current.id === board.id) doc.setError("Could not paste image. " + reason.message);
       });
     }
+    function onBoard(target: EventTarget | null): target is HTMLElement | SVGElement {
+      return (target instanceof HTMLElement || target instanceof SVGElement) &&
+        (target === el || (el.contains(target) && target.matches(".shape, .hit")));
+    }
+    function canUseSpace(target: EventTarget | null) {
+      return onBoard(target) && !editing && !context && !picker && !library && !help && !palette &&
+        !document.querySelector("dialog[open], :popover-open, .jam [role=dialog]:not([popover], dialog), .jam .appearance-menu");
+    }
+    function inCreateMenu(target: EventTarget | null) {
+      return target instanceof Element && !!target.closest(".context-menu[data-create]");
+    }
+    function captureKey(e: KeyboardEvent) {
+      if (e.key !== " ") {
+        spaceTap.current.cancel();
+        return;
+      }
+      if (!context?.createOnly || !inCreateMenu(e.target)) return;
+      spaceTap.current.press(e, true, true, true);
+      // A late or held second Space must not click the focused Create row.
+      if (e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
     function down(e: KeyboardEvent) {
+      if (e.key === " ") {
+        if (!spaceTap.current.press(e, canUseSpace(e.target), !drag && captured.current === undefined)) return;
+        e.preventDefault();
+        if (!e.repeat) setSpace(true);
+        return;
+      }
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.altKey) return;
       const origin = e.target;
-      if (!(origin instanceof HTMLElement || origin instanceof SVGElement) || !el.contains(origin)) return;
-      const onBoard = origin === el || origin.matches(".shape, .hit");
-      if (!onBoard) return;
+      if (!onBoard(origin)) return;
       if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
-        showContext(undefined, at, origin);
+        showContext(undefined, at, origin, true);
         return;
       }
       if (e.key === "Escape" && drag) {
@@ -1117,11 +1160,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         }
         return;
       }
-      if (k === " ") {
-        e.preventDefault();
-        setSpace(true);
-        return;
-      }
       if (k === "n" && (noted || active?.type === "section")) {
         e.preventDefault();
         if (!e.repeat) openNotes(active?.type === "section" ? active.id : notes, true);
@@ -1140,23 +1178,57 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       else if (match) switchTool(match[0]);
       else choose();
     }
-    const up = (e: KeyboardEvent) => {
-      if (e.key === " ") setSpace(false);
-    };
-    const blur = () => {
+    function up(e: KeyboardEvent) {
+      if (e.key !== " ") return;
+      setSpace(false);
+      const origin = e.target;
+      if (context?.createOnly && inCreateMenu(origin)) {
+        if (spaceTap.current.release(e, origin === document.activeElement, true)) openPalette();
+        if (!e.isComposing && e.keyCode !== 229) e.preventDefault();
+        return;
+      }
+      if (!spaceTap.current.release(e, canUseSpace(origin) && origin === document.activeElement && !drag) || !onBoard(origin)) return;
+      e.preventDefault();
+      cancelNotesClick();
+      showContext(undefined, createPoint(el), origin, true, true);
+    }
+    const cancelTap = () => spaceTap.current.cancel();
+    const pointerMoved = () => spaceTap.current.pointerMoved();
+    function focusChanged(e: FocusEvent) {
+      // Opening the menu hands focus from the board to its first row, without interrupting a double tap.
+      if (onBoard(e.relatedTarget) && inCreateMenu(e.target)) return;
+      cancelTap();
+      if (!onBoard(e.target)) setSpace(false);
+    }
+    function blur() {
+      cancelTap();
       setSpace(false);
       setContext(undefined);
       endDrag();
-    };
+    }
     window.addEventListener("paste", paste);
+    window.addEventListener("keydown", captureKey, true);
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    window.addEventListener("keyup", up, true);
     window.addEventListener("blur", blur);
+    window.addEventListener("pointerdown", cancelTap, true);
+    window.addEventListener("pointermove", pointerMoved, true);
+    window.addEventListener("pointercancel", cancelTap, true);
+    window.addEventListener("wheel", cancelTap, true);
+    window.addEventListener("focusin", focusChanged);
+    document.addEventListener("visibilitychange", cancelTap);
     return () => {
       window.removeEventListener("paste", paste);
+      window.removeEventListener("keydown", captureKey, true);
       window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", blur);
+      window.removeEventListener("pointerdown", cancelTap, true);
+      window.removeEventListener("pointermove", pointerMoved, true);
+      window.removeEventListener("pointercancel", cancelTap, true);
+      window.removeEventListener("wheel", cancelTap, true);
+      window.removeEventListener("focusin", focusChanged);
+      document.removeEventListener("visibilitychange", cancelTap);
     };
   });
 
@@ -1397,10 +1469,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           const target = event.target as Element;
           if (target.closest("textarea, input, [contenteditable]")) return;
           event.preventDefault();
+          rememberCreatePoint(event);
           const id = target.closest("[data-item]")?.getAttribute("data-item") ?? "";
           showContext(id, point(event), event.currentTarget);
         }}
+        onPointerMoveCapture={event => { if (!event.buttons) createPointer.current = point(event); }}
+        onPointerUpCapture={rememberCreatePoint}
         onPointerDownCapture={event => {
+          rememberCreatePoint(event);
           if (review || (event.target as Element).closest("textarea, input, [contenteditable]")) return;
           // macOS sends a primary pointer press before a Control-click context menu.
           if (event.button === 2 || (event.button === 0 && event.ctrlKey && mac)) {

@@ -50,6 +50,7 @@ export function ShortcutHelp({ tools, close }: {
         </div>
         <div>
           {group("Edit", [
+            ["Open Create menu", "Tap Space"],
             ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
             ["Section notes", "N"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
             ["Paste image", mod, "V"], ["Frame image", "F"],
@@ -70,7 +71,8 @@ export function ShortcutHelp({ tools, close }: {
             ["Lists", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
           ])}
           {group("Board", [
-            ["Command palette", "K"], ["Command palette, too", mod, "K"], ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
+            ["Command palette", "K"], ["Command palette, too", mod, "K"], ["Command palette from Create", "Tap Space twice"],
+            ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
           ])}
         </div>
       </div>
