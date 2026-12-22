@@ -1,0 +1,188 @@
+{
+  "formatVersion": 1,
+  "id": "order-flow",
+  "title": "Order flow",
+  "revision": 0,
+  "nodes": [
+    {
+      "id": "shopper",
+      "type": "symbol",
+      "x": 88,
+      "y": 148,
+      "width": 64,
+      "height": 64,
+      "label": "Shopper",
+      "symbol": "user",
+      "fill": "#dcecff"
+    },
+    {
+      "id": "gateway",
+      "type": "symbol",
+      "x": 328,
+      "y": 148,
+      "width": 64,
+      "height": 64,
+      "label": "Order API",
+      "symbol": "api-gateway",
+      "fill": "#e4dcff"
+    },
+    {
+      "id": "check",
+      "type": "diamond",
+      "x": 536,
+      "y": 132,
+      "width": 168,
+      "height": 96,
+      "label": "In stock?",
+      "fill": "#ffefac"
+    },
+    {
+      "id": "orders",
+      "type": "symbol",
+      "x": 816,
+      "y": 132,
+      "width": 168,
+      "height": 96,
+      "label": "Orders",
+      "symbol": "cylinder",
+      "fill": "#d8f3dc"
+    },
+    {
+      "id": "queue",
+      "type": "symbol",
+      "x": 588,
+      "y": 358,
+      "width": 64,
+      "height": 64,
+      "label": "Packing queue",
+      "symbol": "queue",
+      "fill": "#ffd9c2"
+    },
+    {
+      "id": "worker",
+      "type": "symbol",
+      "x": 868,
+      "y": 358,
+      "width": 64,
+      "height": 64,
+      "label": "Packer",
+      "symbol": "server",
+      "fill": "#dcecff"
+    },
+    {
+      "id": "slip",
+      "type": "symbol",
+      "x": 1046,
+      "y": 342,
+      "width": 168,
+      "height": 96,
+      "label": "Packing slip",
+      "symbol": "document",
+      "fill": "#ffffff"
+    },
+    {
+      "id": "form",
+      "type": "symbol",
+      "x": 276,
+      "y": 342,
+      "width": 168,
+      "height": 96,
+      "label": "Backorder form",
+      "symbol": "parallelogram",
+      "fill": "#ffefac"
+    },
+    {
+      "id": "future",
+      "type": "symbol",
+      "x": 36,
+      "y": 342,
+      "width": 168,
+      "height": 96,
+      "label": "",
+      "symbol": "quantum-link",
+      "fill": "#ffffff"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "shopper",
+      "to": "gateway",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "bent",
+      "label": ""
+    },
+    {
+      "id": "e2",
+      "from": "gateway",
+      "to": "check",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "bent",
+      "label": ""
+    },
+    {
+      "id": "e3",
+      "from": "check",
+      "to": "orders",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "bent",
+      "label": "yes"
+    },
+    {
+      "id": "e4",
+      "from": "check",
+      "to": "queue",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "bent",
+      "label": ""
+    },
+    {
+      "id": "e5",
+      "from": "queue",
+      "to": "worker",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "bent",
+      "label": ""
+    },
+    {
+      "id": "e6",
+      "from": "worker",
+      "to": "slip",
+      "fromSide": "right",
+      "toSide": "left",
+      "route": "bent",
+      "label": ""
+    },
+    {
+      "id": "e7",
+      "from": "form",
+      "to": "orders",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "yarn",
+      "fromPin": {
+        "x": 0.5,
+        "y": 0.2
+      },
+      "toPin": {
+        "x": 0.3,
+        "y": 0.7
+      },
+      "label": ""
+    },
+    {
+      "id": "e8",
+      "from": "form",
+      "to": "future",
+      "fromSide": "left",
+      "toSide": "right",
+      "route": "bent",
+      "label": ""
+    }
+  ]
+}

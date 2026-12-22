@@ -49,8 +49,9 @@ const hints = {
   connect: "Adds it at the end of the arrow",
 };
 
-export function ShapeLibrary({ mode, current, pick, close }: {
+export function ShapeLibrary({ mode, side, current, pick, close }: {
   mode: LibraryMode;
+  side: "left" | "right";
   current?: string;
   pick: (id: string) => void;
   close: () => void;
@@ -112,7 +113,7 @@ export function ShapeLibrary({ mode, current, pick, close }: {
   }
 
   return (
-    <section ref={panel} className="surface shape-library" role="dialog" aria-label={titles[mode]} onKeyDown={navigate}>
+    <section ref={panel} className="surface shape-library" data-side={side} role="dialog" aria-label={titles[mode]} onKeyDown={navigate}>
       <header>
         <strong>{titles[mode]}</strong>
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close shapes" title="Close (Esc)" onClick={close} />

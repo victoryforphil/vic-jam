@@ -89,7 +89,7 @@ test("icons and proportional shapes keep their ratio", () => {
 test("SVG draws artwork, labels and placeholders without foreign markup", async () => {
   const svg = await exportSvg(board);
   assert.match(svg, /id="node-cylinder"><svg [^>]*viewBox="4 4 168 96" preserveAspectRatio="none"/);
-  assert.match(svg, /id="node-server">.*Worker/);
+  assert.match(svg, /id="label-server"><rect [^>]*\/>.*Worker/);
   assert.match(svg, /id="node-future"><rect [^>]*stroke-dasharray.*quantum-link/);
   assert.doesNotMatch(svg, /undefined|NaN|<script|href=/);
   for (const asset of assets) {

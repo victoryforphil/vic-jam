@@ -333,6 +333,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       { type: "updateNode", id: node.id, patch: kind });
   }
 
+  // Open on the far side of the shape or arrow end it applies to.
+  const anchored = library === "replace" ? active : library === "connect" ? picker?.end : undefined;
+
   function closeLibrary() {
     if (library === "place") return choose();
     setLibrary(undefined);
@@ -1130,7 +1133,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </div>
       )}
       {!review && library && !editing && (library !== "replace" || active) && (library !== "connect" || picker) && (
-        <ShapeLibrary mode={library} current={library === "replace" ? shapeId(active!) : armed} pick={pickShape} close={closeLibrary} />
+        <ShapeLibrary mode={library} side={anchored && cam.x + anchored.x * cam.zoom < 340 ? "right" : "left"} current={library === "replace" ? shapeId(active!) : armed} pick={pickShape} close={closeLibrary} />
       )}
       {picker && (
         <div

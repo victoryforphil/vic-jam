@@ -102,7 +102,7 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   const width = lines.reduce((max, row) => Math.max(max, row.width), 0) + (node ? 22 : 14);
   const height = lines.reduce((sum, row) => sum + (row.size || defaultSize) * spacing, 0) + (node ? 12 : 6);
   const left = section ? x : x - width / 2, top = section || below || area?.top ? y : y - height / 2;
-  const background = section ? fill ?? "#dde0e3" : !node ? "#f6f8fa" : undefined;
+  const background = section ? fill ?? "#dde0e3" : !node || below ? "#f6f8fa" : undefined;
   const tab = background ? `<rect x="${left}" y="${top}" width="${width}" height="${height}" rx="5" fill="${background}"/>` : "";
   let cursor = top + (node ? 6 : 3);
   const spans = lines.map(row => {
@@ -170,7 +170,11 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     const { x, y, width, height } = node;
     const asset = shapeAsset(node), area = labelArea(node);
     if (!node.label && asset) return "";
-    if (isIcon(asset)) return label(node, x + width / 2, y + height + 2);
+    if (isIcon(asset)) {
+      // Above the lines, like a connector's label.
+      labels.push(`<g id="label-${stableId(node.id)}">${label(node, x + width / 2, y + height - 2)}</g>`);
+      return "";
+    }
     if (area) return label(node, x + (area.x + area.width / 2) * width,
       y + (area.y + (area.top ? 0 : area.height / 2)) * height, area.canvas ? undefined : fill);
     return label(node.label ? node : { ...node, label: node.symbol! }, x + width / 2, y + height / 2, fill);
