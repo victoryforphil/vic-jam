@@ -225,14 +225,18 @@ export function Editor({ review }: { review?: Board }) {
       <LabelEditor
         key={item.id}
         value={item.label}
-        onFinish={(text, next) => {
+        onFinish={(text, reason) => {
+          let source = item;
           if (text !== item.label) {
             if ("width" in item) {
-              commit({ type: "updateNode", id: item.id, patch: { label: text, ...spaceForLabel(item, text) } });
+              const patch = { label: text, ...spaceForLabel(item, text) };
+              commit({ type: "updateNode", id: item.id, patch });
+              if (reason === "extend") source = { ...item, ...patch };
             } else commit({ type: "label", id: item.id, label: text });
           }
           edit("");
-          if (next && "width" in item) extend(item, "right");
+          if (reason === "extend" && "width" in source) extend(source, "right");
+          else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
         }}
       />
     );
@@ -254,7 +258,7 @@ export function Editor({ review }: { review?: Board }) {
   useEffect(() => {
     if (review) return;
     function down(e: KeyboardEvent) {
-      if (e.isComposing || e.defaultPrevented) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       const mark = markShortcut(e);
       if (mark && formatTarget && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();
@@ -270,6 +274,15 @@ export function Editor({ review }: { review?: Board }) {
         }
         return;
       }
+      if (k === "enter" && selected && !e.altKey && !(e.target instanceof HTMLButtonElement)) {
+        // Consume the opening key before its default newline reaches the new textarea.
+        e.preventDefault();
+        if (e.repeat) return;
+        if (e.ctrlKey || e.metaKey) {
+          if (active) extend(active, "right");
+        } else edit(selected);
+        return;
+      }
       if (e.ctrlKey || e.metaKey) {
         if (["s", "o", "z", "y"].includes(k)) e.preventDefault();
         if (k === "s") void doc.save();
@@ -278,7 +291,6 @@ export function Editor({ review }: { review?: Board }) {
           choose();
           doc.history(k === "y" || e.shiftKey);
         }
-        if (k === "enter" && active) extend(active, "right");
         return;
       }
       if (e.altKey) return;
@@ -289,7 +301,6 @@ export function Editor({ review }: { review?: Board }) {
         e.preventDefault();
         setSpace(true);
       }
-      if (k === "enter" && selected && !(e.target instanceof HTMLButtonElement)) edit(selected);
       if (k === "delete" || k === "backspace") remove();
       const match = tools.find((t) => t[3].toLowerCase() === k);
       if (match) choose(match[0]);
