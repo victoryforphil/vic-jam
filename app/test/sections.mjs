@@ -1,6 +1,7 @@
 // Run from app after npm run build: node test/sections.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 
@@ -74,7 +75,24 @@ test("draw, rename, drag, resize, remove, undo and fit nested sections", async t
   await page.reload();
   await page.getByText("RFC · Request path", { exact: true }).waitFor();
   assert.equal(await sections.count(), 3);
-  if (process.env.EVIDENCE) await page.screenshot({ path: `${process.env.EVIDENCE}/sections.png` });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save JSON" }).click();
+  const file = await download;
+  const { nodes, edges } = JSON.parse(await readFile(await file.path(), "utf8"));
+  const [gatewayNode, workerNode, queue, rfc, processing, validation] = nodes;
+  assert.equal(rfc.label, "RFC · Request path");
+  assert.equal(gatewayNode.parentId, rfc.id);
+  assert.equal(processing.parentId, rfc.id);
+  assert.equal(validation.parentId, processing.id);
+  assert.equal(workerNode.parentId, validation.id);
+  assert.equal(queue.parentId, validation.id);
+  assert.deepEqual(edges.map(({ from, to, label }) => [from, to, label]), [
+    [gatewayNode.id, workerNode.id, "POST"], [workerNode.id, queue.id, "Accepted"],
+  ]);
+  if (process.env.EVIDENCE) {
+    await file.saveAs(`${process.env.EVIDENCE}/sections.vicjam.json`);
+    await page.screenshot({ path: `${process.env.EVIDENCE}/sections.png` });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "dark" });
   await sections.last().focus();

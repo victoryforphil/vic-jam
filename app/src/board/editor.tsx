@@ -636,8 +636,9 @@ export function Editor({ review }: { review?: Board }) {
               <path className="line preview" markerEnd={target ? "url(#ring-arrow)" : "url(#arrow)"} d={preview.path.d} />
             )}
           </svg>
-          {nodes.map((node) => (
-            <div
+          {nodes.map((node) => {
+            const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff";
+            return <div
               key={node.id}
               data-item={node.id}
               role={review ? "img" : "button"}
@@ -673,7 +674,7 @@ export function Editor({ review }: { review?: Board }) {
                 height="100%"
                 className="outline"
                 viewBox={"0 0 " + node.width + " " + node.height}
-                fill={/^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff"}
+                fill={fill}
               >
                 {node.type === "ellipse" ? (
                   <ellipse cx="50%" cy="50%" rx="50%" ry="50%" />
@@ -697,7 +698,7 @@ export function Editor({ review }: { review?: Board }) {
               <div
                 className="caption"
                 style={{ color: readableInk(node.fill), fontSize: node.fontSize,
-                  background: node.type === "section" ? (/^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff") : undefined }}
+                  background: node.type === "section" ? fill : undefined }}
                 data-typeface={node.typeface}
                 data-format={node.marks?.join(" ")}
               >
@@ -722,9 +723,8 @@ export function Editor({ review }: { review?: Board }) {
                   <span className="resize" onPointerDown={(e) => begin(e, node, undefined, "se")} />
                 </>
               )}
-              </>}
-            </div>
-          ))}
+            </div>;
+          })}
           {paths
             .filter(({ link }) => link.label || link.id === editing)
             .map(({ link: e, path: p }) => {
