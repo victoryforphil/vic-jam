@@ -7,6 +7,7 @@ import { Editor } from "./editor";
 
 export function Review() {
   const [board, setBoard] = useState<Board>();
+  const [section, setSection] = useState<string>();
   const [error, setError] = useState("");
   useEffect(() => {
     const grant = parseReview(location.hash);
@@ -14,6 +15,7 @@ export function Review() {
       setError("This review link is incomplete. Ask the owner for a new link.");
       return;
     }
+    setSection(grant.section);
     async function load(id: string, token: string) {
       try {
         setBoard(await boardService().view(id, token));
@@ -26,7 +28,7 @@ export function Review() {
     void load(grant.id, grant.token);
   }, []);
 
-  if (board) return <Editor review={board} />;
+  if (board) return <Editor review={board} section={section} />;
   return (
     <main className="jam">
       <section className="surface review-message" role="status">
