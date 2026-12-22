@@ -14,6 +14,7 @@ import {
   Frame,
   Hand,
   FileJson,
+  Link2,
   Maximize,
   Minus,
   MousePointer2,
@@ -40,7 +41,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
-import { SharePanel, ReviewBar } from "./share";
+import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
 import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
@@ -95,7 +96,7 @@ const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
 
-export function Editor({ review }: { review?: Board }) {
+export function Editor({ review, section }: { review?: Board; section?: string }) {
   const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
@@ -113,7 +114,7 @@ export function Editor({ review }: { review?: Board }) {
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [upload, setUpload] = useState<ImageUpload>();
-  const [share, setShare] = useState(false);
+  const [share, setShare] = useState<false | "open" | "copy">(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
@@ -130,6 +131,7 @@ export function Editor({ review }: { review?: Board }) {
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
+  const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
   const formatTarget = active?.assetId ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label) {
     if ("width" in item) {
@@ -169,9 +171,9 @@ export function Editor({ review }: { review?: Board }) {
     });
   }
 
-  function fitSection() {
-    const { x, y, width, height } = sectionBounds(board, selected);
-    const top = 196, bottom = innerWidth <= 980 ? 175 : 122;
+  function fitSection(id = selected) {
+    const { x, y, width, height } = sectionBounds(board, id);
+    const top = review ? 120 : 196, bottom = innerWidth <= 980 ? 175 : 122;
     const zoom = Math.min(2, (innerWidth - 72) / width, Math.max(80, innerHeight - top - bottom) / height);
     setCam({ zoom, x: (innerWidth - width * zoom) / 2 - x * zoom,
       y: (innerHeight + top - bottom - height * zoom) / 2 - y * zoom });
@@ -188,7 +190,8 @@ export function Editor({ review }: { review?: Board }) {
   }
 
   useEffect(() => {
-    if (board.nodes.length) fit(board);
+    if (linked) fitSection(linked.id);
+    else if (board.nodes.length) fit(board);
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
@@ -312,7 +315,8 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[deleteItem]} />;
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
-      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
+      { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
       { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
@@ -661,7 +665,8 @@ export function Editor({ review }: { review?: Board }) {
                 "shape " +
                 node.type +
                 (node.id === selected ? " selected" : "") +
-                (target?.id === node.id ? " target" : "")
+                (target?.id === node.id ? " target" : "") +
+                (linked?.id === node.id ? " linked" : "")
               }
               style={{
                 transform: `translate(${node.x}px, ${node.y}px)`,
@@ -801,6 +806,8 @@ export function Editor({ review }: { review?: Board }) {
         </div>
       </div>
       {context && contextMenu(context.at)}
+      {review && section && <LinkTarget target={linked} revision={board.revision}
+        fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
       {review ? <ReviewBar board={board} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
@@ -843,8 +850,8 @@ export function Editor({ review }: { review?: Board }) {
           aria-label="Share"
           ref={shareButton}
           title="Share for review"
-          aria-expanded={share}
-          onClick={() => setShare(!share)}
+          aria-expanded={!!share}
+          onClick={() => setShare(share ? false : "open")}
         >
           <Share2 />
           <span>Share</span>
@@ -852,9 +859,11 @@ export function Editor({ review }: { review?: Board }) {
         <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload} close={() => {
+      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
+        section={active?.type === "section" ? active : undefined} copyNow={share === "copy"} close={() => {
         setShare(false);
-        shareButton.current?.focus();
+        if (share === "copy") canvas.current?.focus({ preventScroll: true });
+        else shareButton.current?.focus();
       }} save={doc.save} />}
 
       <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>

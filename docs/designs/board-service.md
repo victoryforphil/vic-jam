@@ -45,6 +45,16 @@ The owner profile keeps its credentials in separate local storage scoped by serv
 
 [Owner controls](../verification/share-link.png) · [Review](../verification/review-link.png) · [Narrow screen](../verification/review-narrow.png) · [Revoked](../verification/review-revoked.png)
 
+### Link to a section
+
+A section link is the review link plus a target: `#view=<board>.<viewer token>&at=<section ID>`. The ID is percent-encoded and stays in the fragment, so neither the target nor the credential reaches a server log. The URL never contains the section title.
+
+- **Access and navigation are separate.** The target adds and removes no access. Anyone holding a section link can view the whole published board. Copying makes one `GET /viewer` and never writes. With no active link, Share opens with the section named and leaves **Create link** to the owner. A section missing from the published revision needs **Publish revision** first.
+- **Grant first, target second.** The viewer loads the board with its credential before looking up the section. Missing, wrong and revoked grants show the same message whether or not the section exists, without echoing the target.
+- **Stable by ID.** Rename, move and reparent keep the link working once published. A deleted or unknown target opens the whole board with a dismissible notice. Revoking the board link revokes every section link made from it, and a replacement link does not revive them.
+
+[Copy and open](../verification/section-link.gif) · [Share](../verification/section-link-share.png) · [Review](../verification/section-link-review.png) · [Narrow and stale target](../verification/section-link-narrow.png) · [Desktop](../verification/section-link-tauri.png)
+
 ### Pair a desktop session
 
 The packaged app on macOS and Linux opens `https://jam.victoryfor.dev/desktop` via the system browser. Linux requires `xdg-open`. Use a browser that permits a user-initiated loopback popup and preserves its opener. Windows is not supported for pairing. The browser must already be eligible for the site's Cloudflare Access policy. Complete any identity or consent prompts yourself. The code from **Share → Sign in** identifies a random loopback port and a single-use secret. Never send it to a reviewer.
