@@ -7,8 +7,18 @@ Use the ORCA CLI for new work, not new Codex chats. One OMP worker (GPT-6.3 Astr
 1. Search open and closed GitHub issues and active PRs before filing or claiming work. Link a matching issue or create one with acceptance checks. Compare the [plan](designs/visual-rfc.md), issue dependencies and GitHub's native blocked-by list. Verify prerequisites actually landed on main.
 2. Agree on file and contract ownership. Scale to **five or six concurrent PRs** only if the work is independent and the lead can review it. A shared migration or unresolved contract is a reason to serialize, not to fill a slot.
 3. Create the worktree from current main. Replace `<task>` with a short slug such as `compact-toolbar`: `orca-ide worktree create --name <task> --branch vfp/agent/<task> --no-parent`. Check `git branch --show-current` inside it before publishing; ORCA may suffix a taken name. Leave branches with open PRs intact.
-4. Inside the new worktree, set a concise title with the real issue number, for example `orca-ide worktree set --worktree current --display-name 'Compact toolbar (#55)' --issue 55`. Target that existing worktree ID with `orchestration worker-start`. Confirm the model and effort. Send scope, non-goals, checks, peer dependencies and the draft-only stopping point. Reuse the same worker for fixes.
+4. Inside the new worktree, set a concise title with the real issue number, for example `orca-ide worktree set --worktree current --display-name 'Compact toolbar (#55)' --issue 55`. Target that existing worktree with `orchestration worker-start` for supervised work or use the direct launch below, never both. Reuse the same worker for fixes.
 5. On a blocker, notify the lead and affected workers via `orchestration send` with the issue, impact, decision needed and owner. Update GitHub dependencies. Pause affected work until the owner confirms the resolution; tell peers and recheck readiness.
+
+## Direct OMP launch
+
+For a session outside a supervised run, replace `<selector>` with the assigned ORCA worktree ID selector and `<brief>` with a quoted prompt covering scope, non-goals, checks, peer dependencies, where to report and the draft-only stopping point.
+
+```text
+orca-ide agent launch --agent omp --model openai-codex/gpt-6.3-astra --effort medium --surface terminal --worktree <selector> --prompt <brief>
+```
+
+Check the returned terminal handle, prompt delivery, model and effort. Record the handle for `orchestration send` and confirm the worker reports back directly. A direct launch does not register a worker in a run.
 
 ## Dock the workspace
 
@@ -32,8 +42,17 @@ Open a draft with `Closes #<issue>`, actual screenshots of the behavior or rende
 
 1. Personally inspect the diff, exercise the product, run relevant tests and compare screenshots and CI against acceptance criteria. Return failures to the owner and repeat on the new head. Only the authorized lead marks ready and merges the reviewed head.
 2. Verify the merge on main, stable build and linked issue closure. If the issue remains open, check for unmet criteria before closing it.
-3. Before teardown, inspect `git status --short --branch`, untracked files and unpushed commits in the task checkout. Check ORCA agents, panes, processes, ports and preview ownership with other workers. Preserve dirty work and shared or uncertain resources; report the owner and next action.
-4. Close remaining task agents and stop only their jobs and servers. Close task panes and browser pages. Verify automated PR preview removal without touching the stable site. From outside the checkout, remove only the clean, merged ORCA worktree by explicit ID and its merged branch. Never force removal. Confirm cleanup and recompute ready work.
+3. Apply the safety checks below, then close remaining task agents and stop only their jobs and servers. Close task panes and browser pages. Verify automated PR preview removal without touching the stable site. Remove eligible worktrees and branches, confirm cleanup and recompute ready work.
+
+### Five-minute sweep
+
+In addition to cleanup after each merge, the lead runs the existing five-minute sweep for **victoryforphil/vic-jam only**. Do not schedule another automation. Include completed test agents, stale duplicate worktrees and merged task branches both locally and on the remote.
+
+Apply these checks during both cleanup paths, immediately before each action:
+
+- Confirm the repository and resource owner. Recheck live ORCA runs, agents, panes, open PRs, worktree references, processes and ports. Collect test results before closing finished agents. Leave shared servers and active or uncertain resources running.
+- Check each checkout with `git status --short --branch --untracked-files=all`. Inspect staged, unstaged, untracked and unpushed work. A duplicate name is not proof of redundancy. From outside the checkout, remove a clean, unused ORCA worktree by explicit ID only after accounting for every commit and file.
+- Fetch current remote refs. Compare each local and remote task tip separately with the exact merged PR head and verify the merge on main. Recheck live references and tips before deleting either branch. If a tip changed, a branch is still in use or safe deletion fails, stop and report the hold. Never force removal or discard unique work.
 
 ## Between iterations
 

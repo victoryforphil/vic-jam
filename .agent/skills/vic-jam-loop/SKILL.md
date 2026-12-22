@@ -11,6 +11,8 @@ description: Coordinate authorized Vic Jam issue implementation, review, verific
 2. Verify the remote is victoryforphil/vic-jam. Fetch main, open and closed issues and active PRs. Compare each issue's Dependencies section with GitHub's native blocked-by list. Use issue numbers in text and database IDs when adding relationships. Check the whole graph for cycles, unknown targets, closed-but-incomplete prerequisites and duplicate work. Re-read after every change. Report any missing API support and retain accurate text dependencies.
 3. Follow the [ORCA delivery process](../../../docs/delivery.md). Dispatch only independent, open, unclaimed issues with satisfied prerequisites. Prioritize a usable shared design workflow. Use ORCA CLI with OMP (GPT-6.3 Astra, medium), one issue per worktree from current main through draft PR. Scale to five or six concurrent PRs only when ready. Verify the docked pane layout.
 
+Use one supervised worker or the [direct OMP launch](../../../docs/delivery.md#direct-omp-launch) in the assigned worktree, not both.
+
 ## Implement and coordinate
 
 For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focused Claude pass](../../../docs/delivery.md#design-pass). OMP owns wiring and tests.
@@ -24,6 +26,6 @@ For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focuse
 
 The lead personally inspects the final diff against the current base, runs the product and relevant tests, checks every acceptance criterion and inspects CI and screenshots. Record evidence and residual gaps. Return failures for fixes, then review and test the new head again. Never treat a green check alone as approval. Respect required independent review and branch rules.
 
-Only the authorized lead marks ready and merges passing, reviewed PRs at the verified head. Verify the merge on main, linked issue closure and the stable build. Fetch and fast-forward a clean main checkout. Follow the [resource checks](../../../docs/delivery.md#lead-review-and-cleanup) before closing task agents, processes, previews and ORCA worktrees. Recompute ready work after each merge.
+Only the authorized lead marks ready and merges passing, reviewed PRs at the verified head. Verify the merge on main, linked issue closure and the stable build. Fetch and fast-forward a clean main checkout. The lead follows the same [resource checks](../../../docs/delivery.md#five-minute-sweep) after each merge and during the existing five-minute Vic Jam sweep. Recompute ready work after each merge.
 
 Periodically, and again as the backlog thins, author, save, share and review a real synthetic RFC on both clients. Compare it with Human Requests, the enduring feedback log and the recorded FigJam interactions. Critique speed, error recovery, missing features and extra steps. Search for duplicates before filing actionable gaps with acceptance checks and native dependencies. Update the plan. Continue until the user stops the loop or the requirements are met. Report concrete blockers and continue independent work.
