@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright-core";
 import { start } from "../../worker/test/runtime.ts";
+import { fileAction } from "./file-action.mjs";
 
 const evidence = process.env.IMAGE_EVIDENCE && resolve(process.env.IMAGE_EVIDENCE);
 process.chdir("../worker");
@@ -127,7 +128,7 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
     await delay;
     await route.fulfill({ status: 503 });
   }, { times: 1 });
-  await button("Share").click();
+  await fileAction(page, "Share");
   await button("Create link").click();
   await image.locator(".image-progress").waitFor();
   await shot("uploading");
@@ -157,7 +158,7 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   await image.nth(1).locator("img").waitFor();
   let uploads = 0;
   page.on("request", request => { if (request.method() === "PUT" && request.url().includes("/images/")) uploads++; });
-  await button("Share").click();
+  await fileAction(page, "Share");
   await page.getByRole("button", { name: /^Publish revision/ }).click();
   await page.getByText("Update published.").waitFor();
   assert.equal(uploads, 0);
