@@ -1,4 +1,4 @@
-import { getNodeById } from "@blocknote/core";
+import { createExtension, getNodeById } from "@blocknote/core";
 import { TableHandlesExtension } from "@blocknote/core/extensions";
 import {
   AddButton, ComponentsContext, DeleteButton, TableHandle, TableHandlesController, useBlockNoteEditor,
@@ -7,12 +7,14 @@ import {
 import { Menu, type MenuProps } from "@mantine/core";
 import { Table, Trash2 } from "lucide-react";
 import { closeHistory } from "prosemirror-history";
-import { NodeSelection } from "prosemirror-state";
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import type { Node as ProseMirrorNode } from "prosemirror-model";
+import { NodeSelection, Plugin, PluginKey, type EditorState } from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { NotesBlockEditor } from "./notes-blocks";
 import { notesTableAtCaret, notesTableBoundary, selectedNotesTable } from "./notes-table-selection";
 
-function selectTable(editor: NotesBlockEditor, id: string) {
+export function selectTable(editor: NotesBlockEditor, id: string) {
   if (!editor.isEditable) return;
   const node = getNodeById(id, editor.prosemirrorState.doc);
   if (node?.node.firstChild?.type.name !== "table") return;
@@ -20,7 +22,7 @@ function selectTable(editor: NotesBlockEditor, id: string) {
   editor.focus();
 }
 
-function deleteTable(editor: NotesBlockEditor, id: string) {
+export function deleteTable(editor: NotesBlockEditor, id: string) {
   if (!editor.isEditable) return;
   const block = editor.getBlock(id);
   if (block?.type !== "table") return;
@@ -47,7 +49,65 @@ function deleteTable(editor: NotesBlockEditor, id: string) {
   editor.focus();
 }
 
-function tableMenuFit(boundary: Element | undefined): MenuProps["middlewares"] {
+const tableTrashKey = new PluginKey<{ editable: boolean; widgets: DecorationSet }>("notes-table-trash");
+
+function tableTrashWidgets(doc: ProseMirrorNode, editor: NotesBlockEditor) {
+  const widgets: Decoration[] = [];
+  doc.descendants((node, pos, parent) => {
+    if (node.type.name !== "table" || parent?.type.name !== "blockContainer") return;
+    const id: string = parent.attrs.id;
+    // Put the UI beside the table, outside its cells and the table handle layer.
+    widgets.push(Decoration.widget(pos + node.nodeSize, view => {
+      const button = view.dom.ownerDocument.createElement("button");
+      button.type = "button";
+      button.className = "notes-table-trash";
+      button.title = "Delete table";
+      button.setAttribute("aria-label", "Delete table");
+      button.onclick = () => deleteTable(editor, id);
+      return button;
+    }, { key: id, side: -1, stopEvent: () => true }));
+    return false;
+  });
+  return DecorationSet.create(doc, widgets);
+}
+
+function activeTableDecoration(state: EditorState) {
+  const { selection } = state;
+  const attrs = { class: "notes-table-active" };
+  if (selection instanceof NodeSelection && selection.node.firstChild?.type.name === "table") {
+    const start = selection.from + 1;
+    return Decoration.node(start, start + selection.node.firstChild.nodeSize, attrs);
+  }
+  const { $anchor } = selection;
+  for (let depth = $anchor.depth; depth > 0; depth--) {
+    if ($anchor.node(depth).type.name === "table") return Decoration.node($anchor.before(depth), $anchor.after(depth), attrs);
+  }
+}
+
+export const NotesTableTrash = createExtension(({ editor }) => ({
+  key: "notes-table-trash",
+  prosemirrorPlugins: [new Plugin({
+    key: tableTrashKey,
+    state: {
+      init: () => ({ editable: false, widgets: DecorationSet.empty }),
+      apply(tr, previous) {
+        const editable: boolean = tr.getMeta(tableTrashKey) ?? previous.editable;
+        if (editable === previous.editable && !tr.docChanged) return previous;
+        return { editable, widgets: editable ? tableTrashWidgets(tr.doc, editor as NotesBlockEditor) : DecorationSet.empty };
+      },
+    },
+    props: {
+      decorations(state) {
+        const trash = tableTrashKey.getState(state);
+        if (!trash?.editable) return null;
+        const active = activeTableDecoration(state);
+        return active ? trash.widgets.add(state.doc, [active]) : trash.widgets;
+      },
+    },
+  })],
+}))();
+
+export function tableMenuFit(boundary: Element | undefined): MenuProps["middlewares"] {
   const bounds = { boundary, padding: 8 };
   return { flip: bounds, shift: { ...bounds, crossAxis: true }, size: bounds };
 }
@@ -126,6 +186,10 @@ export function NotesTables({ editor, editable, loading, children }: {
   const scroll = useRef<HTMLDivElement>(null);
   const confirmedKey = useRef<string>(undefined);
 
+  useLayoutEffect(() => {
+    editor.transact(tr => tr.setMeta(tableTrashKey, editable));
+  }, [editor, editable]);
+
   function cancelSelection() {
     const id = editable && selectedNotesTable(editor.prosemirrorState);
     if (id) editor.setTextCursorPosition(id);
@@ -144,7 +208,8 @@ export function NotesTables({ editor, editable, loading, children }: {
   }
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (!editable || event.defaultPrevented || !editor.prosemirrorView.dom.contains(event.target as Node) ||
+    const target = event.target as Element;
+    if (!editable || event.defaultPrevented || !editor.prosemirrorView.dom.contains(target) || target.closest(".notes-table-trash") ||
         event.nativeEvent.isComposing || editor.prosemirrorView.composing || event.keyCode === 229) return;
     const state = editor.prosemirrorState;
     const selected = selectedNotesTable(state);
