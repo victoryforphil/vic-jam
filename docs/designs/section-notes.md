@@ -44,4 +44,4 @@ Cards and connectors can use the same model later: an optional `notes` string on
 
 ## Current status
 
-Sections only. [#23](https://github.com/victoryforphil/vic-jam/issues/23) can export `notes` as is after its image line.
+Sections only. [#23](https://github.com/victoryforphil/vic-jam/issues/23) can export `notes` as is after its image line. [Graph JSON](graph-export.md) and SVG exports leave notes out; **Save** and review links include them.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchor, edgePath, makeNode, makeEdge, nearest, sides } from "./geometry.ts";
+import { adjacentCenter, anchor, edgePath, makeNode, makeEdge, nearest, sides } from "./geometry.ts";
 import { applyBatch, createBoard } from "./model.ts";
 
 test("handles stay centered after a resize and reconnect to the nearest side", () => {
@@ -9,6 +9,23 @@ test("handles stay centered after a resize and reconnect to the nearest side", (
   for (const side of sides) {
     const resized = { ...node, width: 240, height: 80 };
     assert.equal(nearest(resized, anchor(resized, side, 4)), side);
+  }
+});
+
+test("extensions keep their direction and clear multiple crowded rows or columns in any paint order", () => {
+  const source = makeNode("box", { x: 0, y: 0 }, 120, 60);
+  const section = makeNode("section", { x: 0, y: 0 }, 1000, 800);
+  for (const side of sides) {
+    const horizontal = side === "right" || side === "left";
+    const axis = horizontal ? "y" : "x";
+    const first = anchor(source, side, 96 + (horizontal ? 60 : 30));
+    assert.deepEqual(adjacentCenter([source, section], source, side), first);
+    const near = makeNode("box", first, 180, 180);
+    const far = makeNode("box", { ...first, [axis]: 200 }, 180, 180);
+    const next = adjacentCenter([source, far, near], source, side);
+    assert.deepEqual(next, adjacentCenter([source, near, far], source, side));
+    assert.equal(next[horizontal ? "x" : "y"], first[horizontal ? "x" : "y"]);
+    assert.ok(next[axis] - (horizontal ? 30 : 60) > far[axis] + 180);
   }
 });
 

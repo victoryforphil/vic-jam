@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { createBoardFiles, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepNotes, validateBoard, type Board, type Edit } from "./model";
+import { applyBatch, createBoard, keepNotes, validateBoard, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
 const files = createBoardFiles(validateBoard);
 const NOTE_DELAY = 400;
@@ -120,26 +120,66 @@ export function useDocument(review?: Board) {
     setError("");
   }
 
-  function commit(...edits: Edit[]) {
+  // Only the uninterrupted first label belongs to the connected shape's undo step.
+  const extension = useRef<{
+    edge: BoardEdge;
+    board: Board;
+    past: Board[];
+    future: Board[];
+  } | undefined>(undefined);
+
+  function apply(edits: Edit[], amend = false) {
     flush();
     const previous = current.current;
     try {
       const next = applyBatch(previous, { baseRevision: previous.revision, edits });
-      past.current = [...past.current.slice(-99), previous];
+      if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
+      extension.current = undefined;
       replace(next);
+      return true;
     } catch (reason) {
       setError(String(reason));
     }
   }
 
+  // A copy made after a conflict keeps its new identity when undo reaches older snapshots.
+  function restore(snapshot: Board) {
+    const { id, revision } = current.current;
+    replace({ ...keepNotes(snapshot, current.current), id, revision: revision + 1 });
+  }
+
+  function commit(...edits: Edit[]) {
+    apply(edits);
+  }
+
+  function createConnected(placement: Edit[], edge: BoardEdge) {
+    flush();
+    const before = { edge, board: current.current, past: past.current, future: future.current };
+    if (apply([...placement, { type: "connect", edge }])) extension.current = before;
+  }
+
+  function finishNodeLabel(id: string, patch: Partial<Omit<BoardNode, "id">> | undefined, cancel: boolean) {
+    const pending = extension.current;
+    extension.current = undefined;
+    const initial = pending?.edge.to === id;
+    if (initial && cancel) {
+      flush();
+      past.current = pending.past;
+      future.current = pending.future;
+      restore(pending.board);
+      return pending.edge.from;
+    }
+    if (patch) apply([{ type: "updateNode", id, patch }], initial);
+  }
+
   function history(redo = false) {
     flush();
+    extension.current = undefined;
     const next = (redo ? future : past).current.pop();
     if (!next) return;
     (redo ? past : future).current.push(current.current);
-    const { id, revision } = current.current;
-    replace({ ...keepNotes(next, current.current), id, revision: revision + 1 });
+    restore(next);
   }
 
   async function save() {
@@ -153,6 +193,7 @@ export function useDocument(review?: Board) {
   }
 
   function switchTo(next: Board) {
+    extension.current = undefined;
     past.current = [];
     future.current = [];
     setError("");
@@ -202,6 +243,8 @@ export function useDocument(review?: Board) {
   return {
     board,
     commit,
+    createConnected,
+    finishNodeLabel,
     history,
     save,
     open,

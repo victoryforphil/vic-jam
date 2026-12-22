@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Vic Jam RFC graph v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["graphVersion", "boardId", "revision", "section", "nodes", "edges", "externalNodeIds", "assets"],
+  "properties": {
+    "graphVersion": { "const": 1 },
+    "boardId": { "$ref": "#/definitions/id" },
+    "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "section": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["id", "bounds"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "number" }, "y": { "type": "number" },
+            "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" }
+          }
+        }
+      }
+    },
+    "nodes": { "type": "array", "items": { "$ref": "#/definitions/node" } },
+    "edges": { "type": "array", "items": { "$ref": "#/definitions/edge" } },
+    "externalNodeIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+    "assets": {
+      "type": "array", "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "kind"],
+        "properties": { "id": { "$ref": "#/definitions/assetId" }, "kind": { "const": "image" } }
+      }
+    }
+  },
+  "definitions": {
+    "id": { "type": "string", "pattern": "\\S" },
+    "assetId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "size": { "type": "number", "exclusiveMinimum": 0 },
+    "side": { "enum": ["top", "bottom", "left", "right"] },
+    "runs": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "marks": {
+            "type": "array", "uniqueItems": true,
+            "items": { "enum": ["Bold", "Italic", "Underline", "Strikethrough", "Uppercase"] }
+          },
+          "typeface": { "enum": ["Simple", "Bookish", "Technical", "Scribbled"] },
+          "fontSize": { "type": "integer", "minimum": 8, "maximum": 256 },
+          "code": { "const": true }
+        }
+      }
+    },
+    "node": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link"] },
+        "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
+        "x": { "type": "number" }, "y": { "type": "number" },
+        "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
+        "label": { "type": "string" }, "runs": { "$ref": "#/definitions/runs" },
+        "assetId": { "$ref": "#/definitions/assetId" }
+      },
+      "if": { "properties": { "type": { "const": "image" } } },
+      "then": { "required": ["assetId"] },
+      "else": {
+        "properties": { "assetId": false },
+        "if": { "properties": { "type": { "const": "link" } } },
+        "then": { "properties": { "label": { "const": "" }, "runs": false } }
+      }
+    },
+    "edge": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "from", "to", "fromSide", "toSide", "route", "label"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "from": { "$ref": "#/definitions/id" }, "to": { "$ref": "#/definitions/id" },
+        "fromSide": { "$ref": "#/definitions/side" }, "toSide": { "$ref": "#/definitions/side" },
+        "route": { "enum": ["straight", "bent"] }, "label": { "type": "string" },
+        "runs": { "$ref": "#/definitions/runs" }
+      }
+    }
+  }
+}
