@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resolveTarget } from "./plan.mjs";
+import { isCleanup, resolveTarget } from "./plan.mjs";
 import { parseDeployment, requireAccess, previewLinks, removePreview } from "./publish.mjs";
 import { validateSite } from "./site.mjs";
 
@@ -37,13 +37,31 @@ test("a stale main run cannot overwrite the stable preview", () => {
 });
 
 test("cleanup after merge or close skips a reopened PR and supports a manual retry", () => {
-  const close = { repository: repo, action: "closed", pull_request: pr };
+  const close = { ...event, workflow_run: {
+    ...run, path: ".github/workflows/preview-close.yml", display_title: "Close preview for PR 123",
+  } };
   const manual = { repository: repo, inputs: { closed_pr: "123" } };
   for (const trigger of [close, manual]) {
-    assert.equal(resolveTarget(trigger, () => ({ ...pr, state: "closed" })), "pr-123");
+    assert.equal(isCleanup(trigger), true);
+    assert.equal(resolveTarget(trigger, path => {
+      assert.equal(path, "pulls/123");
+      return { ...pr, state: "closed" };
+    }), "pr-123");
     assert.equal(resolveTarget(trigger, () => pr), undefined);
   }
   assert.throws(() => resolveTarget({ repository: repo, inputs: { closed_pr: "main" } }), /Invalid/);
+});
+
+test("close signals cannot authorize cleanup for a fork, an unrelated base or a malformed target", () => {
+  const signal = { ...run, path: ".github/workflows/preview-close.yml", display_title: "Close preview for PR 123" };
+  assert.equal(isCleanup(event), false);
+  for (const change of [{ head_repository: {} }, { event: "push" }, { conclusion: "failure" },
+    { path: "other.yml" }, { display_title: "Close preview for PR 123/../../main" }, { display_title: "" }]) {
+    assert.equal(resolveTarget({ ...event, workflow_run: { ...signal, ...change } }, () => assert.fail()), undefined);
+  }
+  for (const change of [{ head: { repo: {} } }, { base: { ref: "other" } }]) {
+    assert.equal(resolveTarget({ ...event, workflow_run: signal }, () => ({ ...pr, state: "closed", ...change })), undefined);
+  }
 });
 
 test("cleanup retries transient errors, accepts absent previews and protects main", async () => {

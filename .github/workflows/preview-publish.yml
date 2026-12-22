@@ -2,11 +2,8 @@ name: Publish Vic Jam preview
 
 on:
   workflow_run:
-    workflows: [Build Vic Jam preview]
+    workflows: [Build Vic Jam preview, Close Vic Jam preview]
     types: [completed]
-  pull_request_target:
-    branches: [main]
-    types: [closed]
   workflow_dispatch:
     inputs:
       closed_pr:
@@ -23,8 +20,7 @@ jobs:
     if: >-
       vars.VIC_JAM_PREVIEWS_ENABLED == 'true' &&
       github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' &&
-      ((github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository) ||
-       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.full_name == github.repository) ||
        github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -64,7 +60,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - if: github.event_name == 'workflow_run'
+      - if: github.event.workflow_run.path == '.github/workflows/preview-build.yml'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           github-token: ${{ github.token }}
@@ -72,7 +68,7 @@ jobs:
           name: vic-jam-site-${{ github.event.workflow_run.run_attempt }}
           path: ${{ runner.temp }}/site
           digest-mismatch: error
-      - if: github.event_name == 'workflow_run'
+      - if: github.event.workflow_run.path == '.github/workflows/preview-build.yml'
         run: |
           node scripts/preview/site.mjs "$RUNNER_TEMP/site"
           npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund --ignore-scripts wrangler@4.169.1

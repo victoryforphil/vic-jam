@@ -1,0 +1,16 @@
+name: Close Vic Jam preview
+run-name: Close preview for PR ${{ github.event.number }}
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  signal:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The main-branch publisher will recheck this PR before cleanup."
