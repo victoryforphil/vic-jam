@@ -69,9 +69,13 @@ test("paste, opt-in, drag, undo, JSON, shared view and offline fallback", async 
   await page.getByLabel("Board title").fill("Coastal survey");
   assert.equal(await paste(article), false);
   await page.mouse.dblclick(300, 240);
-  await page.locator("textarea").waitFor();
-  assert.equal(await paste(article), false);
-  assert.equal(await paste(article, null, null, hero), false);
+  const label = page.getByRole("textbox", { name: "Edit label" });
+  await label.waitFor();
+  await paste(article);
+  assert.equal(await label.textContent(), article);
+  await paste(article, null, null, hero);
+  assert.equal(await label.textContent(), article.repeat(2));
+  assert.equal(await page.locator(".shape.image, .shape.link").count(), 0);
   await press("Escape");
   await press("Control+z");
   assert.equal(await paste("javascript:alert(1)", 260, 290), false);

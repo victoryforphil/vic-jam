@@ -4,6 +4,8 @@ import { website } from "./links.ts";
 import { loadPreview, provider } from "./link-preview.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard } from "./model.ts";
 import { moveEdits, placementEdits, resizeEdits, subtree } from "./sections.ts";
+import { exportGraph } from "./graph-export.ts";
+import { exportSvg } from "./svg-export.ts";
 
 const source = "https://en.wikipedia.org/wiki/Harbor?private=yes#key";
 const card = { id: "ref", type: "link", x: 5, y: 15, width: 280, height: 68, label: source } as const;
@@ -43,6 +45,16 @@ test("pasted cards move with their section and leave it when a preview outgrows 
   assert.equal(enriched.nodes[1].parentId, undefined);
   assert.equal(enriched.nodes[1].preview?.title, "Signal Harbor");
   assert.deepEqual(undoBatch(enriched, moved).nodes, moved.nodes);
+});
+
+test("derived exports keep card geometry without disclosing sources or preview data", async () => {
+  const board = validateBoard({ ...createBoard(), nodes: [{ ...card, preview: { title: "Private harbor notes" } }] });
+  const graph = exportGraph(board);
+  const svg = await exportSvg(board);
+  assert.equal(JSON.parse(graph).nodes[0].label, "");
+  assert.match(svg, /id="node-ref"><rect x="5" y="15" width="280" height="68"/);
+  assert.match(svg, /\[link\]/);
+  assert.doesNotMatch(graph + svg, /wikipedia|private=yes|Private harbor notes/);
 });
 
 test("private, lookalike and unsupported sources stay local", () => {

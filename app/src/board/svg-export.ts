@@ -120,6 +120,7 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   switch (node.type) {
     case "ellipse": return `<ellipse cx="${cx}" cy="${cy}" rx="${width / 2}" ry="${height / 2}" ${paint}/>`;
     case "diamond": return `<polygon points="${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}" ${paint}/>`;
+    case "link":
     case "section":
     case "box": return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" ${paint}/>`;
     default: throw new Error("Unsupported shape in SVG export.");
