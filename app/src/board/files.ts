@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { checkBoardFileSize, parseBoardText, serializeBoardText } from "./portable-file.ts";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
 type StorageAccess = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length">>;
@@ -7,7 +8,6 @@ const DRAFTS = "vic-jam:drafts:v1";
 const LAST = "vic-jam:last-board";
 const CURRENT = "vic-jam:board:";
 const PREVIOUS = "vic-jam:previous:";
-const MAX_BYTES = 16 * 1024 * 1024;
 
 /** Another tab saved this board after we last read it. Neither copy may replace the other. */
 export class DraftConflict extends Error {
@@ -15,10 +15,6 @@ export class DraftConflict extends Error {
     super("The board changed in another tab. Save a JSON copy before reloading.");
     this.name = "DraftConflict";
   }
-}
-
-function checkSize(bytes: number) {
-  if (bytes > MAX_BYTES) throw new Error("Board files are limited to 16 MiB.");
 }
 
 function pickFile(): Promise<File | null> {
@@ -66,21 +62,8 @@ export function createBoardFiles<T extends Document>(
   const seen = new Map<string, string>();
   const local = () => storage ?? window.localStorage;
 
-  function parse(raw: string) {
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      throw new Error("Invalid JSON. Open an intact Vic Jam board file.");
-    }
-    return validate(value);
-  }
-
-  function serialize(board: T) {
-    const text = JSON.stringify(validate(board), null, 2) + "\n";
-    checkSize(new Blob([text]).size);
-    return text;
-  }
+  const parse = (raw: string) => parseBoardText(raw, validate);
+  const serialize = (board: T) => serializeBoardText(validate(board));
 
   function snapshot(prefix: string, id: string) {
     const raw = local().getItem(prefix + id);
@@ -189,7 +172,7 @@ export function createBoardFiles<T extends Document>(
   }
 
   async function open(file: File) {
-    checkSize(file.size);
+    checkBoardFileSize(file.size);
     return importText(await file.text());
   }
 
