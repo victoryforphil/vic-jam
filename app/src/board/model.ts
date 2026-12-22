@@ -42,6 +42,8 @@ export interface BoardNode extends Label {
   parentId?: string;
   fill?: string;
   assetId?: string;
+  /** Exact Markdown source. Only sections carry notes today. */
+  notes?: string;
   framed?: true;
   preview?: LinkPreview;
 }
@@ -191,7 +193,7 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", "notes", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -212,6 +214,12 @@ function readNode(value: unknown, index: number): BoardNode {
   }
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  if (raw.notes !== undefined) {
+    if (node.type !== "section") throw new Error(`${path} cannot carry notes. Only sections do.`);
+    // Never trim or normalize. Line endings and trailing spaces belong to the author.
+    const notes = text(raw.notes, path + ".notes");
+    if (notes) node.notes = notes;
+  }
   if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);
   if (raw.preview !== undefined) {
     if (node.type !== "link") throw new Error(`${path} is not a link`);
@@ -370,6 +378,16 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   return validateBoard({
     ...board, title, revision: board.revision + 1, nodes: [...nodes.values()], edges: [...edges.values()],
   });
+}
+
+// Canvas undo swaps whole snapshots. Notes have their own undo in the sidebar, so the
+// current text stays with every section that survives. A restored section brings back its own.
+export function keepNotes(restored: Board, current: Board): Board {
+  const sections = new Map(current.nodes.filter(node => node.type === "section").map(node => [node.id, node.notes]));
+  return {
+    ...restored,
+    nodes: restored.nodes.map(node => sections.has(node.id) ? { ...node, notes: sections.get(node.id) } : node),
+  };
 }
 
 export function undoBatch(current: Board, previous: Board): Board {

@@ -253,7 +253,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
           : published
             ? "Anyone with site access and this link can view revision " + published.revision + "."
             : "Only you can edit. Create a link to let anyone with site access view revision " + board.revision + "."}
-        {" "}Edits stay local until you publish updates.
+        {" "}Edits stay local until you publish updates.{board.nodes.some(node => node.notes) && " Section notes are included."}
       </p>
       {!published && blank && <p>Add a shape or name the board first.</p>}
       {published && !published.url.startsWith("https:") && <p>Local link · works on this computer only.</p>}

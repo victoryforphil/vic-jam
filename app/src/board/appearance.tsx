@@ -29,7 +29,9 @@ export function useAppearance() {
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
-      document.documentElement.dataset.appearance = resolveAppearance(choice, media.matches);
+      const appearance = resolveAppearance(choice, media.matches);
+      // Controls follow the canvas. "instrument" is the framework's dark theme.
+      Object.assign(document.documentElement.dataset, { appearance, iuTheme: appearance === "light" ? "light" : "instrument" });
     };
     apply();
     if (choice !== "system") return;

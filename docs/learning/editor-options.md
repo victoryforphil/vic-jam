@@ -18,6 +18,8 @@ Use one synthetic RFC at 50% and 100% on web and Tauri. Count dropped frames and
 
 ## Section notes
 
+Decided in [Section notes](../designs/section-notes.md) after running the fixture through BlockNote. The original research follows.
+
 [BlockNote](https://www.blocknotejs.org/) is a candidate. Its [format guide](https://www.blocknotejs.org/docs/foundations/supported-formats) distinguishes lossless block JSON from lossy Markdown import and export. Keep the source document and imported Markdown intact. Serialize a copy for export. Compare a Markdown-first editor with preview if source fidelity or bundle cost wins. Review the licenses of actual dependencies before adoption.
 
 Use a fixture with headings, nested ordered and unordered lists, an escaped link, fenced code with a language and a table with escaped pipes. Reopen and switch sections, export twice and inspect actual GitHub-rendered Markdown and the relative image in a clean checkout. Report unsupported constructs before export. No rendering fidelity result is claimed here.

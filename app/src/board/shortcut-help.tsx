@@ -50,13 +50,17 @@ export function ShortcutHelp({ tools, close }: {
         <div>
           {group("Edit", [
             ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
-            ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
+            ["Section notes", "N"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
             ["Paste image", mod, "V"], ["Frame image", "F"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
           ])}
           {group("While editing text", [
             ["Inline code", mod, "E"], ["Link selection", mod, "K"],
             ["Strikethrough", mod, "Shift", "X"], ["Formatting toolbar", "Alt", "F10"],
+          ])}
+          {group("While editing notes", [
+            ["Back to canvas", "Esc"], ["Heading 1–3", mod, "Alt", "1–3"],
+            ["Lists", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
           ])}
           {group("Board", [
             ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
