@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Agent</title>
+  <rect x="8" y="15" width="32" height="27" rx="6"/>
+  <circle cx="17.5" cy="26" r="2.5" fill="currentColor" stroke="none"/>
+  <circle cx="30.5" cy="26" r="2.5" fill="currentColor" stroke="none"/>
+  <path d="M19 34H29" fill="none" stroke="currentColor"/>
+  <path d="M24 15V10M4 25V32M44 25V32" fill="none"/>
+  <circle cx="24" cy="7" r="3"/>
+</svg>

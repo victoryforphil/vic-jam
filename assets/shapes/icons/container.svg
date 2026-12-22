@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Container</title>
+  <rect x="4" y="10" width="40" height="28" rx="2"/>
+  <path d="M11 16V32M17.5 16V32M24 16V32M30.5 16V32M37 16V32" fill="none" stroke="currentColor"/>
+</svg>

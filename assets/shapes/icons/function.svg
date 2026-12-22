@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Function</title>
+  <rect x="5" y="5" width="38" height="38" rx="8"/>
+  <path d="M31 13.5C26 11.5 23.6 14 22.8 18.5L20 31C19 35.6 16.6 36.5 13.5 35M17 22H29" fill="none" stroke="currentColor"/>
+</svg>

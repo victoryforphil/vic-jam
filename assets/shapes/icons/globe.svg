@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Globe</title>
+  <circle cx="24" cy="24" r="20" stroke="none"/>
+  <path d="M24 4C12.5 13 12.5 35 24 44C35.5 35 35.5 13 24 4M4 24H44" fill="none" stroke="currentColor"/>
+  <circle cx="24" cy="24" r="20" fill="none"/>
+</svg>

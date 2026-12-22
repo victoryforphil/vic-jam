@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Container cluster</title>
+  <path d="M24 4.75L33.53 10.25L33.53 21.25L24 26.75L14.47 21.25L14.47 10.25zM14.47 21.25L24 26.75L24 37.75L14.47 43.25L4.95 37.75L4.95 26.75zM33.53 21.25L43.05 26.75L43.05 37.75L33.53 43.25L24 37.75L24 26.75z" stroke="none"/>
+  <path d="M14.47 10.25L24 15.75L33.53 10.25M24 15.75V26.75M4.95 26.75L14.47 32.25L24 26.75M14.47 32.25V43.25M24 26.75L33.53 32.25L43.05 26.75M33.53 32.25V43.25" fill="none" stroke="currentColor"/>
+  <path d="M24 4.75L33.53 10.25L33.53 21.25L24 26.75L14.47 21.25L14.47 10.25zM14.47 21.25L24 26.75L24 37.75L14.47 43.25L4.95 37.75L4.95 26.75zM33.53 21.25L43.05 26.75L43.05 37.75L33.53 43.25L24 37.75L24 26.75z" fill="none"/>
+</svg>

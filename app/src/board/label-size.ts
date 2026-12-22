@@ -4,7 +4,7 @@ import { runSpan } from "./label-state";
 // Measure only on a formatting or label commit. Keep existing bounds whenever
 // the text fits, and grow around the center in the same undo operation.
 export function spaceForLabel(node: BoardNode) {
-  if (!node.fontSize && !node.typeface && !node.runs) return {};
+  if (node.type === "section" || (!node.fontSize && !node.typeface && !node.runs)) return {};
   const size = node.runs?.reduce((max, run) => Math.max(max, run.fontSize ?? 16), 16) ?? node.fontSize ?? 16;
   const sample = document.createElement("div");
   sample.className = "caption";

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Stack</title>
+  <path d="M20 18V4H172V86H156V18z" vector-effect="non-scaling-stroke"/>
+  <rect x="4" y="18" width="152" height="82" vector-effect="non-scaling-stroke"/>
+</svg>

@@ -22,6 +22,22 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .label-editor .ProseMirror { outline:none; min-height:1.4em; white-space:pre-wrap; overflow-wrap:anywhere; caret-color:currentColor }
 .label-editor .ProseMirror:has(> br:only-child)::before { content:"Add text"; opacity:.7; pointer-events:none; position:absolute; transform:translateX(-50%) }
 .caption:has(.label-editor) { grid-template-rows:minmax(0,1fr) }
+.section { pointer-events:none; place-items:start; text-align:left }
+.jam .section .outline { stroke:color-mix(in srgb, var(--wire) 58%, var(--paper)); stroke-width:1.25 }
+.jam .section.selected .outline { stroke:var(--accent); stroke-width:2 }
+.jam .section.selected { outline:none }
+.jam .section.selected .caption { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.section .outline rect { pointer-events:stroke; vector-effect:non-scaling-stroke }
+.section .caption {
+  pointer-events:auto; width:fit-content; max-width:100%; height:auto; max-height:100%;
+  background:color-mix(in srgb, var(--ink) 12%, var(--paper)); color:var(--ink);
+  border:1px solid color-mix(in srgb, var(--wire) 58%, var(--paper)); border-radius:8px 0 8px 0; padding:5px 11px;
+  line-height:1.35; text-align:left;
+}
+.section .caption:has(.label-editor) { width:min(100%, 300px) }
+.section .label-editor .ProseMirror:has(> br:only-child)::before { transform:none }
+.section .resize { pointer-events:auto }
+.canvas[data-mode=section] .world * { pointer-events:none }
 .port { position:absolute; z-index:3; border:2px solid var(--paper); box-shadow:0 1px 4px #0003; width:20px; height:20px; min-width:0; padding:0; border-radius:50%; cursor:crosshair }
 .port:hover { box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent) }
 .port.left { left:-25px; top:calc(50% - 10px) }
