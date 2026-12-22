@@ -1,17 +1,20 @@
 import { useRef } from "react";
 
+type Finish = "blur" | "commit" | "cancel" | "extend";
+
 export function LabelEditor({
   value,
   onFinish,
 }: {
   value: string;
-  onFinish: (text: string, extend?: boolean) => void;
+  onFinish: (text: string, reason: Finish) => void;
 }) {
   const done = useRef(false);
-  function finish(text: string, extend = false) {
+  const composing = useRef(false);
+  function finish(text: string, reason: Finish) {
     if (done.current) return;
     done.current = true;
-    onFinish(text, extend);
+    onFinish(text, reason);
   }
   return (
     <textarea
@@ -21,17 +24,21 @@ export function LabelEditor({
       placeholder="Add text"
       onFocus={(e) => e.target.select()}
       onPointerDown={(e) => e.stopPropagation()}
-      onBlur={(e) => finish(e.currentTarget.value)}
+      onBlur={(e) => finish(e.currentTarget.value, "blur")}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
       onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Escape") {
+        // WebKit can clear isComposing before the confirming keydown.
+        if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
           e.stopPropagation();
-          finish(value);
+          return;
         }
-        if (e.key === "Enter" && !e.shiftKey) {
-          e.preventDefault();
-          finish(e.currentTarget.value, e.ctrlKey || e.metaKey);
-        }
+        if (e.key !== "Escape" && (e.key !== "Enter" || e.shiftKey)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        if (e.key === "Escape") finish(value, "cancel");
+        else finish(e.currentTarget.value, e.ctrlKey || e.metaKey ? "extend" : "commit");
       }}
     />
   );
