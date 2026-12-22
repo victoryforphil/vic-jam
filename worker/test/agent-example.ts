@@ -11,7 +11,10 @@ export async function rehearsal(origin: string, id = "agent-rfc-21") {
   const owner = newOwnerToken();
   const viewer = newOwnerToken();
   const fixture = JSON.parse(await readFile(new URL("../../app/test/graph-board.json", import.meta.url), "utf8"));
-  const board = validateBoard({ ...fixture, id });
+  const board = validateBoard({ ...fixture, id, nodes: [...fixture.nodes, {
+    id: "reference", type: "link", parentId: "outer", x: -40, y: 260, width: 150, height: 80,
+    label: "https://example.org/rfc", preview: { title: "Synthetic RFC", description: "Review context" },
+  }] });
   await client.create(board, owner);
   await client.allowViewer(id, owner, viewer);
   const endpoint = origin + "/api/boards/" + id;
