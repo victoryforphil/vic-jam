@@ -1,6 +1,7 @@
-export type Appearance = "system" | "light" | "dark";
+export type ResolvedAppearance = "light" | "dark";
+export type Appearance = "system" | ResolvedAppearance;
 
-export function resolveAppearance(choice: Appearance, prefersDark: boolean) {
+export function resolveAppearance(choice: Appearance, prefersDark: boolean): ResolvedAppearance {
   return choice === "system" ? (prefersDark ? "dark" : "light") : choice;
 }
 

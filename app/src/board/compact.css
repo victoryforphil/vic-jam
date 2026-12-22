@@ -97,10 +97,10 @@
 .jam .compact-tools .iu-toolbar-popover .iu-button:not(dialog *) { height:var(--option) }
 .jam .compact-tools .tool-fills .iu-button:not(dialog *) {
   width:var(--option); border-radius:50%; padding:0;
-  color:#161616; border:1px solid #1112;
+  border:1px solid var(--jam-divider);
 }
 .jam .tool-fills > .iu-button:enabled[aria-pressed=true]:not([data-loading]) {
-  color:#161616; box-shadow:0 0 0 2px var(--iu-surface-raised),0 0 0 3px var(--iu-text-1);
+  box-shadow:0 0 0 2px var(--iu-surface-raised),0 0 0 3px var(--iu-text-1);
 }
 .jam .tool-fills > .iu-button:enabled:not([aria-pressed=true]):hover { box-shadow:0 0 0 2px var(--jam-divider) }
 .jam .tool-fills .custom-fill .iu-color-chip { width:55%; height:55% }

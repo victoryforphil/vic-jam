@@ -4,9 +4,10 @@ import { Button } from "../components/instrument/button";
 import { resolveAppearance, type Appearance } from "./theme";
 import "./appearance.css";
 
-export { readableInk } from "./theme";
+export type AppearanceSettings = ReturnType<typeof useAppearance>;
 
 const preference = "vic-jam:appearance";
+const darkQuery = "(prefers-color-scheme: dark)";
 export const appearanceOptions = [
   { value: "system", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
@@ -44,24 +45,28 @@ export function chooseAppearance(value: Appearance) {
 
 export function useAppearance() {
   const choice = useSyncExternalStore(subscribe, current);
+  const [prefersDark, setPrefersDark] = useState(() => window.matchMedia(darkQuery).matches);
+  const resolved = resolveAppearance(choice, prefersDark);
 
   useLayoutEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const appearance = resolveAppearance(choice, media.matches);
-      // Controls follow the canvas. "instrument" is the framework's dark theme.
-      Object.assign(document.documentElement.dataset, { appearance, iuTheme: appearance === "light" ? "light" : "instrument" });
-    };
-    apply();
-    if (choice !== "system") return;
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [choice]);
+    const media = window.matchMedia(darkQuery);
+    const update = () => setPrefersDark(media.matches);
+    media.addEventListener("change", update);
+    update();
+    return () => media.removeEventListener("change", update);
+  }, []);
 
-  return { choice, choose: chooseAppearance };
+  useLayoutEffect(() => {
+    // Controls follow the canvas. "instrument" is the framework's dark theme.
+    Object.assign(document.documentElement.dataset, {
+      appearance: resolved, iuTheme: resolved === "light" ? "light" : "instrument",
+    });
+  }, [resolved]);
+
+  return { choice, choose: chooseAppearance, resolved };
 }
 
-export function AppearanceButton({ choice, choose }: ReturnType<typeof useAppearance>) {
+export function AppearanceButton({ choice, choose }: AppearanceSettings) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);

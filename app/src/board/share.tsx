@@ -5,13 +5,12 @@ import { boardService } from "./cloud";
 import { linkCopier } from "./copy-link";
 import { localOrigin, mainOrigin } from "./desktop-request";
 import { Button } from "../components/instrument/button";
-import { AppearanceButton, useAppearance } from "./appearance";
+import { AppearanceButton, type AppearanceSettings } from "./appearance";
 import { sectionLink, sharing, type Published, type ImageUpload } from "./sharing";
 import type { Board, BoardNode } from "./model";
 import "./share.css";
 
-export function ReviewBar({ board }: { board: Board }) {
-  const appearance = useAppearance();
+export function ReviewBar({ board, appearance }: { board: Board; appearance: AppearanceSettings }) {
   return (
     <header className="surface filebar">
       <span className="brand"><Waypoints size={21} /> Vic Jam</span>
