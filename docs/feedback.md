@@ -74,3 +74,7 @@ Let a pasted image look like a framed card, in the style of Figma, with a toggle
 The user wants the feel of a detective board: red yarn held by pushpins that can go anywhere on an element, beside the familiar arrows rather than instead of them. It should feel physical, sag naturally and settle gently when something moves, take custom colors, and let people turn the motion off. Existing connector habits and shortcuts stay as they are. [#86 Yarn connectors](https://github.com/victoryforphil/vic-jam/issues/86)
 
 After seeing the first version the user asked for it to be a little less shiny and cartoonish. Keep pins and thread matte: no highlights, heavy outlines or candy colors.
+
+### 2026-12-21 · F16 controls follow the appearance
+
+While trying section notes in a narrow Orca pane, the user saw no editor and found light and dark colors in conflict, both there and across the other controls. A section click should open its notes at any width. In light mode, menus, toolbars, dialogs and the notes panel are light too. This supersedes the dark controls in the F02 reference. Dark mode is unchanged. Track with [#22](https://github.com/victoryforphil/vic-jam/issues/22).

@@ -9,6 +9,14 @@ const CURRENT = "vic-jam:board:";
 const PREVIOUS = "vic-jam:previous:";
 const MAX_BYTES = 16 * 1024 * 1024;
 
+/** Another tab saved this board after we last read it. Neither copy may replace the other. */
+export class DraftConflict extends Error {
+  constructor() {
+    super("The board changed in another tab. Save a JSON copy before reloading.");
+    this.name = "DraftConflict";
+  }
+}
+
 function checkSize(bytes: number) {
   if (bytes > MAX_BYTES) throw new Error("Board files are limited to 16 MiB.");
 }
@@ -149,7 +157,7 @@ export function createBoardFiles<T extends Document>(
       const current = store.getItem(key);
       if (current !== raw) {
         if (current !== (seen.get(id) ?? null)) {
-          throw new Error("The board changed in another tab. Save a JSON copy before reloading.");
+          throw new DraftConflict();
         }
         if (current !== null) {
           if (board.revision < parse(current).revision) {
