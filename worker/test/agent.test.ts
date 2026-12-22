@@ -135,6 +135,72 @@ test("scoped agent RFC round trip with durable replay and human conflicts", { ti
     assert.deepEqual(audit.data.records, [{ boardId: id, revision: result.revision, requestId: batch.requestId, actor: batch.actor, createdIds: result.createdIds }]);
   });
 
+  await t.test("section notes survive unrelated agent edits, accept exact patches and reject stale or invalid writes", async () => {
+    const originalNotes = "# Human notes\r\n\r\n| Check | State |\r\n| :--- | ---: |\r\n| RFC | pending |  \r\n";
+    const saved = await client.read(id, owner);
+    const withNotes = applyBatch(saved, { baseRevision: saved.revision, edits: [
+      { type: "updateNode", id: "inner", patch: { notes: originalNotes } },
+    ] });
+    await client.save(withNotes, owner, saved.revision, "human-notes-initial");
+    const unrelated = await request("/agent", owner, {
+      ...batch, baseRevision: withNotes.revision, requestId: "notes-unrelated", preview: false,
+      edits: [{ type: "move", id: "gateway", x: -45, y: 140 }],
+    });
+    assert.equal(unrelated.status, 200);
+    const preserved = await client.read(id, owner);
+    assert.equal(preserved.revision, withNotes.revision + 1);
+    assert.equal(preserved.nodes.find(node => node.id === "inner")?.notes, originalNotes);
+    assert.equal((await client.view(id, viewer)).nodes.find(node => node.id === "inner")?.notes, originalNotes);
+
+    const agentNotes = "# Agent notes\r\n\r\n- [x] reviewed  \r\n\r\nKeep exact CRLF.\r\n";
+    const proposal = {
+      ...batch, baseRevision: preserved.revision, requestId: "notes-patch", preview: true,
+      edits: [{ type: "updateNode", id: "inner", patch: { notes: agentNotes } }],
+    };
+    const preview = await request("/agent", owner, proposal);
+    assert.equal(preview.status, 200);
+    assert.deepEqual(await client.read(id, owner), preserved);
+    assert.equal(preview.data.graph.nodes.find((node: { id: string }) => node.id === "inner").notes, undefined);
+    const committed = await request("/agent", owner, { ...proposal, preview: false });
+    assert.equal(committed.status, 200);
+    const patched = await client.read(id, owner);
+    assert.equal(patched.revision, preserved.revision + 1);
+    assert.equal(patched.nodes.find(node => node.id === "inner")?.notes, agentNotes);
+
+    const humanNotes = "Human published after agent proposal.\r\nDo not overwrite.  \r\n";
+    const human = applyBatch(patched, { baseRevision: patched.revision, edits: [
+      { type: "updateNode", id: "inner", patch: { notes: humanNotes } },
+    ] });
+    await client.save(human, owner, patched.revision, "human-notes-newer");
+    for (const preview of [true, false]) {
+      const stale = await request("/agent", owner, {
+        ...proposal, baseRevision: patched.revision, requestId: "notes-stale-" + preview, preview,
+      });
+      assert.equal(stale.status, 409);
+      assert.equal(stale.data.revision, human.revision);
+      assert.deepEqual(await client.read(id, owner), human);
+    }
+
+    for (const [index, notes] of [null, 17, { source: "not text" }].entries()) {
+      const invalid = await request("/agent", owner, {
+        ...batch, baseRevision: human.revision, requestId: "notes-invalid-" + index, preview: false,
+        edits: [
+          { type: "move", id: "gateway", x: 999, y: 999 },
+          { type: "updateNode", id: "inner", patch: { notes } },
+        ],
+      });
+      assert.equal(invalid.status, 400);
+      assert.match(invalid.data.error, /notes/);
+      assert.deepEqual(await client.read(id, owner), human);
+    }
+    const wrongTarget = await request("/agent", owner, {
+      ...batch, baseRevision: human.revision, requestId: "notes-box", preview: false,
+      edits: [{ type: "updateNode", id: "worker", patch: { notes: "Cannot attach notes to a box." } }],
+    });
+    assert.equal(wrongTarget.status, 400);
+    assert.deepEqual(await client.read(id, owner), human);
+  });
+
   await t.test("revocation blocks reads and writes using the revoked review grant", async () => {
     await client.revokeViewer(id, owner);
     assert.equal((await request("/graph", viewer)).status, 403);
