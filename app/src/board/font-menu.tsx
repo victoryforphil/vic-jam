@@ -64,7 +64,22 @@ export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: T
       </Button>
       {open && (
         <div className="font-options" ref={panel} role="dialog" aria-label="Font and size"
-          onKeyDown={event => event.stopPropagation()}>
+          onKeyDown={event => {
+            event.stopPropagation();
+            if (!(event.target instanceof HTMLButtonElement)) return;
+            const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+            const index = buttons.indexOf(event.target);
+            let next: number;
+            switch (event.key) {
+              case "ArrowDown": case "ArrowRight": next = (index + 1) % buttons.length; break;
+              case "ArrowUp": case "ArrowLeft": next = (index + buttons.length - 1) % buttons.length; break;
+              case "Home": next = 0; break;
+              case "End": next = buttons.length - 1; break;
+              default: return;
+            }
+            event.preventDefault();
+            buttons[next]?.focus();
+          }}>
           <div>
             <strong>Typeface</strong>
             {typefaces.map(face => (
