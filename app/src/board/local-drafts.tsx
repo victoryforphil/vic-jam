@@ -6,12 +6,13 @@ import type { Draft } from "./files";
 import "./local-drafts.css";
 
 type Props = {
+  compact: boolean;
   current: string;
   list: () => Promise<Draft[]>;
   open: (id: string) => Promise<void>;
 };
 
-export function LocalDrafts({ current, list, open }: Props) {
+export function LocalDrafts({ compact, current, list, open }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -49,9 +50,9 @@ export function LocalDrafts({ current, list, open }: Props) {
 
   return (
     <>
-      <Button variant="ghost" className="drafts-trigger" aria-label="Local drafts" title="Local drafts"
+      <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label="Local drafts" title="Local drafts"
         aria-haspopup="dialog" onClick={show}>
-        <FolderClock /> <span>Drafts</span>
+        <FolderClock /> <span>{compact ? "Local drafts…" : "Drafts"}</span>
       </Button>
       {createPortal(
         <dialog className="local-drafts" aria-labelledby="draft-heading" aria-describedby="draft-privacy"
