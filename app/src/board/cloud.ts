@@ -86,7 +86,7 @@ export function boardService(
   return {
     origin,
     edit: {
-      create: (id: string) => request("POST", id, undefined, { board: createBoard(undefined, id) }, "/edit"),
+      create: (id: string, title: string) => request("POST", id, undefined, { board: createBoard(title, id) }, "/edit"),
       read: (id: string) => request("GET", id, undefined, undefined, "/edit"),
       save: (board: Board, baseRevision: number, requestId: string) =>
         request("PUT", board.id, undefined, { board: validateBoard(board), baseRevision, requestId }, "/edit"),
