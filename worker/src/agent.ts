@@ -28,8 +28,12 @@ export function agentBatch(value: unknown): AgentBatch {
   };
   for (const edit of body.edits) {
     const keys: string[] | false = edit && typeof edit === "object" && !Array.isArray(edit) && Object.hasOwn(fields, edit.type) && fields[edit.type];
-    if (!keys || Object.keys(edit).some(key => key !== "type" && !keys.includes(key)) ||
+    if (!keys || Object.keys(edit).some(key => key !== "type" && !keys.includes(key) &&
+        !(edit.type === "delete" && key === "withContents")) ||
         keys.some(key => !(key in edit))) throw new Error("Invalid edit. Use the UI Edit contract; unknown fields are not ignored.");
+    if (edit.type === "delete" && edit.withContents !== undefined && typeof edit.withContents !== "boolean") {
+      throw new Error("delete.withContents must be a boolean; omit it or use false to keep section contents.");
+    }
     if (edit.type === "updateNode" || edit.type === "updateEdge") {
       if (!edit.patch || typeof edit.patch !== "object" || Array.isArray(edit.patch) || "id" in edit.patch) {
         throw new Error("A patch must be an object and cannot replace an ID.");

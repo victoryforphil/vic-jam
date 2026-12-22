@@ -54,6 +54,29 @@ test("scoped agent RFC round trip with durable replay and human conflicts", { ti
     assert.equal((await request("/graph?section=worker", owner)).status, 404);
   });
 
+  await t.test("section deletion previews preserve both UI choices without deleting the stored board", async () => {
+    const base = { ...batch, baseRevision: result.revision, preview: true };
+    for (const withContents of [false, true]) {
+      const deleted = await request("/agent", owner, { ...base, requestId: "delete-" + withContents,
+        edits: [{ type: "delete", id: "inner", withContents }] });
+      assert.equal(deleted.status, 200);
+      const graph = deleted.data.graph;
+      assert.ok(!graph.nodes.some((node: { id: string }) => node.id === "inner"));
+      const worker = graph.nodes.find((node: { id: string }) => node.id === "worker");
+      if (withContents) {
+        assert.equal(worker, undefined);
+        assert.ok(!graph.edges.some((edge: { id: string }) => ["request", "validation"].includes(edge.id)));
+      } else {
+        assert.equal(worker.parentId, "outer");
+        assert.ok(graph.edges.some((edge: { id: string }) => edge.id === "request"));
+      }
+    }
+    const malformed = await request("/agent", owner, { ...base, requestId: "delete-invalid",
+      edits: [{ type: "delete", id: "inner", withContents: "yes" }] });
+    assert.equal(malformed.status, 400);
+    assert.equal((await client.read(id, owner)).nodes.find(node => node.id === "worker")?.parentId, "inner");
+  });
+
   await t.test("lost response retry returns original acknowledgment even after a human edit", async () => {
     // Drop the retry's entire response body, then retry exactly as a disconnected client would.
     const dropped = await fetch(server.url + "/api/boards/" + id + "/agent", {
