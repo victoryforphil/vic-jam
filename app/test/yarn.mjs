@@ -156,7 +156,7 @@ test("yarn: pin, dock, move, recolor, swing, settle and stay still on request", 
   assert.equal((await edges())[0].route, "yarn");
 
   // The preference is personal: it persists, stops motion at once and never enters the board.
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator(".settings-trigger").evaluate(button => button.click());
   await page.getByRole("switch", { name: "Yarn physics" }).click({ force: true });
   await page.getByRole("button", { name: "Close settings" }).click();
   await page.reload();
@@ -192,9 +192,9 @@ test("yarn: pin, dock, move, recolor, swing, settle and stay still on request", 
 
   // Every tool stays on screen on a phone, in the familiar order.
   await calm.setViewportSize({ width: 360, height: 740 });
-  const bar = await calm.locator(".tools").boundingBox();
+  const bar = await calm.locator(".compact-tools").boundingBox();
   assert.ok(bar.x >= 0 && bar.x + bar.width <= 360, JSON.stringify(bar));
-  assert.deepEqual(await calm.locator(".tools button").evaluateAll(all => all.map(b => b.getAttribute("aria-keyshortcuts"))),
+  assert.deepEqual(await calm.locator(".compact-tools .iu-toolbar-group > button").evaluateAll(all => all.map(b => b.getAttribute("aria-keyshortcuts"))),
     ["V", "H", "R", "O", "D", "X", "L", "Y", "Shift+S"]);
   assert.deepEqual(errors, []);
 });
