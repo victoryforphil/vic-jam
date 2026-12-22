@@ -5,7 +5,7 @@ import { boardService } from "./cloud";
 import { localOrigin, mainOrigin } from "./desktop-request";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, useAppearance } from "./appearance";
-import { sharing, type Published } from "./sharing";
+import { sharing, type Published, type ImageUpload } from "./sharing";
 import type { Board } from "./model";
 import "./share.css";
 
@@ -24,7 +24,11 @@ export function ReviewBar({ board }: { board: Board }) {
   );
 }
 
-export function SharePanel({ board, close, save }: { board: Board; close: () => void; save: () => void }) {
+type Progress = (upload?: ImageUpload) => void;
+
+export function SharePanel({ board, close, save, progress }: {
+  board: Board; close: () => void; save: () => void; progress: Progress;
+}) {
   const desktop = isTauri() && !(import.meta.env.DEV && import.meta.env.VITE_BOARD_SERVICE_ORIGIN === "http://127.0.0.1:8791");
   const [session, setSession] = useState(desktop ? "checking" : "web");
   const [code, setCode] = useState("");
@@ -105,14 +109,14 @@ export function SharePanel({ board, close, save }: { board: Board; close: () => 
           : <Button variant="primary" onClick={signIn}>{session === "expired" || error ? "Sign in again" : "Sign in"}</Button>}
         {error && <p role="alert">{error}</p>}
       </> : <>
-        <ShareControls board={board} origin={connected ? session : undefined} />
+        <ShareControls board={board} progress={progress} origin={connected ? session : undefined} />
         {connected && <div className="share-file">
           <span role="status">{session === localOrigin ? "Local session" : "Desktop connected"}</span>
           <Button variant="ghost" onClick={disconnect}>Sign out</Button>
         </div>}
       </>}
       <div className="share-file">
-        <span>Editable JSON</span>
+        <span>{board.nodes.some(node => node.assetId) ? "JSON excludes image data" : "Editable JSON"}</span>
         <Button variant="ghost" onClick={() => { close(); save(); }}>Save a copy</Button>
       </div>
     </aside>
@@ -124,8 +128,13 @@ async function relay(body: string) {
   return new Response(reply.body, { status: reply.status });
 }
 
-function ShareControls({ board, origin }: { board: Board; origin?: string }) {
+function ShareControls({ board, origin, progress }: { board: Board; origin?: string; progress: Progress }) {
   const access = () => sharing(board.id, origin ? boardService(origin, relay) : undefined);
+  const [upload, setUpload] = useState<ImageUpload>();
+  useEffect(() => {
+    progress(upload);
+    return () => progress(undefined);
+  }, [upload, progress]);
   const [published, setPublished] = useState<Published | null>(null);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
@@ -179,9 +188,9 @@ function ShareControls({ board, origin }: { board: Board; origin?: string }) {
       <div className="share-actions">
         {(!published || changed) && (
           <Button variant="primary" disabled={busy || blank} onClick={() =>
-            void run(() => access().publish(board, published), published ? "Update published." : "Link ready.")
+            void run(() => access().publish(board, published, setUpload), published ? "Update published." : "Link ready.")
           }>
-            {!published ? "Create link" : "Publish revision " + board.revision}
+            {upload?.state === "failed" ? "Retry upload" : !published ? "Create link" : "Publish revision " + board.revision}
           </Button>
         )}
         {published && (
@@ -198,7 +207,7 @@ function ShareControls({ board, origin }: { board: Board; origin?: string }) {
           </>
         )}
       </div>
-      {(message || busy) && <p role="status">{busy ? "Checking sharing…" : message}</p>}
+      {(message || busy) && <p role="status">{busy ? upload?.state === "uploading" ? "Uploading image…" : "Checking sharing…" : message}</p>}
       {error && <p role="alert">{error}</p>}
       {fallback && published && (
         <input aria-label="Review link" readOnly autoFocus onFocus={event => event.target.select()} value={published.url} />

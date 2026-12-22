@@ -137,6 +137,7 @@ export function useDocument(review?: Board) {
     history,
     save,
     open,
+    isCurrent: (id: string) => current.current.id === id,
     drafts: files.drafts,
     openDraft,
     status,

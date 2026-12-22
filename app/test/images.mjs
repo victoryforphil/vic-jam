@@ -1,0 +1,116 @@
+// Run from app/ after building the app and installing worker dependencies.
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { resolve } from "node:path";
+import test from "node:test";
+import { chromium, webkit } from "playwright-core";
+import { start } from "../../worker/test/runtime.ts";
+
+const evidence = process.env.IMAGE_EVIDENCE && resolve(process.env.IMAGE_EVIDENCE);
+process.chdir("../worker");
+
+// Dispatch a file paste without reading or replacing the desktop clipboard.
+async function paste(page) {
+  return page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 420;
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#13273d";
+    c.fillRect(0, 0, 720, 420);
+    c.font = "bold 24px monospace";
+    c.fillStyle = "#aadfd4";
+    c.fillText("ORBIT  /  04", 36, 50);
+    c.fillStyle = "#fea968";
+    c.beginPath(); c.arc(454, 209, 115, 0, 2 * Math.PI); c.fill();
+    for (let i = 0; i < 6; i++) {
+      c.strokeStyle = "#aadfd4";
+      c.lineWidth = 2;
+      c.beginPath(); c.ellipse(360, 220, 295, 47 + i * 14, -0.3, 0, 2 * Math.PI); c.stroke();
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], "orbit.png", { type: blob.type }));
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    document.activeElement.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}
+
+test("paste, edit, recover, publish, retry and revoke a synthetic image", async t => {
+  await mkdir(".wrangler", { recursive: true });
+  const dir = await mkdtemp(resolve(".wrangler/images-"));
+  const server = await start(dir);
+  t.after(async () => { await server.stop(); await rm(dir, { recursive: true, force: true }); });
+  const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+  page.setDefaultTimeout(6000);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const shot = async (name, target = page) => {
+    if (!evidence) return;
+    await target.screenshot({ path: resolve(evidence, `image-${name}.png`), animations: "disabled" });
+  };
+  await page.goto(server.url);
+  await page.getByLabel("Board title").focus();
+  assert.equal(await paste(page), false);
+  await button("Zoom out").click();
+  assert.equal(await paste(page), true);
+  const image = page.locator(".shape.image");
+  await image.locator("img").waitFor();
+  assert.equal(await image.locator(".image-corner").count(), 4);
+  const box = await image.boundingBox();
+  assert.ok(Math.abs(box.x + box.width / 2 - 640) < 1 && Math.abs(box.width - 576) < 1);
+  await shot("selected");
+  await page.mouse.move(640, 400);
+  await page.mouse.down(); await page.mouse.move(530, 360); await page.mouse.up();
+  const moved = await image.boundingBox();
+  assert.ok(Math.abs(moved.x - box.x + 110) < 1);
+  await page.mouse.move(moved.x, moved.y);
+  await page.mouse.down(); await page.mouse.move(moved.x + 85, moved.y + 30); await page.mouse.up();
+  const resized = await image.boundingBox();
+  assert.ok(resized.width < moved.width && Math.abs(resized.width / resized.height - 12 / 7) < 0.001);
+  assert.ok(Math.abs(resized.x + resized.width - moved.x - moved.width) < 1);
+  for (let i = 0; i < 3; i++) await button("Undo").click();
+  assert.equal(await image.count(), 0);
+  await button("Redo").click();
+  await image.locator("img").waitFor();
+  await page.reload();
+  await image.locator("img").waitFor();
+  const board = await page.evaluate(() => JSON.parse(localStorage["vic-jam:board:" + localStorage["vic-jam:last-board"]]));
+  assert.ok(board.nodes[0].assetId && JSON.stringify(board).length < 600);
+  let release;
+  const delay = new Promise(resolve => { release = resolve; });
+  await page.route("**/images/*", async route => {
+    await delay;
+    await route.fulfill({ status: 503 });
+  }, { times: 1 });
+  await button("Share").click();
+  await button("Create link").click();
+  await image.locator(".image-progress").waitFor();
+  await shot("uploading");
+  release();
+  await button("Retry upload").waitFor();
+  await shot("failed");
+  await button("Retry upload").click();
+  await button("Revoke").waitFor();
+  const link = await page.evaluate(id => {
+    const { viewer } = JSON.parse(localStorage["vic-jam:sharing:" + location.origin + ":" + id]);
+    return location.origin + "/#view=" + id + "." + viewer;
+  }, board.id);
+  const review = await browser.newPage({ viewport: { width: 390, height: 720 }, colorScheme: "dark" });
+  review.setDefaultTimeout(6000);
+  await review.goto(link);
+  await review.locator(".board-image img").evaluate(img => img.decode());
+  assert.equal(await paste(review), false);
+  assert.equal(await review.evaluate(() => localStorage.getItem("vic-jam:last-board")), null);
+  await shot("review", review);
+  await review.route("**/images/*", route => route.fulfill({ status: 404 }));
+  await review.reload();
+  await review.getByText("Image unavailable").waitFor();
+  await button("Revoke").click();
+  await page.getByText(/Link revoked/).waitFor();
+  await review.reload();
+  await review.getByText(/invalid or revoked/).waitFor();
+});

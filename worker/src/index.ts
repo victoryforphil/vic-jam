@@ -1,3 +1,4 @@
+import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
 import { validateBoard } from "../../app/src/board/model.ts";
 import type { Board } from "../../app/src/board/model.ts";
 import { digest, mayCreate } from "./auth.ts";
@@ -12,29 +13,30 @@ const maxBytes = 1024 * 1024;
 const safeId = /^[A-Za-z0-9_-]{1,128}$/;
 type Bindings = Env & AuthSettings;
 
-async function payload(request: Request) {
-  if (!request.body || Number(request.headers.get("Content-Length")) > maxBytes) return null;
+async function payload(request: Request, limit: number) {
+  if (!request.body || Number(request.headers.get("Content-Length")) > limit) return null;
   const reader = request.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
   let bytes = 0;
-  let source = "";
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > maxBytes) {
+    if (bytes > limit) {
       await reader.cancel();
       return null;
     }
-    source += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
-  return JSON.parse(source + decoder.decode());
+  return new Blob(chunks).arrayBuffer();
 }
 
 async function route(request: Request, env: Bindings) {
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer)?$/.exec(new URL(request.url).pathname);
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer|\/images\/([a-f0-9]{64}))?$/.exec(new URL(request.url).pathname);
   const id = match?.[1];
-  const viewer = match?.[2];
+  const viewer = match?.[2] === "/viewer";
+  const asset = match?.[3];
+  if (asset && !["GET", "PUT"].includes(request.method)) return { status: 405, error: "Method not allowed." };
   if (!id) return { status: 404, error: "Unknown board route." };
   if (!["GET", "PUT", viewer ? "DELETE" : "POST"].includes(request.method)) return { status: 405, error: "Method not allowed." };
   const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
@@ -44,6 +46,19 @@ async function route(request: Request, env: Bindings) {
   }
   const grant = await digest(token);
   const room = env.BOARDS.getByName(id);
+  if (asset) {
+    if (request.method === "GET") return room.image(grant, asset);
+    if (request.headers.get("Content-Type") !== "image/png") return { status: 415, error: "Expected a PNG image." };
+    const bytes = await payload(request, maxImageBytes);
+    if (!bytes) return { status: 413, error: "Expected an image up to 8 MiB." };
+    try {
+      pngSize(bytes);
+    } catch {
+      return { status: 400, error: "Invalid or oversized PNG image." };
+    }
+    if (await imageId(bytes) !== asset) return { status: 400, error: "Image ID mismatch." };
+    return room.putImage(grant, asset, bytes);
+  }
   if (request.method === "GET") return viewer ? room.view(grant) : room.read(grant);
   if (request.method === "DELETE") return room.setViewer(grant, null);
   if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") {
@@ -53,8 +68,9 @@ async function route(request: Request, env: Bindings) {
   let board: Board;
   let body;
   try {
-    body = await payload(request);
-    if (body === null) return { status: 413, error: "Expected a board body up to 1 MiB." };
+    const bytes = await payload(request, maxBytes);
+    if (!bytes) return { status: 413, error: "Expected a board body up to 1 MiB." };
+    body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (viewer) {
       if (typeof body.viewerToken !== "string" || !/^[0-9a-f]{64}$/.test(body.viewerToken) || body.viewerToken === token) {
         return { status: 400, error: "Expected an independent viewer grant." };
@@ -95,7 +111,13 @@ export default {
       if (url.pathname === "/api/desktop-session" && request.method === "GET") {
         return new Response(null, { status: await mayCreate(request, env) ? 204 : 403, headers });
       }
-      const { status, ...data } = await route(request, env);
+      const result = await route(request, env);
+      if ("bytes" in result && result.bytes instanceof Blob) {
+        headers.set("Content-Type", "image/png");
+        headers.set("X-Content-Type-Options", "nosniff");
+        return new Response(result.bytes, { headers });
+      }
+      const { status, ...data } = result;
       return Response.json(data, { status, headers });
     } catch {
       return Response.json({ error: "Board service unavailable. Retry or save a local copy." }, { status: 503, headers });

@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
-import type { Board } from "../../app/src/board/model.ts";
+import { imageIds, type Board } from "../../app/src/board/model.ts";
 import { matchesGrant } from "./auth.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
 type Snapshot = { owner: string; document: string; revision: number };
 const denied = { status: 403, error: "Board access denied." };
+const missing = { status: 409, error: "Upload missing images before publishing." };
 const conflict = { status: 409, error: "The saved board changed. Reopen it before saving again." };
 
 export class BoardRoom extends DurableObject {
@@ -22,6 +23,7 @@ export class BoardRoom extends DurableObject {
       return { status: 200, board };
     }
 
+    if (imageIds(board).size) return missing;
     this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql;
       sql.exec(`CREATE TABLE board (
@@ -60,6 +62,42 @@ export class BoardRoom extends DurableObject {
     return current ? { status: 200, board: JSON.parse(current.document) } : denied;
   }
 
+  private hasImage(id: string) {
+    const sql = this.ctx.storage.sql;
+    return sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'images'").toArray().length > 0 &&
+      sql.exec("SELECT 1 FROM images WHERE id = ? AND part = 0", id).toArray().length > 0;
+  }
+
+  putImage(grant: string, id: string, bytes: ArrayBuffer) {
+    const current = this.snapshot();
+    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (this.hasImage(id)) return { status: 200 };
+    this.ctx.storage.transactionSync(() => {
+      const sql = this.ctx.storage.sql;
+      sql.exec("CREATE TABLE IF NOT EXISTS images (id TEXT, part INTEGER, data BLOB NOT NULL, PRIMARY KEY(id, part))");
+      // Keep individual rows below Durable Object SQLite's 2 MiB limit.
+      const chunk = 1024 * 1024;
+      for (let offset = 0; offset < bytes.byteLength; offset += chunk) {
+        sql.exec("INSERT INTO images VALUES (?, ?, ?)", id, offset / chunk, bytes.slice(offset, offset + chunk));
+      }
+    });
+    return { status: 201 };
+  }
+
+  image(grant: string, id: string) {
+    const current = this.snapshot();
+    if (!current) return denied;
+    if (!matchesGrant(current.owner, grant)) {
+      const review = this.view(grant);
+      if (!("board" in review) || !imageIds(review.board).has(id)) return denied;
+    }
+    if (!this.hasImage(id)) return { status: 404, error: "Image unavailable." };
+    const parts = this.ctx.storage.sql.exec<{ data: ArrayBuffer }>(
+      "SELECT data FROM images WHERE id = ? ORDER BY part", id,
+    ).toArray();
+    return { status: 200, bytes: new Blob(parts.map(part => part.data)) };
+  }
+
   save(grant: string, board: Board, baseRevision: number, requestId: string, fingerprint: string): Result {
     const current = this.snapshot();
     if (!current || !matchesGrant(current.owner, grant)) return denied;
@@ -72,6 +110,8 @@ export class BoardRoom extends DurableObject {
       return receipt.fingerprint === fingerprint ? { status: 200, board } : conflict;
     }
     if (baseRevision !== current.revision || board.revision <= baseRevision) return conflict;
+
+    for (const id of imageIds(board)) if (!this.hasImage(id)) return missing;
 
     // No awaits between the revision check and the commit. Snapshot and receipt succeed together.
     this.ctx.storage.transactionSync(() => {
