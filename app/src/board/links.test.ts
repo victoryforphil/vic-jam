@@ -45,7 +45,7 @@ test("pasted cards move with their section and leave it when a preview outgrows 
   const placed = applyBatch(board, { baseRevision: 0, edits: placementEdits(board, card) });
   assert.equal(placed.nodes[1].parentId, frame.id);
   const moved = applyBatch(placed, { baseRevision: 1,
-    edits: moveEdits(placed, frame, subtree(placed, frame.id), { x: 20, y: -10 }) });
+    edits: moveEdits(placed, subtree(placed, frame.id), { x: 20, y: -10 }) });
   assert.deepEqual([moved.nodes[1].x, moved.nodes[1].y], [25, 5]);
   const size = { width: card.width, height: 242, preview: { title: "Signal Harbor" } };
   const enriched = applyBatch(moved, { baseRevision: 2, edits: resizeEdits(moved, moved.nodes[1], size) });

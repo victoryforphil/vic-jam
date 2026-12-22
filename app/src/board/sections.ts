@@ -28,24 +28,27 @@ export function sectionDepths(nodes: BoardNode[]) {
 }
 
 export function subtree(board: Pick<Board, "nodes">, root: string) {
+  return withDescendants(board.nodes, [root]);
+}
+
+function withDescendants(nodes: BoardNode[], roots: Iterable<string>) {
   const children = new Map<string, string[]>();
-  for (const node of board.nodes) {
+  for (const node of nodes) {
     if (!node.parentId) continue;
     const group = children.get(node.parentId);
     if (group) group.push(node.id);
     else children.set(node.parentId, [node.id]);
   }
-  const ids = new Set([root]);
+  const ids = new Set(roots);
   for (const id of ids) children.get(id)?.forEach(child => ids.add(child));
   return ids;
 }
 
 // A shared boundary counts. An image frame doesn't, so toggling it never changes ownership. At equal depth the last painted sibling wins.
-function parentFor(board: Board, node: BoardNode, exclude?: Set<string>) {
-  const depths = sectionDepths(board.nodes);
+function parentFor(nodes: BoardNode[], node: BoardNode, exclude?: Set<string>, depths = sectionDepths(nodes)) {
   let parent: string | undefined;
   let best = -1;
-  for (const candidate of board.nodes) {
+  for (const candidate of nodes) {
     if (candidate.type !== "section" || exclude?.has(candidate.id) || !contains(candidate, node)) continue;
     const depth = depths.get(candidate.id)!;
     if (depth >= best) {
@@ -65,7 +68,7 @@ function enclose(board: Board, section: BoardNode, edits: Edit[]) {
 }
 
 export function placementEdits(board: Board, node: BoardNode): Edit[] {
-  const placed = { ...node, parentId: parentFor(board, node) };
+  const placed = { ...node, parentId: parentFor(board.nodes, node) };
   const edits: Edit[] = [{ type: "create", node: placed }];
   if (placed.type === "section") enclose(board, placed, edits);
   return edits;
@@ -73,7 +76,7 @@ export function placementEdits(board: Board, node: BoardNode): Edit[] {
 
 export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "width" | "height"> & Partial<Point>): Edit[] {
   const next = { ...node, ...size };
-  const parentId = parentFor(board, next, subtree(board, node.id));
+  const parentId = parentFor(board.nodes, next, subtree(board, node.id));
   const edits: Edit[] = [{ type: "updateNode", id: node.id, patch: { ...size, parentId } }];
   if (node.type === "section") {
     for (const child of board.nodes) {
@@ -87,15 +90,21 @@ export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "w
   return edits;
 }
 
-// Only the dragged root changes ownership. Never scoop up objects on the way or on drop.
-export function moveEdits(board: Board, root: BoardNode, ids: Set<string>, delta: Point): Edit[] {
+export function movingNodes(board: Board, selection: ReadonlySet<string>) {
+  return withDescendants(board.nodes, board.nodes.filter(node => selection.has(node.id)).map(node => node.id));
+}
+
+// Only moving roots change ownership. Exclude the whole moving set from drop targets.
+export function moveEdits(board: Board, ids: Set<string>, delta: Point): Edit[] {
   const edits: Edit[] = [];
+  const depths = sectionDepths(board.nodes);
+  const parents = board.nodes.filter(node => node.type === "section" && !ids.has(node.id));
   for (const node of board.nodes) {
     if (!ids.has(node.id)) continue;
     const x = node.x + delta.x, y = node.y + delta.y;
     edits.push({ type: "move", id: node.id, x, y });
-    if (node.id === root.id) {
-      const parentId = parentFor(board, { ...node, x, y }, ids);
+    if (!node.parentId || !ids.has(node.parentId)) {
+      const parentId = parentFor(parents, { ...node, x, y }, undefined, depths);
       if (parentId !== node.parentId) edits.push({ type: "updateNode", id: node.id, patch: { parentId } });
     }
   }

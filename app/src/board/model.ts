@@ -85,6 +85,7 @@ export type Edit =
   | { type: "create"; node: BoardNode }
   | { type: "connect"; edge: BoardEdge }
   | { type: "move"; id: string; x: number; y: number }
+  | { type: "reorderNodes"; ids: string[] }
   | { type: "label"; id: string; label: string }
   | { type: "delete"; id: string; withContents?: boolean }
   | { type: "updateNode"; id: string; patch: Partial<Omit<BoardNode, "id">> }
@@ -324,7 +325,7 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
     throw new Error(`Stale board revision ${batch.baseRevision}. Current revision is ${board.revision}.`);
   }
   if (!batch.edits.length) throw new Error("An edit batch cannot be empty");
-  const nodes = new Map(board.nodes.map(node => [node.id, node]));
+  let nodes = new Map(board.nodes.map(node => [node.id, node]));
   const edges = new Map(board.edges.map(edge => [edge.id, edge]));
   let title = board.title;
 
@@ -341,6 +342,13 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
       case "move":
         nodes.set(edit.id, { ...required(nodes, edit.id), x: edit.x, y: edit.y });
         break;
+      case "reorderNodes": {
+        if (edit.ids.length !== nodes.size || new Set(edit.ids).size !== nodes.size) {
+          throw new Error("A layer order must list every node exactly once");
+        }
+        nodes = new Map(edit.ids.map(id => [id, required(nodes, id)]));
+        break;
+      }
       case "label":
         if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined });
         else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label, runs: undefined });

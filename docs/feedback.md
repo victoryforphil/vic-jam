@@ -78,3 +78,7 @@ After seeing the first version the user asked for it to be a little less shiny a
 ### 2026-12-21 · F16 controls follow the appearance
 
 While trying section notes in a narrow Orca pane, the user saw no editor and found light and dark colors in conflict, both there and across the other controls. A section click should open its notes at any width. In light mode, menus, toolbars, dialogs and the notes panel are light too. This supersedes the dark controls in the F02 reference. Dark mode is unchanged. Track with [#22](https://github.com/victoryforphil/vic-jam/issues/22).
+
+### 2026-12-21 · F17 selection and layer order
+
+Make multi-select feel like a normal canvas gesture: drag from empty space, use Shift to add or toggle, and move the result together even when it includes nested sections. Keep panning, editing and connector handles familiar. Provide layer commands beside related context actions and through familiar shortcuts. Preserve relative order, section ownership and attached arrows, and show the same stacking after reopening or following a review link. Track with [#92 selection](https://github.com/victoryforphil/vic-jam/issues/92) and [#93 layer order](https://github.com/victoryforphil/vic-jam/issues/93).
