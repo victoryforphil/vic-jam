@@ -176,7 +176,7 @@ export function useDocument(review?: Board) {
       past.current = pending.past;
       future.current = pending.future;
       restore(pending.board);
-      return pending.edge.from;
+      if (typeof pending.edge.from === "string") return pending.edge.from;
     }
     if (patch) apply([{ type: "updateNode", id, patch }], initial);
   }

@@ -34,8 +34,10 @@ import {
   adjacentCenter,
   anchor,
   bounds,
+  edgeEnd,
   edgeEnds,
   edgePath,
+  endpointPoint,
   frameWidth,
   makeEdge,
   makeNode,
@@ -43,6 +45,8 @@ import {
   opposite,
   sides,
   vectors,
+  type EdgeEnd,
+  type Endpoint,
   type Point,
 } from "./geometry";
 import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label } from "./model";
@@ -50,7 +54,7 @@ import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
-import { attach, connectorPreview, snapTarget } from "./connectors";
+import { connectorPreview, endpointAt, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
@@ -83,23 +87,23 @@ import { isIcon, replacement, shapeAsset, shapeId, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
 
 type Camera = Point & { zoom: number };
+type Connection = {
+  kind: "connect";
+  start: Point;
+  fixed: Endpoint;
+  route: BoardEdge["route"];
+  quick?: true;
+  reconnect?: { edge: BoardEdge; end: EdgeEnd };
+  /** From the pointer to the center of the pin it grabbed. */
+  grip: Point;
+};
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "marquee"; start: Point; add: boolean }
   | { kind: "move"; start: Point; ids: Set<string>; toggle?: string; noteSection?: string }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
   | { kind: "create"; start: Point; shape: string }
-  | {
-      kind: "connect";
-      start: Point;
-      node: BoardNode;
-      side: Side;
-      pin?: Pin;
-      route: BoardEdge["route"];
-      reconnect?: BoardEdge;
-      /** From the pointer to the center of the pin it grabbed. */
-      grip: Point;
-    };
+  | Connection;
 const routeActions = {
   bent: { name: "Bent", icon: Workflow },
   straight: { name: "Straight", icon: ArrowUpRight },
@@ -158,7 +162,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
-  const delta = drag ? difference(pos, drag.start) : zero;
+  const connection = drag?.kind === "connect" ? drag : undefined;
+  const cursor = connection?.quick ? local(pos, cam) : pos;
+  const delta = drag ? difference(cursor, drag.start) : zero;
   const moved = crossedThreshold(delta, cam.zoom);
   const hasLayers = board.nodes.some(node => selection.has(node.id));
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
@@ -195,9 +201,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   const connecting = tool === "straight" || tool === "bent" || tool === "yarn";
-  const connection = drag?.kind === "connect" ? drag : undefined;
-  const tip = connection ? { x: pos.x + connection.grip.x, y: pos.y + connection.grip.y } : pos;
-  const target = connection && snapTarget(nodes, connection.node.id, tip, cam.zoom, connection.route === "yarn");
+  const tip = connection ? { x: cursor.x + connection.grip.x, y: cursor.y + connection.grip.y } : cursor;
+  const fixedId = connection && "node" in connection.fixed ? connection.fixed.node.id : undefined;
+  const target = connection && snapTarget(nodes, fixedId, tip, cam.zoom, connection.route === "yarn");
   const { moves } = useYarnPhysics();
 
   function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
@@ -237,14 +243,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   function fit(b: Board = board) {
-    if (!b.nodes.length) return setCam(home);
-    const all = new Set(b.nodes.map(node => node.id));
-    fitBounds(selectionBounds(b.nodes, [], all)!);
+    if (b.nodes.length || b.edges.length) fitBounds(sectionBounds(b));
+    else setCam(home);
   }
 
   useEffect(() => {
     if (linked) fitSection(linked.id);
-    else if (board.nodes.length) fit(board);
+    else fit(board);
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
@@ -452,7 +457,19 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
   }
 
+  function startConnection(route: "straight" | "yarn", at: Point, node?: BoardNode) {
+    const start = local(at, cam);
+    choose();
+    setPos(at);
+    setDrag({ kind: "connect", start, fixed: endpointAt(node, start, cam.zoom, route), route, quick: true, grip: zero });
+  }
+
   function contextMenu(at: Point) {
+    const starts = (["straight", "yarn"] as const).map(route => ({
+      label: route === "straight" ? "Start arrow here" : "Start yarn here",
+      icon: routeActions[route].icon,
+      run: () => startConnection(route, at, active),
+    }));
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => { if (selected) edit(selected); } };
     const layers = layerCommands.map(({ order, label, key, step }, index) => ({
       label, icon: layerIcons[order], separate: index === 0 && selection.size === 1,
@@ -470,6 +487,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     ]} />;
     if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
+      ...starts,
       ...layers,
       deleteItem,
     ]} />;
@@ -484,6 +502,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
         { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
+        ...starts,
         ...layers,
         { ...deleteItem, label: "Delete Section Only" },
         { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
@@ -494,6 +513,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
+      ...starts,
       ...(active.type === "link" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
       ...layers,
       deleteItem,
@@ -509,7 +529,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       ...tools.slice(2, 5).map(([kind, icon, name]) => ({
         label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind, local(at, cam)),
       })),
-      ...(nodes.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
+      ...starts,
+      ...(nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
     ]} />;
   }
 
@@ -669,17 +690,23 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setDrag(undefined);
   }
 
-  function begin(e: Pointer, item?: BoardNode | BoardEdge, handle?: { side: Side; reconnect?: BoardEdge } | { corner: Corner }) {
+  function begin(e: Pointer, item?: BoardNode | BoardEdge,
+    handle?: { side: Side } | { corner: Corner } | { edge: BoardEdge; end: EdgeEnd }) {
     if ((e.button !== 0 && e.button !== 1) || captured.current !== undefined) return;
     // Otherwise the browser focuses the pressed item after pointerdown and its Tab handler collapses the set.
     e.preventDefault();
     e.stopPropagation();
     canvas.current?.focus({ preventScroll: true });
-    // Reconnect hides the endpoint rings. Normal items retain their own click and double-click targets.
-    const connector = handle && "side" in handle ? handle : undefined;
-    (connector?.reconnect ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
+    const reconnect = handle && "edge" in handle ? handle : undefined;
+    const quickDrop = connection?.quick && !space && e.button === 0;
+    // Quick placement and reconnect can hide the item under the pointer.
+    (reconnect || quickDrop ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
     captured.current = e.pointerId;
     didDrag.current = false;
+    if (quickDrop) {
+      setPos(point(e));
+      return;
+    }
     setPicker(undefined);
     setHelp(undefined);
     setShare(false);
@@ -696,16 +723,18 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
       select();
       setDrag({ kind: "create", start, shape: tool });
-    } else if (item && "width" in item && (connector || connecting)) {
-      const reconnect = connector?.reconnect;
-      const route = reconnect?.route ?? (connecting ? tool : "bent");
-      const movingStart = reconnect?.to === item.id;
-      const held = reconnect && edgeEnds(reconnect, byId.get(reconnect.from)!, byId.get(reconnect.to)!)[movingStart ? 0 : 1];
-      select(reconnect?.id ?? item.id);
-      setDrag({ kind: "connect", node: item, start, route, reconnect,
-        ...(connector ? { side: connector.side, pin: movingStart ? reconnect?.toPin : reconnect?.fromPin }
-          : attach(item, start, cam.zoom, route)),
-        grip: held && route === "yarn" ? difference(held, start) : zero });
+    } else if (reconnect) {
+      const { edge, end } = reconnect;
+      const fixed = edgeEnd(edge, end === "from" ? "to" : "from", byId);
+      const held = endpointPoint(edgeEnd(edge, end, byId));
+      select(edge.id);
+      setDrag({ kind: "connect", fixed, start, route: edge.route, reconnect,
+        grip: edge.route === "yarn" ? difference(held, start) : zero });
+    } else if (item && "width" in item && (connecting || (handle && "side" in handle))) {
+      const route = connecting ? tool : "bent";
+      const fixed = handle && "side" in handle ? { node: item, side: handle.side } : endpointAt(item, start, cam.zoom, route);
+      select(item.id);
+      setDrag({ kind: "connect", fixed, start, route, grip: zero });
     } else if (item && "width" in item && handle && "corner" in handle) {
       setDrag({ kind: "resize", start, node: item, corner: handle.corner });
     } else if (item) {
@@ -720,6 +749,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
 
   function move(e: Pointer) {
     pointer.current = point(e);
+    if (connection?.quick && (captured.current === undefined || e.pointerId === captured.current)) {
+      setPos(point(e));
+      return;
+    }
     if (!drag || e.pointerId !== captured.current) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
@@ -758,36 +791,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         });
       } else placeShape(drag.shape, end);
     }
-    if (drag.kind === "connect") {
-      const { node, side, pin, route, reconnect, grip } = drag;
-      if (!moved) {
-        if (!reconnect) extend(node, side, undefined, "box", route, pin);
-        return;
-      }
-      const drop = { x: end.x + grip.x, y: end.y + grip.y };
-      const hit = snapTarget(nodes, node.id, drop, cam.zoom, route === "yarn");
-      if (hit) {
-        const { side: toSide, pin: toPin } = attach(hit, drop, cam.zoom, route);
-        if (reconnect) {
-          const movingStart = node.id === reconnect.to;
-          const patch = movingStart
-            ? { from: hit.id, fromSide: toSide, fromPin: toPin } : { to: hit.id, toSide, toPin };
-          if (hit.id === (movingStart ? reconnect.from : reconnect.to) &&
-              toSide === (movingStart ? reconnect.fromSide : reconnect.toSide) &&
-              !toPin && !(movingStart ? reconnect.fromPin : reconnect.toPin)) return;
-          commit({ type: "updateEdge", id: reconnect.id, patch });
-        } else {
-          const existing = !pin && !toPin && board.edges.find(link => link.from === node.id && link.fromSide === side &&
-            link.to === hit.id && link.toSide === toSide && link.route === route && !link.fromPin && !link.toPin);
-          const edge = existing || { ...makeEdge(node.id, side, hit.id, toSide, route), fromPin: pin, toPin };
-          if (!existing) commit({ type: "connect", edge });
-          select(edge.id);
-        }
-        setTool("select");
-      } else if (!reconnect && !snapTarget([node], undefined, end, cam.zoom, route === "yarn")) {
-        setPicker({ source: node, side, pin, end, route });
-      }
-    }
+    if (drag.kind === "connect") finishConnection(drag, end, moved);
     if (drag.kind === "move") {
       if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleItem(selection, drag.toggle));
       if (moved && drag.ids.size) commit(...moveEdits(doc.current, drag.ids, { x, y }));
@@ -796,13 +800,59 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }
 
+  function finishConnection({ fixed, route, grip, quick, reconnect }: Connection, end: Point, moved: boolean) {
+    if (quick) didDrag.current = true;
+    else if (!moved) {
+      if (!reconnect && "node" in fixed) extend(fixed.node, fixed.side, undefined, "box", route, fixed.pin);
+      return;
+    }
+    const drop = { x: end.x + grip.x, y: end.y + grip.y };
+    const source = "node" in fixed ? fixed.node : undefined;
+    const hit = snapTarget(nodes, source?.id, drop, cam.zoom, route === "yarn");
+    if (!hit) {
+      if (source && snapTarget([source], undefined, drop, cam.zoom, route === "yarn")) return;
+      if (reconnect && typeof reconnect.edge[reconnect.end] === "string") return;
+      if (!quick && !reconnect && "node" in fixed) {
+        setPicker({ source: fixed.node, side: fixed.side, pin: fixed.pin, end, route });
+        return;
+      }
+    }
+    const placed = endpointAt(hit, drop, cam.zoom, route);
+    const a = endpointPoint(fixed), b = endpointPoint(placed);
+    if (quick && (!source || !hit) && a.x === b.x && a.y === b.y) return;
+    const to = "node" in placed ? placed.node.id : placed.point;
+    const toSide = "side" in placed ? placed.side : undefined;
+    const toPin = "pin" in placed ? placed.pin : undefined;
+    if (reconnect) {
+      const { edge, end } = reconnect;
+      const previous = edgeEnd(edge, end, byId);
+      if ("point" in previous && !hit && previous.point.x === b.x && previous.point.y === b.y) return;
+      if ("node" in previous && previous.node.id === to && previous.side === toSide &&
+          previous.pin?.x === toPin?.x && previous.pin?.y === toPin?.y) return;
+      const patch = end === "from"
+        ? { from: to, fromSide: toSide, fromPin: toPin } : { to, toSide, toPin };
+      commit({ type: "updateEdge", id: edge.id, patch });
+    } else {
+      const from = "node" in fixed ? fixed.node.id : fixed.point;
+      const fromSide = "side" in fixed ? fixed.side : undefined;
+      const fromPin = "pin" in fixed ? fixed.pin : undefined;
+      const existing = source && hit && !fromPin && !toPin && board.edges.find(link =>
+        link.from === from && link.fromSide === fromSide && link.to === to && link.toSide === toSide &&
+        link.route === route && !link.fromPin && !link.toPin);
+      const edge = existing || { ...makeEdge(from, fromSide, to, toSide, route), fromPin, toPin };
+      if (!existing) commit({ type: "connect", edge });
+      select(edge.id);
+    }
+    setTool("select");
+  }
+
   const preview = connection
-    ? connectorPreview(connection.node, connection, connection.route, tip, cam.zoom, target, connection.reconnect)
-    : picker && connectorPreview(picker.source, picker, picker.route, picker.end, cam.zoom);
+    ? connectorPreview(connection.fixed, endpointAt(target, tip, cam.zoom, connection.route), connection.route, connection.reconnect?.end)
+    : picker && connectorPreview({ node: picker.source, side: picker.side, pin: picker.pin }, { point: picker.end }, picker.route);
   const paths = board.edges.map(link => {
-    const ends = edgeEnds(link, byId.get(link.from)!, byId.get(link.to)!);
+    const ends = edgeEnds(link, byId);
     const original = edgePath(link, ...ends);
-    const moving = preview && connection?.reconnect === link ? preview : undefined;
+    const moving = preview && connection?.reconnect?.edge === link ? preview : undefined;
     return { link, path: moving?.path ?? original, original, ends: moving?.ends ?? ends };
   });
   const marquee = drag?.kind === "marquee" && moved ? dragRect(drag.start, pos) : undefined;
@@ -812,7 +862,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const threads: Thread[] = paths.filter(({ link }) => link.route === "yarn").map(({ link, ends }) => ({
     id: link.id, ends, selected: !marquee && link.id === selected,
     color: fillPreview && link.id === selected ? fillPreview : link.color,
-    held: connection?.reconnect !== link ? undefined : connection.node.id === link.to ? 0 : 1,
+    held: connection?.reconnect?.edge !== link ? undefined : connection.reconnect.end === "from" ? 0 : 1,
   }));
   if (preview && !connection?.reconnect && (connection ?? picker)?.route === "yarn") {
     threads.push({ id: drawing, ends: preview.ends, held: connection && 1 });
@@ -838,7 +888,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         className="canvas"
         tabIndex={0}
         aria-label="Drawing canvas"
-        data-mode={review || space ? "hand" : tool}
+        data-mode={review || space ? "hand" : connection?.quick ? connection.route : tool}
         style={{
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
           backgroundSize: grid + "px " + grid + "px",
@@ -856,7 +906,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           if (event.button === 2 || (event.button === 0 && event.ctrlKey && mac)) {
             event.preventDefault();
             event.stopPropagation();
+            return;
           }
+          if (connection?.quick) begin(event);
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
@@ -909,7 +961,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   {path !== original && <path d={original.d} className="previous-route" />}
                   <path d={path.d} className={yarn === undefined ? "line" : "line thread"} data-yarn={yarn}
                     markerEnd={yarn !== undefined ? undefined : !marquee && link.id === selected && !editing &&
-                      (!connection || target && connection.node.id === link.from)
+                      (!connection || target && connection.reconnect?.end === "to")
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
@@ -931,7 +983,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               );
             })}
             {preview && !connection?.reconnect && (connection ?? picker)?.route !== "yarn" && (
-              <path className="line preview" markerEnd={target ? "url(#ring-arrow)" : "url(#arrow)"} d={preview.path.d} />
+              <>
+                <path className="line preview" markerEnd={target ? "url(#ring-arrow)" : "url(#arrow)"} d={preview.path.d} />
+                {connection?.quick && <circle className="snap" cx={preview.ends[0].x} cy={preview.ends[0].y} r={4 / cam.zoom} />}
+              </>
             )}
           </svg>
           {nodes.map((node) => {
@@ -1043,8 +1098,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           {!!threads.length && <YarnLayer threads={threads} moves={moves} zoom={cam.zoom}
             onGrab={review || editing ? undefined : (event, id, end) => {
               const link = board.edges.find(item => item.id === id);
-              if (link) begin(event, byId.get(end ? link.from : link.to),
-                { side: end ? link.fromSide : link.toSide, reconnect: link });
+              if (link) begin(event, undefined, { edge: link, end: end ? "to" : "from" });
             }} />}
           {paths
             .filter(({ link }) => link.label || link.id === editing)
@@ -1073,12 +1127,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             })}
           {edge && edge.route !== "yarn" && !marquee && !editing && !connection && (
             <svg className="wires" data-item={edge.id} width="1" height="1">
-              {[edge.from, edge.to].map(id => {
-                const start = id === edge.from;
-                const p = anchor(byId.get(id)!, start ? edge.fromSide : edge.toSide);
+              {(["from", "to"] as const).map(end => {
+                const p = endpointPoint(edgeEnd(edge, end, byId));
                 return (
-                  <g key={id} onPointerDown={e => begin(e, byId.get(start ? edge.to : edge.from),
-                    { side: start ? edge.toSide : edge.fromSide, reconnect: edge })}>
+                  <g key={end} onPointerDown={e => begin(e, undefined, { edge, end })}>
                     <circle cx={p.x} cy={p.y} r={14 / cam.zoom} className="end-hit" />
                     <circle cx={p.x} cy={p.y} r={6 / cam.zoom} className="end" />
                   </g>
@@ -1191,7 +1243,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           </StatusBarSegment>
         </StatusBar>
       )}
-      {!review && !nodes.length && !drag && tool === "select" && (
+      {!review && !nodes.length && !paths.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
             <span />

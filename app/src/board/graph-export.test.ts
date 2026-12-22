@@ -29,6 +29,7 @@ test("board and outer section reconstruct the same directed path and membership 
     assert.deepEqual(graph.edges, board.edges);
     const nodes = new Map(graph.nodes.map(node => [node.id, node]));
     const [request] = graph.edges;
+    assert.ok(typeof request.from === "string" && typeof request.to === "string");
     const gateway = nodes.get(request.from)!;
     const worker = nodes.get(request.to)!;
     assert.deepEqual([gateway.label, request.label, worker.label], ["Gateway", "POST", "Worker"]);
@@ -54,6 +55,20 @@ test("nested scope keeps incoming and outgoing references once, not outside reco
   assert.doesNotMatch(JSON.stringify(graph), /Gateway|Request path|private/);
   assert.equal(exportGraph({ ...board, edges }, "inner"),
     exportGraph({ ...board, nodes: [...board.nodes].reverse(), edges: [...edges].reverse() }, "inner"));
+});
+
+test("free endpoints stay as world coordinates rather than external node IDs", () => {
+  const start = { x: 312, y: 100 }, outside = { x: 710, y: -20 };
+  const edges: Board["edges"] = [
+    { id: "free", from: start, to: outside, label: "", route: "straight" },
+    { id: "on-worker", from: outside, to: "worker", toSide: "left", toPin: { x: 0.4, y: 0.2 }, label: "", route: "yarn" },
+    { id: "off-gateway", from: "gateway", fromSide: "right", to: start, label: "", route: "straight" },
+    { id: "outside", from: outside, to: { x: 720, y: 0 }, label: "", route: "straight" },
+  ];
+  const graph = read({ ...board, edges }, "inner");
+  assert.deepEqual(graph.edges, [edges[0], edges[2], { ...edges[1], color: "#a82f36" }]);
+  assert.deepEqual(graph.externalNodeIds, ["gateway", "outer"]);
+  assert.equal(valid({ ...graph, edges: [{ ...edges[0], fromSide: "right" }] }), false);
 });
 
 test("section, shape and edge runs keep plain fallbacks but never export link destinations", () => {
