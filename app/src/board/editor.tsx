@@ -42,6 +42,8 @@ import { connectorPreview, snapTarget } from "./connectors";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
+import { LinkActions, LinkCard } from "./link-card";
+import { website } from "./links";
 import { ContextMenu } from "./context-menu";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
@@ -104,6 +106,7 @@ export function Editor({ review }: { review?: Board }) {
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
+  const pointer = useRef<Point | null>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
@@ -117,7 +120,7 @@ export function Editor({ review }: { review?: Board }) {
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
-  const formatTarget = active ?? edge;
+  const formatTarget = active?.type === "link" ? undefined : active ?? edge;
   function changeTypography(patch: Typography) {
     if (active) {
       const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
@@ -188,7 +191,7 @@ export function Editor({ review }: { review?: Board }) {
     else commit({ type: "create", node });
     choose();
     select(node.id);
-    edit(node.id);
+    if (node.type !== "link") edit(node.id);
     const right = cam.x + (node.x + node.width) * cam.zoom;
     const bottom = cam.y + (node.y + node.height) * cam.zoom;
     const left = cam.x + node.x * cam.zoom,
@@ -202,12 +205,12 @@ export function Editor({ review }: { review?: Board }) {
     source: BoardNode,
     side: Side,
     end?: Point,
-    type = source.type,
+    type: BoardNode["type"] = source.type === "link" ? "box" : source.type,
     route: BoardEdge["route"] = "bent",
   ) {
     const v = vectors[side],
-      width = source.width,
-      height = source.height;
+      width = source.type === "link" ? 168 : source.width,
+      height = source.type === "link" ? 96 : source.height;
     const p = end ?? anchor(source, side, 96);
     const destination = { x: p.x + (v.x * width) / 2, y: p.y + (v.y * height) / 2 };
     if (!end) {
@@ -287,8 +290,8 @@ export function Editor({ review }: { review?: Board }) {
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
       run: remove,
     };
-    if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
-      editLabel,
+    if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
+      ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       deleteItem,
@@ -310,6 +313,16 @@ export function Editor({ review }: { review?: Board }) {
   useEffect(() => {
     if (review) return;
     const el = canvas.current!;
+    function paste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (!data || data.files.length || event.defaultPrevented || drag || context || share || help) return;
+      if (event.target !== el && !(event.target instanceof Element && event.target.matches(".shape, .hit"))) return;
+      const url = website(data.getData("text/plain"));
+      if (!url) return;
+      event.preventDefault();
+      const node = makeNode("link", local(pointer.current ?? center(), cam), 280, 68);
+      add({ ...node, label: url.href });
+    }
     function down(e: KeyboardEvent) {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.altKey) return;
       const origin = e.target;
@@ -341,6 +354,7 @@ export function Editor({ review }: { review?: Board }) {
         e.preventDefault();
         if (e.repeat || drag) return;
         if (mod && active) extend(active, "right");
+        else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond"))
           add(makeNode(tool, local(center(), cam)));
@@ -383,10 +397,12 @@ export function Editor({ review }: { review?: Board }) {
       setContext(undefined);
       setDrag(undefined);
     };
+    el.addEventListener("paste", paste);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
     return () => {
+      el.removeEventListener("paste", paste);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
@@ -425,6 +441,7 @@ export function Editor({ review }: { review?: Board }) {
   }
 
   function move(e: Pointer) {
+    pointer.current = point(e);
     if (!drag) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
@@ -468,7 +485,7 @@ export function Editor({ review }: { review?: Board }) {
         }
         setTool("select");
       } else if (!reconnect) {
-        if (!moved) extend(node, side, undefined, node.type, route);
+        if (!moved) extend(node, side, undefined, undefined, route);
         else setPicker({ source: node, side, end, route });
       }
     }
@@ -531,6 +548,7 @@ export function Editor({ review }: { review?: Board }) {
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
+        onPointerLeave={() => { pointer.current = null; }}
         onPointerUp={finish}
         onPointerCancel={() => setDrag(undefined)}
         onDoubleClick={(e) => {
@@ -603,9 +621,9 @@ export function Editor({ review }: { review?: Board }) {
             <div
               key={node.id}
               data-item={node.id}
-              role={review ? "img" : "button"}
+              role={node.type === "link" ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
-              aria-label={node.label || "Empty " + node.type}
+              aria-label={node.type === "link" ? new URL(node.label).host : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
@@ -622,9 +640,10 @@ export function Editor({ review }: { review?: Board }) {
               onPointerDown={review ? undefined : (e) => begin(e, node)}
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
-                edit(node.id);
+                if (node.type !== "link") edit(node.id);
               }}
             >
+              {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
               <svg
                 width="100%"
                 height="100%"
@@ -659,6 +678,7 @@ export function Editor({ review }: { review?: Board }) {
               >
                 {label(node)}
               </div>
+              </>}
               {selected === node.id && !picker && (
                 <>
                   {sides.map((side) => (
@@ -675,7 +695,7 @@ export function Editor({ review }: { review?: Board }) {
                       <Plus width={13} height={13} />
                     </button>
                   ))}
-                  <span className="resize" onPointerDown={(e) => begin(e, node, undefined, true)} />
+                  {node.type !== "link" && <span className="resize" onPointerDown={(e) => begin(e, node, undefined, true)} />}
                 </>
               )}
             </div>
@@ -832,8 +852,13 @@ export function Editor({ review }: { review?: Board }) {
           onTypography={changeTypography}
         />
       )}
-      {active && !editing && !drag && !picker && (
-        <div className="surface colors" ref={fillPosition}>
+      {active && !editing && (!drag || active.type === "link") && !picker && (
+        <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
+          ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
+          {active.type === "link" ? (
+            <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
+              apply={patch => commit({ type: "updateNode", id: active.id, patch })} />
+          ) : <>
           {colors.map((fill) => (
             <Button
               variant="ghost"
@@ -855,6 +880,7 @@ export function Editor({ review }: { review?: Board }) {
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
+          </>}
         </div>
       )}
       {edge && !editing && !drag && (

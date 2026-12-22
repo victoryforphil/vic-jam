@@ -1,4 +1,6 @@
-const nodeTypes = ["box", "diamond", "ellipse", "section"] as const;
+import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
+
+const nodeTypes = ["box", "diamond", "ellipse", "section", "link"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent"] as const;
 
@@ -24,6 +26,7 @@ export interface BoardNode extends Typography {
   marks?: LabelMark[];
   parentId?: string;
   fill?: string;
+  preview?: LinkPreview;
 }
 
 export interface BoardEdge extends Typography {
@@ -117,7 +120,7 @@ function typography(raw: Record<string, unknown>, path: string): Typography {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "marks", "typeface", "fontSize"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "marks", "typeface", "fontSize", "preview"]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -132,6 +135,15 @@ function readNode(value: unknown, index: number): BoardNode {
   if (node.width <= 0 || node.height <= 0) throw new Error(`${path} needs positive width and height`);
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);
+  if (raw.preview !== undefined) {
+    if (node.type !== "link") throw new Error(`${path} is not a link`);
+    const preview = record(raw.preview, path + ".preview", ["title", "description", "image"]);
+    const title = previewText(preview.title, 160);
+    const description = previewText(preview.description, 320);
+    const image = storedImage(preview.image) ? preview.image : undefined;
+    if (title || description || image) node.preview = { title, description, image };
+  }
   return node;
 }
 

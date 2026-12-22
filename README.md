@@ -18,6 +18,10 @@ For read-only review with the [board service](docs/designs/board-service.md#revi
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 
+Paste one HTTP(S) URL on the canvas to add a [movable link card](docs/verification/link-cards.png). Drag the card or use its arrow to open the source. Paste in a text field still inserts text. **The full URL, including query and fragment, travels with the board.** Remove private information before sharing.
+
+Paste, reopening and [read-only review](docs/verification/link-review.png) never contact the source. On a selected English Wikipedia article or GitHub repository, **Load preview** contacts that provider’s public API from your device without cookies, query or fragment. Wikipedia may also load a Wikimedia thumbnail. The provider sees your IP and the article or repository name. Text and a small image copy are saved with the board. **Remove preview** drops that copy from the current revision. Other sites, blocked requests, offline use and static PR previews keep the openable link. [Broader coverage](https://github.com/victoryforphil/vic-jam/issues/71).
+
 Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file.
 
 Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
