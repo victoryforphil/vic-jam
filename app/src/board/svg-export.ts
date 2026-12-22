@@ -44,7 +44,7 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   const limit = !node ? 206 : node.type === "diamond" ? node.width * 0.72 : node.width - 22;
   const defaultSize = node ? 16 : 14;
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
-  const text = svgLabel(item.label || (section ? "Section" : ""));
+  const text = node?.type === "link" ? "[link]" : svgLabel(item.label || (section ? "Section" : ""));
   const runs: LabelRun[] = text === item.label ? labelRuns(item) : [{ ...item, text }];
   const lines: { width: number; size: number; spans: string[] }[] = [];
   let line = { width: 0, size: 0, spans: [] as string[] };
@@ -121,6 +121,7 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   switch (node.type) {
     case "ellipse": return `<ellipse cx="${cx}" cy="${cy}" rx="${width / 2}" ry="${height / 2}" ${paint}/>`;
     case "diamond": return `<polygon points="${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}" ${paint}/>`;
+    case "link":
     case "section":
     case "box": return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" ${paint}/>`;
     default: throw new Error("Unsupported shape in SVG export.");

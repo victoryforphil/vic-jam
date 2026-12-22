@@ -1,4 +1,6 @@
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image"] as const;
+import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
+
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent", "yarn"] as const;
 
@@ -40,6 +42,7 @@ export interface BoardNode extends Label {
   fill?: string;
   assetId?: string;
   framed?: true;
+  preview?: LinkPreview;
 }
 
 /** A spot on an element, as fractions of its width and height from the top left. */
@@ -187,7 +190,7 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -208,6 +211,15 @@ function readNode(value: unknown, index: number): BoardNode {
   }
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);
+  if (raw.preview !== undefined) {
+    if (node.type !== "link") throw new Error(`${path} is not a link`);
+    const preview = record(raw.preview, path + ".preview", ["title", "description", "image"]);
+    const title = previewText(preview.title, 160);
+    const description = previewText(preview.description, 320);
+    const image = storedImage(preview.image) ? preview.image : undefined;
+    if (title || description || image) node.preview = { title, description, image };
+  }
   return node;
 }
 
