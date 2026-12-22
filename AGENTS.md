@@ -16,3 +16,5 @@ Use [Human Requests](docs/human-requests.md) for product scope and the
 [visual RFC plan](docs/designs/visual-rfc.md) for issue dependencies.
 The Signal Deck demo exercises the bridge. FigJam
 interaction evidence lives in [field notes](docs/learning/figjam/README.md).
+
+- [Vic Jam delivery loop](.agent/skills/vic-jam-loop/SKILL.md) for ongoing implementation, review and merges.

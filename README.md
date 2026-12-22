@@ -1,2 +1,54 @@
-# vic-jam
-personal drawing / story boarding tool
+# Vic Jam
+
+Personal drawing / story boarding tool for planning and reviewing visual requests for comments (RFCs).
+
+This checkout runs the **Signal Deck demo** under the Vic Jam app identity. Its synthetic telemetry exercises the same React build through Tauri IPC and a local Rust HTTP gateway. The board, cloud service and editing features are planned.
+
+- [Human Requests](docs/human-requests.md) records the product scope and priority order.
+- [Implementation plan and GitHub issues](docs/designs/visual-rfc.md) gives the delivery sequence and acceptance checks.
+- [FigJam field notes and screenshots](docs/learning/figjam/README.md) document the interactions behind the plan.
+- [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.
+- [Setup record](docs/designs/scaffold.md) covers provenance, verification and limitations.
+
+## Run it
+
+Use Node.js 24 and Rust 1.95. Install the platform's [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the desktop build.
+
+### Desktop
+
+```sh
+npm --prefix app ci
+npm --prefix app run tauri -- dev
+```
+
+The native app embeds the Rust bridge and uses Tauri IPC. Docker is optional. To build a local macOS bundle, run `npm --prefix app run tauri -- build --debug --bundles app`. The app is under `target/debug/bundle/macos`. Use `npm --prefix app run tauri -- build` for your platform's normal release bundles and configure signing for distribution.
+
+### Browser with Docker Compose
+
+```sh
+docker compose up --build --wait
+node scripts/check-gateway.mjs
+```
+
+Open `http://127.0.0.1:8787`. Set `VIC_JAM_PORT` to change the host port. The port mapping is loopback-only. The demo gateway has no authentication and is intended for local development. Shut it down with `docker compose down`.
+
+### Browser without Docker
+
+```sh
+npm --prefix app ci
+npm --prefix app run build
+cargo run --locked -p gateway
+```
+
+The gateway serves `app/dist` and `/api` at `http://127.0.0.1:8787`. `BRIDGE_BIND` and `WEB_ROOT` override the listen address and web directory. For hot reload, leave the gateway running and run `npm --prefix app run dev` in another terminal. Open `http://127.0.0.1:1420`. To point Vite at a different gateway, set `BRIDGE_URL` when starting Vite.
+
+## Anatomy
+
+| Path | Role |
+| --- | --- |
+| `crates/bridge-core` | Versioned Rust data and application behavior shared by both runtime paths |
+| `crates/gateway` | Axum server with `GET /api/health`, `GET /api/snapshot` and same-origin static serving |
+| `app/src-tauri` | Native shell and the `bridge_snapshot` command |
+| `app/src/bridge.ts` | Transport selection and shared response validation |
+| `app/src/components/instrument` | Shared React source installed by the Instrument UI shadcn registry |
+| `.agent/skills` | Agent workflows for the bridge, desktop, Compose and workspace UI |
