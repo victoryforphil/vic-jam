@@ -37,7 +37,7 @@ export function LinkCard({ node, onError }: { node: BoardNode; onError: (message
 
 export function LinkActions({ node, apply, remove }: {
   node: BoardNode;
-  apply: (patch: Partial<BoardNode>) => void;
+  apply: (patch: Pick<BoardNode, "height" | "preview">) => void;
   remove: () => void;
 }) {
   const api = provider(node.label);

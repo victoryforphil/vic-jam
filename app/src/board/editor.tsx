@@ -313,8 +313,8 @@ export function Editor({ review }: { review?: Board }) {
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
-    if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
-      editLabel,
+    if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
+      ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       deleteItem,
@@ -396,6 +396,7 @@ export function Editor({ review }: { review?: Board }) {
         e.preventDefault();
         if (e.repeat || drag || active?.assetId) return;
         if (mod && active && active.type !== "section") extend(active, "right");
+        else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           add(makeNode(tool, local(center(), cam)));
@@ -668,7 +669,7 @@ export function Editor({ review }: { review?: Board }) {
               data-item={node.id}
               role={node.type === "link" ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
-              aria-label={node.type === "section" ? `Section: ${node.label}` : node.label || "Empty " + node.type}
+              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
@@ -912,7 +913,12 @@ export function Editor({ review }: { review?: Board }) {
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? (
             <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
-              apply={patch => commit({ type: "updateNode", id: active.id, patch })} />
+              apply={patch => {
+                const current = doc.current;
+                const node = current.nodes.find(item => item.id === active.id);
+                if (current.id !== board.id || node?.type !== "link" || node.label !== active.label) return;
+                commit(...resizeEdits(current, node, { width: node.width, ...patch }));
+              }} />
           ) : <>
           {colors.map((fill) => (
             <Button

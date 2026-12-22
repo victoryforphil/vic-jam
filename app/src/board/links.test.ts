@@ -3,6 +3,7 @@ import test from "node:test";
 import { website } from "./links.ts";
 import { loadPreview, provider } from "./link-preview.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard } from "./model.ts";
+import { moveEdits, placementEdits, resizeEdits, subtree } from "./sections.ts";
 
 const source = "https://en.wikipedia.org/wiki/Harbor?private=yes#key";
 const card = { id: "ref", type: "link", x: 5, y: 15, width: 280, height: 68, label: source } as const;
@@ -27,6 +28,21 @@ test("portable link keeps its URL, rejects hotlinks and undoes cleanly", () => {
   assert.equal(restored.nodes[0].preview?.title, "Harbor notes");
   assert.equal(restored.nodes[0].preview?.image, undefined);
   assert.deepEqual(undoBatch(restored, before).nodes, []);
+});
+
+test("pasted cards move with their section and leave it when a preview outgrows the frame", () => {
+  const frame = { ...card, type: "section" as const, id: "frame", label: "Notes", width: 400, height: 160 };
+  const board = validateBoard({ ...createBoard(), nodes: [frame] });
+  const placed = applyBatch(board, { baseRevision: 0, edits: placementEdits(board, card) });
+  assert.equal(placed.nodes[1].parentId, frame.id);
+  const moved = applyBatch(placed, { baseRevision: 1,
+    edits: moveEdits(placed, frame, subtree(placed, frame.id), { x: 20, y: -10 }) });
+  assert.deepEqual([moved.nodes[1].x, moved.nodes[1].y], [25, 5]);
+  const size = { width: card.width, height: 242, preview: { title: "Signal Harbor" } };
+  const enriched = applyBatch(moved, { baseRevision: 2, edits: resizeEdits(moved, moved.nodes[1], size) });
+  assert.equal(enriched.nodes[1].parentId, undefined);
+  assert.equal(enriched.nodes[1].preview?.title, "Signal Harbor");
+  assert.deepEqual(undoBatch(enriched, moved).nodes, moved.nodes);
 });
 
 test("private, lookalike and unsupported sources stay local", () => {
