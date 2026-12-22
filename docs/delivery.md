@@ -43,11 +43,18 @@ Bundle sanitized screenshots, the user's goal, current gesture, constraints and 
 
 ## Draft and hand off
 
-Open a draft with `Closes #<issue>`, actual screenshots of the behavior or rendered verification, reproduction steps, commands, results and limitations. Check that the evidence and preview match the PR head. Refresh [README](../README.md) instructions and screenshots when visible workflows change. Send the lead the PR and evidence links. For work that must resume later, use the [handoff template](handoff/template.handoff.md).
+Open a draft with `Closes #<issue>`, reproduction steps, exact commands, results and limitations. Choose evidence that shows what changed:
+
+- **Visible component or layout:** Include screenshots of the changed states.
+- **Behavior, flow, animation or interaction:** Use a short GIF when it shows the sequence or timing better than still images.
+- **Docs only or backend only:** No screenshots or GIFs required. Provide relevant checks, reproducible results and functional evidence, such as resolved links or a sample request and observed response.
+- **Mixed changes:** Show the visible part and include checks for the nonvisual changes.
+
+Use synthetic data for all visual evidence. Check that the evidence and any preview match the PR head. Refresh [README](../README.md) instructions and screenshots when visible workflows change. Send the lead the PR and evidence links. For work that must resume later, use the [handoff template](handoff/template.handoff.md).
 
 ## Lead review and cleanup
 
-1. Personally inspect the diff, exercise the product, run relevant tests and compare screenshots and CI against acceptance criteria. Return failures to the owner and repeat on the new head. Only the authorized lead marks ready and merges the reviewed head.
+1. Personally inspect the diff, exercise affected workflows, run relevant tests and compare PR evidence and CI against acceptance criteria. Return failures to the owner and repeat on the new head. Only the authorized lead marks ready and merges the reviewed head.
 2. Verify the merge on main, stable build and linked issue closure. If the issue remains open, check for unmet criteria before closing it.
 3. Apply the safety checks below, then close remaining task agents and stop only their jobs and servers. Close task panes and browser pages. Verify automated PR preview removal without touching the stable site. Remove eligible worktrees and branches, confirm cleanup and recompute ready work.
 
@@ -72,5 +79,5 @@ Periodically author, save, reopen, share and review a synthetic RFC on web and d
 | Ready issue selection | GitHub dependency graph, main, active PRs and owners | Independent assignments and blocked issues with reasons and owners |
 | Docked workspace setup | Worktree ID, primary terminal, jobs and preview URL | Verified split layout, pane handles and resource owners |
 | Visual brief | Screenshots, gesture, user intent and constraints | One focused Claude request and ranked changes for OMP |
-| Review handoff | PR head, acceptance checks, screenshots and test results | Evidence links, reproduction path and unresolved decisions |
+| Review handoff | PR head, acceptance checks, functional or visual evidence and test results | Evidence links, reproduction path and unresolved decisions |
 | Safe teardown | Merge and closure state, checkout status and resource inventory | Removed task resources and explicit holds for shared or unsaved work |

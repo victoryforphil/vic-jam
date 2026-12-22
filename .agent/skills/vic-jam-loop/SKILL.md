@@ -18,13 +18,14 @@ Use ORCA directly, never new Codex chats or subagents. Hand existing work to its
 For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focused Claude pass](../../../docs/delivery.md#design-pass). OMP owns wiring and tests.
 
 - Each agent reads its acceptance criteria, confirms its contract with affected peers and flags blockers immediately to the lead and dependent agents. Share changes to IDs, data format, events, permissions, migrations or test fixtures before building on them. Reassign blocked capacity to ready work.
-- Run relevant unit, browser, Tauri and local Worker checks. Reopen saved files before claiming persistence. Use synthetic data for screenshots. Keep the main README screenshots current when visible workflows change.
-- Open one draft PR per issue with a closing reference, actual screenshots of the behavior or verification, exact commands, results, gaps and a short manual review path. Check the diff for credentials, private reference material, user data and unintended artifacts. Keep deploy credentials out of PR builds. Verify the preview belongs to this head.
+- Run relevant unit, browser, Tauri and local Worker checks. Reopen saved files before claiming persistence. Keep the main README screenshots current when visible workflows change.
+- Match [PR evidence](../../../docs/delivery.md#draft-and-hand-off) to the change. Use screenshots for visible components or layouts and a short GIF when it better shows behavior, flow, animation or interaction. Use synthetic data for both. Show the visible part of mixed changes. Docs-only and backend-only PRs need relevant checks, reproducible results and functional evidence, not screenshots or GIFs.
+- Open one draft PR per issue with a closing reference, evidence, exact commands, results, gaps and a short manual review path. Check the diff for credentials, private reference material, user data and unintended artifacts. Keep deploy credentials out of PR builds. Verify any preview belongs to this head.
 - Give occasional one- or two-line checkpoints beginning with **Issue filed**, **Picked up**, **Draft PR**, **Testing**, **Merged**, **Question** or **Ready to try**. Include relevant links and explain persistence when sharing a build.
 
 ## Lead review and repeat
 
-The lead personally inspects the final diff against the current base, runs the product and relevant tests, checks every acceptance criterion and inspects CI and screenshots. Record evidence and residual gaps. Return failures for fixes, then review and test the new head again. Never treat a green check alone as approval. Respect required independent review and branch rules.
+The lead personally inspects the final diff against the current base, exercises affected workflows, runs relevant tests, checks every acceptance criterion and inspects CI and PR evidence. Record evidence and residual gaps. Return failures for fixes, then review and test the new head again. Never treat a green check alone as approval. Respect required independent review and branch rules.
 
 Only the authorized lead marks ready and merges passing, reviewed PRs at the verified head. Verify the merge on main, linked issue closure and the stable build. Fetch and fast-forward a clean main checkout. The lead follows the same [resource checks](../../../docs/delivery.md#five-minute-sweep) after each merge and during the existing five-minute Vic Jam sweep. Recompute ready work after each merge.
 
