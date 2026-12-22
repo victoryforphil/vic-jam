@@ -29,6 +29,8 @@ Check the returned terminal handle, prompt delivery, model and effort. Record th
 
 ## Dock the workspace
 
+Only the ORCA layout owner arranges the main view. Prefer docked splits to extra tabs. Keep agent sessions intact and leave other workers' panes alone.
+
 Prefer two agent conversations stacked vertically in the left column, with the console above the browser in the right column. Give the primary conversation the most space. Use `terminal split --direction vertical` for columns and `--direction horizontal` for stacked terminals. Dock the browser below the console with `tab create --split down`. Split the console into progressively smaller panes for actions, background jobs or dev servers as needed.
 
 When ORCA keeps worktree layouts separate, leave each interactive agent in its own worktree. Label a read-only view of another worker **Live status mirror** with its issue and worktree. Use the original conversation or `orchestration send` to reach that worker. Never launch a duplicate agent to fill a pane.
@@ -42,6 +44,8 @@ For UI, visuals, UX, flow or design, the lead or OMP parent requests a focused *
 Bundle sanitized screenshots, the user's goal, current gesture, constraints and relevant excerpts in one request. Ask for dense, prioritized visual feedback, ideas, a mockup or only essential visual or behavior code. Do not spend Claude calls on repository exploration, plumbing or full implementation. OMP integrates the result, wires application state and runs tests.
 
 > Example: Compare the attached day and night toolbar at phone width. Keep tool order and keyboard access. Identify the two biggest obstacles to selecting a fill and sketch a tighter layout. No data model changes.
+
+After every Claude design call, the parent sends the lead a concise takeaway **and every visual artifact** for the user to see. Include images, diagrams, mockups and wireframes, even alternatives not selected. Use synthetic data. Before cleanup, preserve files outside disposable worktrees and send their exact paths. For inline artifacts, forward the original text, not a paraphrase.
 
 ## Draft and hand off
 

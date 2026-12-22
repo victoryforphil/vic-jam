@@ -15,7 +15,7 @@ Use ORCA directly, never new Codex chats or subagents. Hand existing work to its
 
 ## Implement and coordinate
 
-For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focused Claude pass](../../../docs/delivery.md#design-pass). OMP owns wiring and tests.
+For UI, visuals, UX, flow or design, the lead or OMP parent requests the [focused Claude pass](../../../docs/delivery.md#design-pass). After each call the parent preserves every visual artifact and sends the lead a concise takeaway plus exact file paths or original inline text for the user. OMP owns wiring and tests.
 
 - Each agent reads its acceptance criteria, confirms its contract with affected peers and flags blockers immediately to the lead and dependent agents. Share changes to IDs, data format, events, permissions, migrations or test fixtures before building on them. Reassign blocked capacity to ready work.
 - Run relevant unit, browser, Tauri and local Worker checks. Reopen saved files before claiming persistence. Keep the main README screenshots current when visible workflows change.
