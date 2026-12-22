@@ -111,19 +111,29 @@
 
 .notes-doc[data-raw] .cm-scroller { font:13px/1.65 "IBM Plex Mono", monospace }
 
-/* A quiet companion to the attached title tab. */
-.shape.section { display:flex; align-items:flex-start }
-.section .caption { flex:0 1 auto; min-width:0 }
-.note-tab {
-  position:relative; flex:none; display:grid; place-items:center; width:28px; height:28px; margin:2px 0 0 4px; padding:0;
-  pointer-events:auto; cursor:pointer; color:color-mix(in srgb, var(--ink) 72%, var(--paper));
-  border:1px dashed color-mix(in srgb, var(--wire) 50%, var(--paper)); border-radius:7px; background:var(--paper);
+.section-title {
+  display:flex; align-items:center; gap:calc(8 * var(--note-unit)); width:max-content; max-width:100%; max-height:100%;
 }
-.note-tab svg { width:15px; height:15px }
-.note-tab[data-filled] { border-style:solid; background:color-mix(in srgb, var(--ink) 12%, var(--paper)); color:var(--ink) }
-.note-tab:hover { border-color:var(--accent); color:var(--accent) }
-.note-tab[aria-expanded=true] { border:1px solid var(--accent); background:var(--accent); color:var(--paper) }
-.jam .note-tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.section-title .caption { min-width:0 }
+.jam .section .note-tab.iu-button {
+  --iu-button-height:calc(28 * var(--note-unit));
+  --iu-button-icon-size:calc(16 * var(--note-unit));
+  width:calc(92 * var(--note-unit)); min-width:var(--iu-button-height); height:var(--iu-button-height); justify-content:flex-start;
+  padding-inline:calc(8 * var(--note-unit)); gap:calc(6 * var(--note-unit));
+  border:0; border-radius:calc(6 * var(--note-unit)); font-size:calc(13 * var(--note-unit));
+  pointer-events:auto; color:var(--muted-ink); background:transparent;
+}
+.jam .section .note-tab[data-icon-only] { width:var(--iu-button-height); padding:0; justify-content:center }
+.jam .note-tab::before { display:none }
+.section:not(:hover, :focus-within, .selected, [data-hovered]) .note-tab:not([data-filled], [aria-expanded=true]) { visibility:hidden }
+.jam .section .note-tab[data-filled] { color:var(--ink); background:color-mix(in srgb, var(--ink) 6%, transparent) }
+.jam .section .note-tab.iu-button:enabled:hover { color:var(--ink); background:color-mix(in srgb, var(--ink) 12%, transparent) }
+.jam .section .note-tab[aria-expanded=true], .jam .section .note-tab[aria-expanded=true]:enabled:hover {
+  color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.jam .section .note-tab:focus-visible {
+  outline:solid calc(2 * var(--note-unit)) var(--accent); outline-offset:calc(2 * var(--note-unit));
+}
 
 @media (min-width:861px) and (max-width:1480px) {
   .jam[data-notes]:not([data-layout="compact"]) :is(.zoom, .undo) { bottom:112px }

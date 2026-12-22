@@ -27,6 +27,33 @@ export function sectionDepths(nodes: BoardNode[]) {
   return depths;
 }
 
+// Caller has already given visible objects and canvas controls first chance at the pointer.
+export function sectionAt(nodes: BoardNode[], depths: Map<string, number>, at: Point, zoom: number) {
+  let border: string | undefined, interior: string | undefined;
+  let nearest = 7 / zoom, borderDepth = -1, interiorDepth = -1;
+  for (const node of nodes) {
+    if (node.type !== "section") continue;
+    const depth = depths.get(node.id)!;
+    const halfWidth = node.width / 2, halfHeight = node.height / 2;
+    const radius = Math.min(8, halfWidth, halfHeight);
+    const x = Math.abs(at.x - node.x - halfWidth) - halfWidth + radius;
+    const y = Math.abs(at.y - node.y - halfHeight) - halfHeight + radius;
+    // Signed distance to the same rounded rectangle as the frame outline.
+    const distance = Math.hypot(Math.max(x, 0), Math.max(y, 0)) + Math.min(Math.max(x, y), 0) - radius;
+    const gap = Math.abs(distance);
+    if (gap < nearest || (gap === nearest && depth >= borderDepth)) {
+      border = node.id;
+      nearest = gap;
+      borderDepth = depth;
+    }
+    if (distance <= 0 && depth >= interiorDepth) {
+      interior = node.id;
+      interiorDepth = depth;
+    }
+  }
+  return border ?? interior;
+}
+
 export function subtree(board: Pick<Board, "nodes">, root: string) {
   return withDescendants(board.nodes, [root]);
 }
