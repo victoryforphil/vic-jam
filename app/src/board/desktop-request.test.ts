@@ -16,6 +16,31 @@ test("a desktop session cannot forward arbitrary URLs, methods or headers", asyn
   assert.equal(calls.mock.callCount(), 0);
 });
 
+test("the paired browser accepts only an image PUT and forwards exact binary bytes", async t => {
+  const token = newOwnerToken();
+  const hash = "a".repeat(64);
+  const path = `/api/boards/example/images/${hash}`;
+  const bytes = Uint8Array.from({ length: 8193 }, (_, i) => i % 256);
+  const calls = t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+    assert.equal(url, path);
+    assert.equal(init.method, "PUT");
+    assert.equal(new Headers(init.headers).get("Content-Type"), "image/png");
+    assert.equal(new Headers(init.headers).get("Authorization"), `Bearer ${token}`);
+    assert.deepEqual(init.body, bytes);
+    return Response.json({}, { status: 201 });
+  });
+  for (const change of [{ method: "GET" }, { method: "POST" }, { path: path + "/extra" }, { path: path.slice(0, -1) }]) {
+    await assert.rejects(desktopRequest(JSON.stringify({ method: "PUT", token, path, body: "AA==", ...change })));
+  }
+  assert.equal(calls.mock.callCount(), 0);
+  const service = boardService("http://127.0.0.1:8757", async message => {
+    const reply = JSON.parse(await desktopRequest(message));
+    return new Response(reply.body, { status: reply.status });
+  });
+  assert.equal((await service.uploadImage("example", token, hash, new Blob([bytes]))).status, 201);
+  assert.equal(calls.mock.callCount(), 1);
+});
+
 test("desktop publishes only to the browser's own board endpoint and fails closed on login HTML", async t => {
   const board = createBoard("Synthetic");
   const token = newOwnerToken();
