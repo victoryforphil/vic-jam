@@ -1,5 +1,7 @@
 name: Close Vic Jam preview
-run-name: Close preview for PR ${{ github.event.number }}
+run-name: >-
+  ${{ startsWith(github.head_ref, 'vfp/agent/local-') && 'Skip Vic Jam preview' ||
+      format('Close preview for PR {0}', github.event.number) }}
 
 on:
   pull_request:
@@ -10,7 +12,8 @@ permissions: {}
 
 jobs:
   signal:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # A label can change after deployment. Only permanently local branches never need cleanup.
+    if: github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'vfp/agent/local-')
     runs-on: ubuntu-latest
     steps:
       - run: echo "The main-branch publisher will recheck this PR before cleanup."

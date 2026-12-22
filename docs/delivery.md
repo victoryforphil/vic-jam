@@ -55,6 +55,31 @@ Bundle sanitized screenshots, the user's goal, current gesture, constraints and 
 
 After every Claude design call, the parent sends the lead a concise takeaway **and every visual artifact** for the user to see. Include images, diagrams, mockups and wireframes, even alternatives not selected. Use synthetic data. Before cleanup, preserve files outside disposable worktrees and send their exact paths. For inline artifacts, forward the original text, not a paraphrase.
 
+## Local checks and CI
+
+Normal PRs run no Verify jobs, even for Rust. Test affected paths locally and include the commands and results in the draft. Every push to main runs Linux verification, macOS packaging and the protected deployment flow.
+
+- **Local only:** start from `vfp/agent/local-<task>` and use `gh pr create --draft --label ci-none`. The reserved branch prefix permanently disables previews and close cleanup, including the opening event before GitHub attaches labels. Use a normal branch if a preview may be needed.
+- **Opt in:** add `ci-verify` for Linux (app tests, formatting, gateway, service and preview tests) or `ci-desktop` for macOS packaging. Adding a label runs its checks immediately and keeps them enabled for later pushes. Remove it to stop future runs. Unrelated labels do not restart checks.
+- **Suppress:** `ci-none` overrides both labels and stops future previews. It cannot refund or cancel jobs already started. An existing preview may show an older revision. Keep normal close cleanup enabled for it; use [manual cleanup](designs/previews.md) only after closure. Remove `ci-none` before requesting checks again.
+- **Automatic previews:** eligible browser changes on normal branches type-check, build and validate the static site. No preview for docs, Rust, Worker or workflow changes alone. Confirm the tested SHA before sharing.
+
+From the repo root, choose the affected checks:
+
+```sh
+npm --prefix app ci && npm --prefix app test && npm --prefix app run build
+# Service tests serve app/dist from the build above.
+npm --prefix worker ci && npm --prefix worker run check && npm --prefix worker test
+node --test scripts/preview/*.test.mjs worker/previews/*.test.mjs
+node scripts/preview/site.mjs app/dist
+actionlint .github/workflows/*.yml
+cargo +1.95.0 fmt --all -- --check
+docker compose up --build --wait --wait-timeout 90 && node scripts/check-gateway.mjs
+docker compose down
+# macOS with app dependencies installed:
+(cd app && RUSTUP_TOOLCHAIN=1.95.0 npm run tauri -- build --debug --bundles app)
+```
+
 ## Draft and hand off
 
 Open a draft with `Closes #<issue>`, reproduction steps, exact commands, results and limitations. Choose evidence that shows what changed:

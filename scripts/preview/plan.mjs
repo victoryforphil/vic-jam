@@ -48,6 +48,8 @@ export function resolveTarget(event, get = github) {
   const matches = get("pulls?" + query).filter(pr =>
     pr.state === "open" && pr.base.ref === "main" && pr.head.repo?.full_name === repo &&
     pr.head.sha === run.head_sha && pr.head.ref === run.head_branch &&
+    !pr.head.ref.toLowerCase().startsWith("vfp/agent/local-") &&
+    !pr.labels.some(label => label.name.toLowerCase() === "ci-none") &&
     ["OWNER", "MEMBER", "COLLABORATOR"].includes(pr.author_association));
   if (matches.length === 1) return "pr-" + matches[0].number;
 }
