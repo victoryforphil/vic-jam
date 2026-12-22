@@ -89,5 +89,6 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 - [#32 Approved Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32)
 - [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
 - [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
+- [#50 Neutral charcoal and gray](https://github.com/victoryforphil/vic-jam/issues/50) refines #34. Check grid visibility across zoom levels and preserve authored colors.
 - [#37 Consistent rich text across canvas elements](https://github.com/victoryforphil/vic-jam/issues/37)
 - [#45 Document settings and personal preferences](https://github.com/victoryforphil/vic-jam/issues/45) uses the shared Instrument UI shell and local appearance preference.

@@ -23,14 +23,14 @@
 .custom-fill .iu-color-picker {
   max-height: calc(100dvh - 24px);
   border-radius: 12px;
-  border-color: var(--jam-divider, var(--iu-line-control));
+  border-color: var(--jam-divider);
   box-shadow: 0 12px 44px #0003;
   overscroll-behavior: contain;
 }
 .custom-fill .iu-color-picker::backdrop { background: #1111 }
 .custom-fill .iu-color-plane { border-radius: 5px }
 /* The Instrument input frame already supplies a single focus ring. */
-.custom-fill .iu-input-control:focus-visible { outline: none }
+.jam .custom-fill .iu-input-control:focus-visible { outline: none }
 @media (min-width: 840px) {
   .custom-fill[data-side=left] .iu-color-picker { margin-left: 24px }
   .custom-fill[data-side=right] .iu-color-picker { margin-right: 24px }
