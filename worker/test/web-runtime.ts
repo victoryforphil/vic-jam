@@ -7,10 +7,10 @@ const team = "vic-jam-synthetic";
 const issuer = `https://${team}.cloudflareaccess.com`;
 const audience = "vic-jam-local-test";
 
-export async function startWebRuntime(fixture?: { origin: string; bindings: Record<string, string>; upstream: string }) {
+export async function startWebRuntime(fixture?: { origin: string; bindings: Record<string, string>; upstream: string; entryPoint?: URL }) {
   const [{ privateKey, publicKey }, bundle] = await Promise.all([
     generateKeyPair("RS256"),
-    build({ entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))], bundle: true, write: false,
+    build({ entryPoints: [fileURLToPath(fixture?.entryPoint ?? new URL("../src/index.ts", import.meta.url))], bundle: true, write: false,
       format: "esm", platform: "browser", conditions: ["workerd", "worker"], external: ["cloudflare:*", "node:*"] }),
   ]);
   const jwks = { keys: [{ ...await exportJWK(publicKey), kid: "synthetic" }] };
@@ -31,7 +31,8 @@ export async function startWebRuntime(fixture?: { origin: string; bindings: Reco
   }
   try {
     return { url: (await worker.ready).origin, assertion, stop: () => worker.dispose(),
-      fetch: (path: string, init?: Parameters<Miniflare["dispatchFetch"]>[1]) => worker.dispatchFetch((fixture?.origin ?? "https://vicjam.test") + path, init),
+      fetch: (path: string | URL, init?: Parameters<Miniflare["dispatchFetch"]>[1]) => worker.dispatchFetch(new URL(path, fixture?.origin ?? "https://vicjam.test"), init),
+      bindings: <T>() => worker.getBindings<T>("vic-jam-local"),
       upstream: async (path: string) => (await worker.getWorker("test-upstream")).fetch("https://fixture.test" + path),
     };
   } catch (error) {
