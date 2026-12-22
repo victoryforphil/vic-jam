@@ -1,4 +1,4 @@
-import { anchor, attachment, bounds, edgePath, nearest, opposite, type Point } from "./geometry.ts";
+import { anchor, bounds, edgePath, endpointPoint, nearest, type EdgeEnd, type Endpoint, type Point } from "./geometry.ts";
 import type { BoardEdge, BoardNode, Pin, Side } from "./model.ts";
 
 // A direct hit beats another shape's snap halo. Break ties in paint order.
@@ -41,15 +41,13 @@ export function attach(node: BoardNode, point: Point, zoom: number, route: Board
   return { side, pin: { x, y } };
 }
 
-export function connectorPreview(fixed: BoardNode, held: { side: Side; pin?: Pin }, route: BoardEdge["route"], end: Point,
-  zoom: number, target?: BoardNode, reconnect?: BoardEdge) {
-  const movingStart = reconnect?.to === fixed.id;
-  const drop = target ? attach(target, end, zoom, route) : { side: opposite[held.side] };
-  const stationary = attachment(fixed, held.side, held.pin);
-  const moving = target ? attachment(target, drop.side, drop.pin) : end;
-  const ends: [Point, Point] = movingStart ? [moving, stationary] : [stationary, moving];
-  const path = movingStart
-    ? edgePath({ route, fromSide: drop.side, toSide: held.side }, ...ends)
-    : edgePath({ route, fromSide: held.side, toSide: drop.side }, ...ends);
-  return { path, moving, ends };
+export function endpointAt(node: BoardNode | undefined, point: Point, zoom: number, route: BoardEdge["route"]): Endpoint {
+  return node ? { node, ...attach(node, point, zoom, route) } : { point };
+}
+
+export function connectorPreview(fixed: Endpoint, drop: Endpoint, route: BoardEdge["route"], movingEnd: EdgeEnd = "to") {
+  const [from, to] = movingEnd === "from" ? [drop, fixed] : [fixed, drop];
+  const ends: [Point, Point] = [endpointPoint(from), endpointPoint(to)];
+  const path = edgePath({ route, fromSide: "side" in from ? from.side : undefined, toSide: "side" in to ? to.side : undefined }, ...ends);
+  return { path, moving: ends[movingEnd === "from" ? 0 : 1], ends };
 }

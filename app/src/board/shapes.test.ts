@@ -73,7 +73,7 @@ test("replacing artwork keeps text, fill, center, sides and pins in one undo ste
   const next = swap(start, node, "document");
   assert.deepEqual(next.nodes[2], { ...node, symbol: "document" });
   assert.deepEqual(next.edges, start.edges);
-  assert.deepEqual(edgeEnds(next.edges[1], next.nodes[1], next.nodes[2])[1], { x: node.x + 150, y: node.y + 35 });
+  assert.deepEqual(edgeEnds(next.edges[1], new Map(next.nodes.map(item => [item.id, item])))[1], { x: node.x + 150, y: node.y + 35 });
   const icon = swap(next, next.nodes[2], "database").nodes[2];
   assert.deepEqual([icon.width, icon.height, icon.x + 32, icon.label, icon.fill], [64, 64, node.x + 150, "Input", "#ffefac"]);
   assert.equal("symbol" in swap(next, next.nodes[2], "diamond").nodes[2], false);

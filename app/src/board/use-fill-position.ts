@@ -11,7 +11,7 @@ export function useFillPosition(canvas: RefObject<HTMLDivElement | null>) {
     // Always clear the space a frame needs, so the toggle stays under the pointer.
     const frame = shape.querySelector(".image-frame");
     const gap = frame ? 18 : 36;
-    const labels = board.querySelectorAll(".edge-label");
+    const labels = board.querySelectorAll(".edge-label, .section-title");
     const undo = palette.parentElement!.querySelector(".undo")!;
     const place = () => {
       const node = (frame ?? shape).getBoundingClientRect();
@@ -39,6 +39,17 @@ export function useFillPosition(canvas: RefObject<HTMLDivElement | null>) {
           least = overlap;
           if (!overlap) break;
         }
+      }
+      if (least > 0) {
+        const x = across / 2;
+        const blockers = boxes.filter(box => box.width && box.right >= x - edge && box.left <= x + edge)
+          .sort((a, b) => a.top - b.top);
+        let y = min;
+        for (const box of blockers) {
+          if (y + height <= box.top - 8) break;
+          y = Math.max(y, box.bottom + 8);
+        }
+        if (y <= max) best = { x, y };
       }
       palette.style.left = `${best.x}px`;
       palette.style.top = `${best.y}px`;

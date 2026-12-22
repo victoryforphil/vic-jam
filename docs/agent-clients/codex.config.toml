@@ -1,0 +1,8 @@
+[mcp_servers.vicjam]
+url = "http://127.0.0.1:48765/mcp"
+startup_timeout_sec = 8
+tool_timeout_sec = 8
+
+[mcp_servers.vicjam.env_http_headers]
+X-Vic-Jam-Board-ID = "VICJAM_MCP_BOARD_ID"
+Authorization = "VICJAM_MCP_AUTHORIZATION"

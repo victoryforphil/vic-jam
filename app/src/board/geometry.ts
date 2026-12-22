@@ -1,8 +1,10 @@
-import type { BoardNode, BoardEdge, Pin, Side } from "./model.ts";
+import type { BoardNode, BoardEdge, EdgePosition, Pin, Point, Side } from "./model.ts";
 import { along, curveData, curvePoints, hang } from "./yarn.ts";
 import { anchorSpot, shapeKind, shapeSize } from "./shapes.ts";
 
-export type Point = { x: number; y: number };
+export type { Point } from "./model.ts";
+export type Endpoint = { node: BoardNode; side: Side; pin?: Pin } | { point: Point };
+export type EdgeEnd = "from" | "to";
 export const sides: Side[] = ["left", "top", "right", "bottom"];
 export const opposite: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
 export const vectors: Record<Side, Point> = {
@@ -40,8 +42,19 @@ export function attachment(node: BoardNode, side: Side, pin?: Pin) {
   return { x: x + pin.x * width, y: y + pin.y * height };
 }
 
-export function edgeEnds(edge: BoardEdge, from: BoardNode, to: BoardNode): [Point, Point] {
-  return [attachment(from, edge.fromSide, edge.fromPin), attachment(to, edge.toSide, edge.toPin)];
+export function edgeEnd(edge: BoardEdge, key: EdgeEnd, nodes: ReadonlyMap<string, BoardNode>): Endpoint {
+  const position = edge[key];
+  return typeof position === "string"
+    ? { node: nodes.get(position)!, side: edge[`${key}Side`]!, pin: edge[`${key}Pin`] }
+    : { point: position };
+}
+
+export function endpointPoint(end: Endpoint): Point {
+  return "node" in end ? attachment(end.node, end.side, end.pin) : end.point;
+}
+
+export function edgeEnds(edge: BoardEdge, nodes: ReadonlyMap<string, BoardNode>): [Point, Point] {
+  return [endpointPoint(edgeEnd(edge, "from", nodes)), endpointPoint(edgeEnd(edge, "to", nodes))];
 }
 
 // Keep the connector gap clear and move to the next free row (or column).
@@ -77,8 +90,11 @@ export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">,
   const start = "M " + a.x + " " + a.y;
   const end = " L " + b.x + " " + b.y;
   if (edge.route === "straight") return { d: start + end, x, y, points: [a, b] };
-  const fromX = !!vectors[edge.fromSide].x,
-    toX = !!vectors[edge.toSide].x;
+  // A free end has no saved side. Bend toward the docked end's axis, or follow the longer span.
+  const direction = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? "right" : "bottom";
+  const fromSide = edge.fromSide ?? (edge.toSide ? opposite[edge.toSide] : direction);
+  const toSide = edge.toSide ?? opposite[fromSide];
+  const fromX = !!vectors[fromSide].x, toX = !!vectors[toSide].x;
   if (fromX !== toX) {
     const corner = fromX ? { x: b.x, y: a.y } : { x: a.x, y: b.y };
     const long = Math.abs(b.x - a.x) > Math.abs(b.y - a.y);
@@ -90,8 +106,8 @@ export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">,
     };
   }
   // Two ports on the same side need the bend outside both shapes.
-  if (edge.fromSide === edge.toSide) {
-    const v = vectors[edge.fromSide];
+  if (fromSide === toSide) {
+    const v = vectors[fromSide];
     const outside = fromX ? x + v.x * (Math.abs(a.x - b.x) / 2 + 32)
       : y + v.y * (Math.abs(a.y - b.y) / 2 + 32);
     return fromX
@@ -128,10 +144,10 @@ export function makeShape(id: string, center: Point, size: Partial<Pick<BoardNod
 }
 
 export function makeEdge(
-  from: string,
-  fromSide: Side,
-  to: string,
-  toSide: Side,
+  from: EdgePosition,
+  fromSide: Side | undefined,
+  to: EdgePosition,
+  toSide: Side | undefined,
   route: BoardEdge["route"],
 ): BoardEdge {
   return { id: crypto.randomUUID(), from, fromSide, to, toSide, route, label: "" };

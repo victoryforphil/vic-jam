@@ -45,7 +45,7 @@ Supply headers from trusted client configuration or a secret store **on every re
 
 | Header | Value |
 | --- | --- |
-| `Cookie` | `CF_Authorization=<active Access session for jam.victoryfor.dev>` from an already approved sign-in, if using a user session. If the existing policy already allows your service identity, its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers are the alternative. No new Access policy or MCP OAuth flow. Access supplies the assertion that the Worker verifies; clients should not set `Cf-Access-Jwt-Assertion`. |
+| `Cf-Access-Token` | Application JWT from an already approved `cloudflared` session, injected privately into the HTTPS client. An existing browser session instead uses `CF_Authorization` in `Cookie`. If the site's policy already allows a service identity, use `CF-Access-Client-Id` and `CF-Access-Client-Secret` instead. Access supplies the assertion that the Worker verifies; clients should not set `Cf-Access-Jwt-Assertion`. No MCP OAuth flow is enabled. |
 | `X-Vic-Jam-Board-ID` | ID of one published board. Switch both this value and its grants together to use another board. |
 | `Authorization` | `Bearer <board-grant>` (64 lowercase hex characters): active viewer for read-only, owner for writes. Distinct from Access. |
 | `X-Vic-Jam-Review-Grant` | Active independent viewer grant for the same board (raw 64 lowercase hex characters), needed for preview and commit. Omit for read-only use. |
@@ -58,7 +58,7 @@ All three tools target the single board configured in those headers:
 | `board_preview` | `{ baseRevision, requestId, actor, edits }` from the [change contract](#change-contract). Returns the proposed graph and acknowledgment without saving. |
 | `board_commit` | The same argument shape; explicitly submit the reviewed proposal. Returns `{ boardId, revision, requestId, actor, preview, createdIds, graph, replayed }`. An identical retry replays the retained receipt even if the board has moved on, provided both grants are still active. |
 
-All tools are listed for an authorized board reader, but discovery doesn't grant write permission. Neither batch tool accepts a `preview` flag, board ID or grant in its arguments. Results include JSON in `structuredContent` and a text fallback. MCP does not return `reviewUrl`; get it out of band from the board owner or in **Share for review → Copy link** on a published board. A review link points to the latest published board. Keep the link private, and give the agent only the access it actually needs. As with the HTTP API, ordinary graph text is board content; don't write secrets on the board.
+All tools are listed for an authorized board reader, but discovery doesn't grant write permission. Neither batch tool accepts a `preview` flag, board ID or grant in its arguments. Results include JSON in `structuredContent` and a text fallback. MCP does not return `reviewUrl`; get it out of band from the board owner or in **Share → Copy review link** on a published board. A review link points to the latest published board. Keep the link private, and give the agent only the access it actually needs. As with the HTTP API, ordinary graph text is board content; don't write secrets on the board.
 
 Tool failures set `isError` and return a stable `{ code, message }`, with `revision` on `STALE_REVISION`. Read the latest graph and reconcile on stale revisions; don't blindly rebase. `CONFLICT` can mean the request ID was reused for different edits or images need uploading. For a lost response or `SERVICE_UNAVAILABLE` on commit, retry the exact same batch. Auth and transport failures are HTTP errors with `{ code, message }` when returned by the Worker, not tool results; an Access challenge can occur before the Worker.
 
@@ -72,7 +72,7 @@ npm --prefix worker run check
 (cd worker && node --experimental-strip-types --test --test-reporter=spec test/mcp.test.ts)
 ```
 
-Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. Hosted Access allow/deny and expiry were not exercised: no approved test identity was available for this rehearsal and nothing was deployed.
+Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. For install recipes and the separate hosted probe result, see [MCP client setup](../agent-clients/README.md).
 
 ## Reproduce HTTP offline with synthetic data
 

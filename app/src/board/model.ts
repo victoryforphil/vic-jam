@@ -1,7 +1,8 @@
+import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent", "yarn"] as const;
 
@@ -46,22 +47,27 @@ export interface BoardNode extends Label {
   symbol?: string;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
+  /** Pen geometry in fractions of the box. */
+  path?: VectorPath;
+  stroke?: string;
+  /** Nodes with the same ID are selected and moved together. */
+  groupId?: string;
   framed?: true;
   preview?: LinkPreview;
 }
 
+export type Point = { x: number; y: number };
 /** A spot on an element, as fractions of its width and height from the top left. */
-export interface Pin {
-  x: number;
-  y: number;
-}
+export type Pin = Point;
+/** A node ID, or an absolute board-space position with no node or side. */
+export type EdgePosition = string | Point;
 
 export interface BoardEdge extends Label {
   id: string;
-  from: string;
-  to: string;
-  fromSide: Side;
-  toSide: Side;
+  from: EdgePosition;
+  to: EdgePosition;
+  fromSide?: Side;
+  toSide?: Side;
   route: typeof routes[number];
   /** Yarn only. Absent means the default red. */
   color?: string;
@@ -194,9 +200,25 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
   return { label, runs };
 }
 
+function readPath(value: unknown, path: string): VectorPath {
+  const raw = record(value, path, ["points", "closed"]);
+  if (!Array.isArray(raw.points) || raw.points.length < 2 || raw.points.length > 2000) throw new Error(`${path} needs 2 to 2000 points`);
+  if (raw.closed !== undefined && raw.closed !== true) throw new Error(`${path}.closed must be true or absent`);
+  function spot(value: unknown, at: string) {
+    const { x, y } = record(value, at, ["x", "y"]);
+    return { x: coordinate(x, at + ".x"), y: coordinate(y, at + ".y") };
+  }
+  const points = raw.points.map((value: unknown, i: number) => {
+    const at = `${path}.points[${i}]`, point = record(value, at, ["x", "y", "in", "out"]);
+    return { ...spot({ x: point.x, y: point.y }, at),
+      ...(point.in !== undefined && { in: spot(point.in, at + ".in") }), ...(point.out !== undefined && { out: spot(point.out, at + ".out") }) };
+  });
+  return { points, ...(raw.closed && { closed: true as const }) };
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "framed", "notes", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "path", "stroke", "groupId", "framed", "notes", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -215,6 +237,14 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.symbol !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.symbol)) throw new Error(`${path} needs a symbol ID`);
     node.symbol = raw.symbol;
   } else if (raw.symbol !== undefined) throw new Error(`${path} cannot name a symbol`);
+  if (node.type === "path") {
+    node.path = readPath(raw.path, path + ".path");
+    if (raw.stroke !== undefined) {
+      if (typeof raw.stroke !== "string" || !/^#[0-9a-f]{6}$/i.test(raw.stroke)) throw new Error(`${path}.stroke must be a hex color`);
+      node.stroke = raw.stroke;
+    }
+  } else if (raw.path !== undefined || raw.stroke !== undefined) throw new Error(`${path} is not a path`);
+  if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
     if (raw.framed) node.framed = true;
@@ -239,9 +269,13 @@ function readNode(value: unknown, index: number): BoardNode {
   return node;
 }
 
-function readPin(value: unknown, path: string): Pin {
+function readPoint(value: unknown, path: string): Point {
   const raw = record(value, path, ["x", "y"]);
-  const pin = { x: coordinate(raw.x, path + ".x"), y: coordinate(raw.y, path + ".y") };
+  return { x: coordinate(raw.x, path + ".x"), y: coordinate(raw.y, path + ".y") };
+}
+
+function readPin(value: unknown, path: string): Pin {
+  const pin = readPoint(value, path);
   if (Math.min(pin.x, pin.y) < 0 || Math.max(pin.x, pin.y) > 1) throw new Error(`${path} must lie within its element, from 0 to 1`);
   return pin;
 }
@@ -264,12 +298,18 @@ function readYarn(raw: Record<string, unknown>, path: string): Pick<BoardEdge, "
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
   const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "color", "fromPin", "toPin", ...labelFields]);
+  function endpoint(end: "from" | "to") {
+    const side = `${end}Side`;
+    if (typeof raw[end] === "string") return {
+      position: identifier(raw[end], `${path}.${end}`), side: choice(raw[side], `${path}.${side}`, sides),
+    };
+    if (raw[side] !== undefined || raw[`${end}Pin`] !== undefined) throw new Error(`${path}.${end} needs a node for a side or pin`);
+    return { position: readPoint(raw[end], `${path}.${end}`) };
+  }
+  const from = endpoint("from"), to = endpoint("to");
   return {
-    id: identifier(raw.id, path + ".id"),
-    from: identifier(raw.from, path + ".from"),
-    to: identifier(raw.to, path + ".to"),
-    fromSide: choice(raw.fromSide, path + ".fromSide", sides),
-    toSide: choice(raw.toSide, path + ".toSide", sides),
+    id: identifier(raw.id, path + ".id"), from: from.position, to: to.position,
+    ...(from.side && { fromSide: from.side }), ...(to.side && { toSide: to.side }),
     route: choice(raw.route, path + ".route", routes),
     ...readYarn(raw, path),
     ...readLabel(raw, path),
@@ -312,9 +352,9 @@ export function validateBoard(value: unknown): Board {
   checkParents(byId);
   for (const edge of edges) {
     for (const endpoint of [edge.from, edge.to]) {
-      if (!byId.has(endpoint)) throw new Error(`Edge ${edge.id} has missing endpoint ${endpoint}`);
+      if (typeof endpoint === "string" && !byId.has(endpoint)) throw new Error(`Edge ${edge.id} has missing endpoint ${endpoint}`);
     }
-    if (edge.from === edge.to) throw new Error(`Edge ${edge.id} connects a node to itself`);
+    if (typeof edge.from === "string" && edge.from === edge.to) throw new Error(`Edge ${edge.id} connects a node to itself`);
   }
   return { formatVersion: 1, id, title, revision, nodes, edges };
 }
@@ -373,7 +413,7 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
           : new Set([edit.id]);
         for (const id of ids) nodes.delete(id);
         for (const edge of edges.values()) {
-          if (ids.has(edge.from) || ids.has(edge.to)) edges.delete(edge.id);
+          if ([edge.from, edge.to].some(end => typeof end === "string" && ids.has(end))) edges.delete(edge.id);
         }
         if (removed.type === "section" && !edit.withContents) {
           for (const child of nodes.values()) {

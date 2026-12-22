@@ -1,14 +1,14 @@
 import { validateBoard, type Board, type BoardNode, type BoardEdge, type Label } from "./model.ts";
 import { threadColor } from "./yarn.ts";
 import { shapeAsset } from "./shapes.ts";
-import { sectionBounds, subtree } from "./sections.ts";
+import { sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
 
 export interface GraphV1 {
   graphVersion: 1;
   boardId: string;
   revision: number;
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
-  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol"> &
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId"> &
     Pick<Label, "label" | "runs"> & { parentId: string | null; symbolName?: string | null })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin">[];
   externalNodeIds: string[];
@@ -36,26 +36,26 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   if (section && ![section.bounds.width, section.bounds.height].every(size => Number.isFinite(size) && size > 0)) {
     throw new Error("Section bounds cannot be represented");
   }
-  const members = section && subtree(board, section.id);
+  const frame = section && board.nodes.find(node => node.id === section.id)!;
+  const members = frame && subtree(board, frame.id);
   const external = new Set<string>();
   const assets = new Set<string>();
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
-    const { id, type, parentId, x, y, width, height, assetId, symbol } = node;
+    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
     if (assetId) assets.add(assetId);
     return {
       id, type, parentId: parentId ?? null, x, y, width, height,
-      ...graphLabel(node, type), ...(assetId && { assetId }),
+      ...graphLabel(node, type), ...(assetId && { assetId }), ...(path && { path }), ...(groupId && { groupId }),
       // The name explains the ID without this library. Null means the ID is not in it.
       ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
     };
   }).sort(byId);
 
-  const edges = board.edges.filter(edge => !members || members.has(edge.from) || members.has(edge.to))
+  const edges = board.edges.filter(edge => !frame || !members || [edge.from, edge.to].some(end => sectionHasEndpoint(frame, members, end)))
     .map(edge => {
       const { id, from, to, fromSide, toSide, route } = edge;
-      if (members && !members.has(from)) external.add(from);
-      if (members && !members.has(to)) external.add(to);
+      for (const end of [from, to]) if (members && typeof end === "string" && !members.has(end)) external.add(end);
       // Color and pins are the whole saved state of a thread. Sag and swing are derived, never exported.
       const { fromPin, toPin } = edge;
       return {

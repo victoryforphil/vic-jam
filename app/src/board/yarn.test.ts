@@ -18,9 +18,10 @@ const thread: BoardEdge = { ...makeEdge("photo", "right", "note", "left", "yarn"
 const board: Board = validateBoard({ ...createBoard("Case", "case"), nodes: [photo, note], edges: [thread] });
 
 const flat = (...thread: Parameters<typeof yarnSvg>) => Object.values(yarnSvg(...thread)).join("");
+const nodeMap = (nodes: Board["nodes"]) => new Map(nodes.map(node => [node.id, node]));
 
 test("free pins keep their relative place through moves, resizes, undo and a JSON round trip", () => {
-  const ends = (b: Board) => edgeEnds(b.edges[0], b.nodes[0], b.nodes[1]);
+  const ends = (b: Board) => edgeEnds(b.edges[0], nodeMap(b.nodes));
   assert.deepEqual(ends(board), [{ x: 50, y: 60 }, { x: 520, y: 180 }]);
   const edited = applyBatch(board, { baseRevision: 0, edits: [
     { type: "move", id: "photo", x: 40, y: 70 },
@@ -67,9 +68,9 @@ test("yarn docks near a port and pins to any other painted surface", () => {
 
 test("dragging either pin leaves the other end where it is", () => {
   const free = { x: 300, y: 300 };
-  const start = connectorPreview(note, { side: "left" }, "yarn", free, 1, undefined, thread);
+  const start = connectorPreview({ node: note, side: "left" }, { point: free }, "yarn", "from");
   assert.deepEqual(start.ends, [free, { x: 520, y: 180 }]);
-  const end = connectorPreview(photo, { side: "right", pin: thread.fromPin }, "yarn", free, 1, undefined, thread);
+  const end = connectorPreview({ node: photo, side: "right", pin: thread.fromPin }, { point: free }, "yarn");
   assert.deepEqual(end.ends, [{ x: 50, y: 60 }, free]);
 });
 
@@ -110,7 +111,7 @@ test("the swing lags, stays bounded, and comes exactly to rest", () => {
 });
 
 test("exports are static, deterministic and carry only checked values", () => {
-  const ends = edgeEnds(thread, photo, note);
+  const ends = edgeEnds(thread, nodeMap(board.nodes));
   const svg = flat(...ends, thread.color);
   assert.equal(svg, flat(...ends, thread.color));
   assert.match(svg, /stroke="#2f6fb3"/);
@@ -139,7 +140,7 @@ test("section bounds hold the sag and pin heads of internal yarn", () => {
   const nodes = [wall, { ...photo, parentId: "wall" }, { ...note, y: 60, parentId: "wall" }];
   const pinned = { ...thread, fromPin: { x: 0.5, y: 1 }, toSide: "bottom" as const };
   const { y, height } = sectionBounds({ ...board, nodes, edges: [pinned] }, "wall");
-  const [a, b] = edgeEnds(pinned, nodes[1], nodes[2]);
+  const [a, b] = edgeEnds(pinned, nodeMap(nodes));
   assert.ok(y + height > along(hang(a, b), 0.5).y);
   assert.ok(y + height > 200);
 });
@@ -150,7 +151,7 @@ test("pins on a framed photo reach the mat and stay put on the card", () => {
   assert.equal(snapTarget([card], "", mat, 1, true), card);
   const { pin, side } = attach(card, { x: 150, y: 47 }, 1, "yarn");
   assert.ok(pin && pin.y > 0 && pin.y < 0.1);
-  assert.deepEqual(edgeEnds({ ...thread, fromSide: side, fromPin: pin }, card, note)[0], { x: 150, y: 47 });
+  assert.deepEqual(edgeEnds({ ...thread, fromSide: side, fromPin: pin }, nodeMap([card, note]))[0], { x: 150, y: 47 });
 });
 
 test("SVG export draws resting yarn over shapes, with pins above every thread", async () => {

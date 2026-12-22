@@ -1,11 +1,12 @@
 import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts";
+import { pathMarkup } from "./paths.ts";
 import { yarnSvg } from "./yarn.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
 import { labelRuns } from "./runs.ts";
-import { sectionBounds, sectionDepths, subtree } from "./sections.ts";
+import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sections.ts";
 import { detailInk, readableInk } from "./theme.ts";
 
 const wire = "#414e5b";
@@ -128,6 +129,7 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   const paint = depth === undefined ? `fill="${fill ?? "#fff"}" stroke="${wire}" stroke-width="2"`
     : `fill="${fill ?? "#222833"}" fill-opacity="${0.05 / (1 + depth * 0.5)}" stroke="#8d969f" stroke-width="1.25"`;
   switch (node.type) {
+    case "path": return `<path d="${pathMarkup(node)}" fill="${node.path!.closed && fill || "none"}" stroke="${node.stroke ?? wire}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
     case "symbol": {
       const asset = shapeAsset(node);
       // Keep a newer library's symbol visible, with its label or ID inside.
@@ -160,7 +162,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const ids = sectionId === undefined ? undefined : subtree(board, sectionId);
   const bounds = sectionBounds(board, sectionId, ids);
   const nodes = ids ? board.nodes.filter(node => ids.has(node.id)) : board.nodes;
-  const byId = new Map(nodes.map(node => [node.id, node]));
+  const byId = new Map(board.nodes.map(node => [node.id, node]));
+  const section = sectionId === undefined ? undefined : byId.get(sectionId);
   const depths = sectionDepths(board.nodes);
   const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let left = bounds.x, top = bounds.y, right = left + bounds.width, bottom = top + bounds.height;
@@ -209,9 +212,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     else sections.push({ depth, svg });
   }
   for (const edge of board.edges) {
-    const from = byId.get(edge.from), to = byId.get(edge.to);
-    if (!from || !to) continue;
-    const ends = edgeEnds(edge, from, to);
+    if (section && ids && ![edge.from, edge.to].every(end => sectionHasEndpoint(section, ids, end))) continue;
+    const ends = edgeEnds(edge, byId);
     const path = edgePath(edge, ...ends);
     const id = stableId(edge.id);
     if (edge.route === "yarn") {
