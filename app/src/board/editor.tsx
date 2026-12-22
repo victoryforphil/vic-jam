@@ -17,6 +17,7 @@ import {
   Pencil,
   Share2,
   Redo2,
+  SquareSquare,
   Trash2,
   Undo2,
   Waypoints,
@@ -24,7 +25,9 @@ import {
 import {
   adjacentCenter,
   anchor,
+  bounds,
   edgePath,
+  frameWidth,
   makeEdge,
   makeNode,
   nearest,
@@ -183,10 +186,11 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
 
   function fit(b: Board = board) {
     if (!b.nodes.length) return setCam(home);
-    const x = Math.min(...b.nodes.map((n) => n.x)),
-      y = Math.min(...b.nodes.map((n) => n.y));
-    const w = Math.max(...b.nodes.map((n) => n.x + n.width)) - x;
-    const h = Math.max(...b.nodes.map((n) => n.y + n.height)) - y;
+    const boxes = b.nodes.map(bounds);
+    const x = Math.min(...boxes.map((n) => n.x)),
+      y = Math.min(...boxes.map((n) => n.y));
+    const w = Math.max(...boxes.map((n) => n.x + n.width)) - x;
+    const h = Math.max(...boxes.map((n) => n.y + n.height)) - y;
     const zoom = Math.max(0.05, Math.min(1.4, (canvasWidth() - 96) / w, (innerHeight - 210) / h));
     setCam({ zoom, x: canvasWidth() / 2 - (x + w / 2) * zoom, y: innerHeight / 2 - (y + h / 2) * zoom });
   }
@@ -281,6 +285,10 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     choose();
   }
 
+  function toggleFrame() {
+    if (active?.assetId) commit({ type: "updateNode", id: active.id, patch: { framed: active.framed ? undefined : true } });
+  }
+
   function toggleRoute() {
     if (edge) commit({
       type: "updateEdge",
@@ -359,7 +367,10 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
       run: remove,
     };
-    if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[deleteItem]} />;
+    if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[
+      { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
+      deleteItem,
+    ]} />;
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
@@ -474,6 +485,11 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       if (k === "n" && (noted || active?.type === "section")) {
         e.preventDefault();
         if (!e.repeat) openNotes(active?.type === "section" ? active.id : notes, true);
+        return;
+      }
+      if (k === "f" && active?.assetId) {
+        e.preventDefault();
+        if (!e.repeat && !drag) toggleFrame();
         return;
       }
       const match = tools.find((t) => t[3].toLowerCase() === k);
@@ -719,6 +735,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
               className={
                 "shape " +
                 node.type +
+                (node.framed ? " framed" : "") +
                 (node.id === selected ? " selected" : "") +
                 (target?.id === node.id ? " target" : "")
               }
@@ -726,7 +743,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
                 transform: `translate(${node.x}px, ${node.y}px)`,
                 width: node.width, height: node.height,
                 zIndex: node.type === "section" ? depths.get(node.id)! - depths.size : undefined,
-                ...node.assetId && { "--image-unit": `${1 / cam.zoom}px` },
+                ...node.assetId && { "--image-unit": `${1 / cam.zoom}px`, "--mat": `${frameWidth(node)}px` },
               }}
               onFocus={review ? undefined : (e) => {
                 if (e.target === e.currentTarget) select(node.id);
@@ -738,6 +755,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
               }}
             >
               {node.assetId ? <>
+                <div className="image-frame" />
                 <BoardImage asset={node.assetId} reviewId={review?.id} upload={share ? upload : undefined} />
                 {selected === node.id && corners.map(corner => <span key={corner}
                   className={"image-corner " + corner} onPointerDown={event => begin(event, node, undefined, corner)} />)}
@@ -988,6 +1006,20 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
+        </div>
+      )}
+      {active?.assetId && !drag && !picker && (
+        <div className="surface image-actions" ref={fillPosition} onClick={event => {
+          // Keep F, undo and Delete working after a pointer click. Keyboard users stay on the button.
+          if (event.detail) canvas.current?.focus({ preventScroll: true });
+        }}>
+          <Toolbar label="Image actions">
+            <Button variant="ghost" icon={<SquareSquare />} pressed={!!active.framed}
+              title={(active.framed ? "Remove frame" : "Add frame") + " (F)"} aria-keyshortcuts="F" onClick={toggleFrame}>
+              Frame
+            </Button>
+            <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete" aria-label="Delete" onClick={remove} />
+          </Toolbar>
         </div>
       )}
       {edge && !editing && !drag && (

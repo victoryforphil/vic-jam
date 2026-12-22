@@ -8,17 +8,20 @@ export function useFillPosition(canvas: RefObject<HTMLDivElement | null>) {
     const board = canvas.current;
     if (!palette || !board) return;
     const shape = board.querySelector(".shape.selected")!;
+    // Always clear the space a frame needs, so the toggle stays under the pointer.
+    const frame = shape.querySelector(".image-frame");
+    const gap = frame ? 18 : 36;
     const labels = board.querySelectorAll(".edge-label");
     const undo = palette.parentElement!.querySelector(".undo")!;
     const place = () => {
-      const node = shape.getBoundingClientRect();
+      const node = (frame ?? shape).getBoundingClientRect();
       const { width, height } = palette.getBoundingClientRect();
       const edge = width / 2 + 6, across = board.clientWidth;
       const center = Math.max(edge, Math.min(across - edge, node.left + node.width / 2));
       const min = 112, max = undo.getBoundingClientRect().top - height - 8;
       const candidates = [
-        { x: center, y: node.top - height - 36 },
-        { x: center, y: node.bottom + 36 },
+        { x: center, y: node.top - height - gap },
+        { x: center, y: node.bottom + gap },
         { x: across / 2, y: min },
         { x: across / 2, y: max },
       ];

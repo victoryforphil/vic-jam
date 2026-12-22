@@ -51,7 +51,7 @@ export function ShortcutHelp({ tools, close }: {
           {group("Edit", [
             ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
             ["Section notes", "N"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
-            ["Paste image", mod, "V"],
+            ["Paste image", mod, "V"], ["Frame image", "F"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
           ])}
           {group("While editing text", [
