@@ -1,4 +1,5 @@
 import { validateBoard, type Board, type Label } from "./model.ts";
+import { threadColor } from "./yarn.ts";
 import { sectionBounds, subtree } from "./sections.ts";
 
 function byId(a: { id: string }, b: { id: string }) {
@@ -40,7 +41,13 @@ export function readGraph(snapshot: Board, sectionId?: string) {
       const { id, from, to, fromSide, toSide, route } = edge;
       if (members && !members.has(from)) external.add(from);
       if (members && !members.has(to)) external.add(to);
-      return { id, from, to, fromSide, toSide, route, ...graphLabel(edge) };
+      // Color and pins are the whole saved state of a thread. Sag and swing are derived, never exported.
+      const { fromPin, toPin } = edge;
+      return {
+        id, from, to, fromSide, toSide, route,
+        ...(route === "yarn" && { color: threadColor(edge.color), ...(fromPin && { fromPin }), ...(toPin && { toPin }) }),
+        ...graphLabel(edge),
+      };
     }).sort(byId);
 
   return {

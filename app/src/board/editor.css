@@ -84,7 +84,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
   .filebar input { flex:1; width:65px }
   .brand { flex:none; margin:0 4px; font-size:16px }
   .tools { bottom:12px; max-width:98vw; gap:2px; padding:4px }
-  .tools button { width:11.2vw; min-width:30px; height:41px }
+  .tools button { width:9.6vw; min-width:28px; height:41px }
   .tools button:nth-child(3),.tools button:nth-child(6) { margin-left:2px }
   .zoom,.undo { bottom:76px; gap:0 }
   .zoom { right:8px }
@@ -196,7 +196,7 @@ a[data-link]:hover { text-decoration-style:double }
 @media(max-width:560px) {
   .jam .tools { gap:1px; padding:4px }
   .jam .tools .iu-toolbar-start { gap:1px }
-  .jam .tools button { width:min(11vw,42px) }
+  .jam .tools button { width:min(9.6vw,42px) }
   .jam .tools button:nth-child(3), .jam .tools button:nth-child(6) { margin-left:9px }
   .jam .tools button::after { left:-6px }
   .jam .filebar .iu-button { padding-inline:5px }

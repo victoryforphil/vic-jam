@@ -1,7 +1,8 @@
 import { ColorPicker } from "../components/instrument/color-picker";
 import "./custom-fill.css";
 
-export function CustomFill({ fill, custom, apply, preview }: {
+export function CustomFill({ label = "Custom fill", fill, custom, apply, preview }: {
+  label?: string;
   fill?: string;
   custom: boolean;
   apply: (value: string) => void;
@@ -10,7 +11,7 @@ export function CustomFill({ fill, custom, apply, preview }: {
   const current = fill && /^#[a-f0-9]{6}$/i.test(fill) ? fill.toLowerCase() : "#ffffff";
   return (
     <div className="custom-fill" data-custom={custom || undefined}
-      title={"Custom fill · " + current.toUpperCase()}
+      title={label + " · " + current.toUpperCase()}
       onClickCapture={event => {
         // Place the desktop dialog opposite the shape so its preview stays visible.
         const wrapper = event.currentTarget;
@@ -22,7 +23,7 @@ export function CustomFill({ fill, custom, apply, preview }: {
         if (event.currentTarget.querySelector("dialog[open]")) event.stopPropagation();
       }}
     >
-      <ColorPicker label="Custom fill" value={current} onPreview={preview} onChange={apply} />
+      <ColorPicker label={label} value={current} onPreview={preview} onChange={apply} />
     </div>
   );
 }

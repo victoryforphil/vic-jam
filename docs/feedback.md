@@ -68,3 +68,9 @@ Choose the compact variant with a React prop, not a user setting. Expand tools v
 ### 2026-12-21 · F14 framed images
 
 Let a pasted image look like a framed card, in the style of Figma, with a toggle on each image that can be reversed. Keep images plain unless the user frames them. The frame is presentation only. It must never move, resize or replace the picture. Track with [#73](https://github.com/victoryforphil/vic-jam/issues/73), following [pasted images #19](https://github.com/victoryforphil/vic-jam/issues/19). Carry the frame into [section exports](https://github.com/victoryforphil/vic-jam/issues/16).
+
+### 2026-12-21 · F15 detective-board yarn
+
+The user wants the feel of a detective board: red yarn held by pushpins that can go anywhere on an element, beside the familiar arrows rather than instead of them. It should feel physical, sag naturally and settle gently when something moves, take custom colors, and let people turn the motion off. Existing connector habits and shortcuts stay as they are. [#86 Yarn connectors](https://github.com/victoryforphil/vic-jam/issues/86)
+
+After seeing the first version the user asked for it to be a little less shiny and cartoonish. Keep pins and thread matte: no highlights, heavy outlines or candy colors.
