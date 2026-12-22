@@ -54,6 +54,10 @@ export function ShortcutHelp({ tools, close }: {
             ["Paste image", mod, "V"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
           ])}
+          {group("While editing text", [
+            ["Inline code", mod, "E"], ["Link selection", mod, "K"],
+            ["Strikethrough", mod, "Shift", "X"], ["Formatting toolbar", "Alt", "F10"],
+          ])}
           {group("Board", [
             ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
           ])}

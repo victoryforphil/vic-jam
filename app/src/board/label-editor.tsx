@@ -117,9 +117,7 @@ export function LabelEditor({ value, defaultSize, onFinish }: {
     onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget) && !toolbar.current?.contains(event.relatedTarget)) finish("blur");
     }}
-    onKeyDown={event => {
-      if (!((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s")) event.stopPropagation();
-    }}>
+    onKeyDown={event => event.stopPropagation()}>
     <div ref={host}
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
     {surface && createPortal(

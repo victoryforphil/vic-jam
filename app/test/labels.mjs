@@ -41,7 +41,7 @@ test("keyboard-only placement, editing, navigation and temporary pan", async (t)
   assert.equal(await mode(), "box");
   await press("Enter");
   await page.keyboard.type("V ? R");
-  assert.equal(await label.inputValue(), "V ? R");
+  assert.equal(await label.textContent(), "V ? R");
   await press("Meta+Enter");
   await page.keyboard.type("Reply");
   await press("Enter");
@@ -228,14 +228,8 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
 });
 
 test("mixed shape and arrow styles survive editing, Save/Open and reload", async t => {
-  const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
-  t.after(() => server.close());
-  const browser = await chromium.launch(process.env.CHROME_BIN
-    ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1100, height: 660 } });
-  page.setDefaultTimeout(5000);
-  await page.goto(server.resolvedUrls.local[0]);
+  const page = await openBoard(t);
+  await page.setViewportSize({ width: 1100, height: 660 });
   const button = name => page.getByRole("button", { name, exact: true });
   const press = key => page.keyboard.press(key);
   const input = page.getByRole("textbox", { name: "Edit label" });
@@ -294,7 +288,6 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   assert.equal(await gateway.locator('[data-typeface="Bookish"]').textContent(), "Gateway");
   assert.equal(await gateway.locator('[data-format~="Italic"]').evaluate(el => el.style.fontSize), "24px");
   await edge.dblclick();
-  await press("Home");
   await press("Control+Home");
   for (let i = 0; i < 4; i++) await press("Shift+ArrowRight");
   await button("Code").click();
@@ -331,7 +324,10 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   assert.equal(await edge.locator("[data-code]").textContent(), "POST");
   page.once("dialog", dialog => dialog.accept());
   await open(path);
-  await page.getByText("Saved locally", { exact: true }).waitFor();
+  await page.waitForFunction(id => {
+    const current = localStorage.getItem("vic-jam:last-board");
+    return current && current !== id;
+  }, board.id);
   assert.equal(await gateway.textContent(), board.nodes[0].label);
   assert.equal(await edge.textContent(), "POST /jobs\nqueued");
   assert.equal(await gateway.locator("a").textContent(), "request");
@@ -341,10 +337,19 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   await input.waitFor();
   const bounds = await button("Link").boundingBox();
   assert.ok(bounds.x + bounds.width <= 390);
+  await capture("labels-narrow");
   await button("Link").click();
   await address.fill("https://example.org/jobs");
   await press("Enter");
   await press("Enter");
-  assert.equal(await edge.locator("a").allTextContents().then(parts => parts.join("")), "POST /jobs\nqueued");
-  await capture("labels-narrow");
+  assert.equal((await edge.locator("a").allTextContents()).join(""), "POST /jobs\nqueued");
+  await press("Enter");
+  await press("Control+Home");
+  await press("ArrowRight");
+  await press("Control+k");
+  assert.equal(await address.inputValue(), "https://example.org/jobs");
+  await button("Remove link").click();
+  await press("Enter");
+  assert.equal(await edge.locator("a").count(), 0);
+  assert.equal(await edge.locator("[data-code]").textContent(), "POST");
 });
