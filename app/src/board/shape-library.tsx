@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Pencil, Star, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { TextInput } from "../components/instrument/fields";
-import type { BoardNode } from "./model";
-import { isIcon, labelArea, searchShapes, shapeAsset, type ShapeAsset } from "./shapes";
+import type { Board, BoardNode } from "./model";
+import { drawingKey, type CustomDrawing } from "./custom-drawings";
+import { ContextMenu } from "./context-menu";
+import { DrawingName } from "./drawing-name";
+import { isIcon, labelArea, libraryAsset, searchShapes, shapeAsset, type ShapeAsset } from "./shapes";
 import { detailInk, readableInk } from "./theme";
 import "./shape-library.css";
 
@@ -49,22 +52,84 @@ const hints = {
   connect: "Adds it at the end of the arrow",
 };
 
-export function ShapeLibrary({ mode, side, right, current, pick, close }: {
+type LibraryEntry = { id: string; name: string } & ({ asset: ShapeAsset } | { drawing: CustomDrawing });
+const builtIn = (asset: ShapeAsset): LibraryEntry => ({ id: asset.id, name: asset.name, asset });
+const custom = (drawing: CustomDrawing): LibraryEntry => ({ id: drawingKey(drawing.id), name: drawing.name, drawing });
+
+export function pickerEntries(board: Board) {
+  const drawings = new Map(board.customDrawings?.map(drawing => [drawingKey(drawing.id), custom(drawing)]));
+  const entries = (keys: string[] = []) => keys.flatMap(key => {
+    const drawing = drawings.get(key), asset = libraryAsset(key);
+    return drawing ? [drawing] : asset ? [builtIn(asset)] : [];
+  });
+  return {
+    drawings: [...drawings.values()], recents: entries(board.shapePicker?.recents), faves: entries(board.shapePicker?.faves),
+  };
+}
+
+export function DrawingArt({ drawing }: { drawing: CustomDrawing }) {
+  const src = useMemo(() => `data:image/svg+xml,${encodeURIComponent(drawing.svg)}`, [drawing.svg]);
+  return <img className="drawing-art" src={src} alt="" draggable={false} />;
+}
+
+export function ShapeLibrary({ board, mode, side, right, current, fixedOrigin, pick, close, fave, rename }: {
+  board: Board;
   mode: LibraryMode;
   side: "left" | "right";
   /** Distance from the window edge, clear of the notes panel. */
   right: number;
   current?: string;
+  fixedOrigin?: boolean;
   pick: (id: string) => void;
   close: () => void;
+  fave: (id: string) => void;
+  rename: (id: string, name: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [shown, show] = useState<ShapeAsset>();
+  const [shown, show] = useState<LibraryEntry>();
+  const [focused, focusTile] = useState("");
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; origin: HTMLButtonElement; drawing: CustomDrawing }>();
+  const [naming, setNaming] = useState<typeof menu>();
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const groups = searchShapes(query);
-  const count = groups.reduce((sum, group) => sum + group.assets.length, 0);
-  useEffect(() => input.current?.focus({ preventScroll: true }), [mode]);
+  const matches = new Set<string>();
+  const groups = searchShapes(query).map(({ id, name, assets }) => {
+    for (const asset of assets) matches.add(asset.id);
+    return { id, name, items: assets.map(builtIn), empty: "" };
+  });
+  const favorites = new Set(board.shapePicker?.faves);
+  if (mode === "place") {
+    const { drawings, recents, faves } = pickerEntries(board);
+    const words = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+    const matchingDrawings = drawings.filter(item => words.every(word => item.name.toLocaleLowerCase().includes(word)));
+    for (const item of matchingDrawings) matches.add(item.id);
+    groups.unshift(
+      { id: "recents", name: "Recents", items: recents.filter(item => matches.has(item.id)), empty: "Shapes appear here after you place them." },
+      { id: "faves", name: "Faves", items: faves.filter(item => matches.has(item.id)), empty: "Star any shape to keep it handy." },
+      { id: "drawings", name: "Custom Drawings", items: matchingDrawings, empty: "Save a Pen path or vector group from the canvas." },
+    );
+  }
+  const count = matches.size;
+  useEffect(() => input.current?.focus({ preventScroll: true }), [mode, fixedOrigin]);
+  useEffect(() => {
+    if (!menu) return;
+    function dismiss(event: PointerEvent) {
+      if (!(event.target as Element).closest(".context-menu")) setMenu(undefined);
+    }
+    window.addEventListener("pointerdown", dismiss);
+    return () => window.removeEventListener("pointerdown", dismiss);
+  }, [menu]);
+
+  function finishName(name?: string) {
+    if (!naming) return;
+    const { origin, drawing } = naming;
+    if (name !== undefined && name !== drawing.name) {
+      rename(drawing.id, name);
+      show(custom({ ...drawing, name }));
+    }
+    setNaming(undefined);
+    requestAnimationFrame(() => (origin.isConnected ? origin : input.current)?.focus({ preventScroll: true }));
+  }
 
   function navigate(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -85,6 +150,11 @@ export function ShapeLibrary({ mode, side, right, current, pick, close }: {
         event.preventDefault();
         items[0].click();
       }
+      return;
+    }
+    if ((event.target as Element).matches(".library-star") && (key === "ArrowLeft" || (key === "Tab" && event.shiftKey))) {
+      event.preventDefault();
+      (event.target as Element).parentElement?.querySelector<HTMLButtonElement>(".library-item")?.focus();
       return;
     }
     const index = items.indexOf(event.target as HTMLButtonElement);
@@ -125,25 +195,56 @@ export function ShapeLibrary({ mode, side, right, current, pick, close }: {
         placeholder="Search shapes, servers, AWS…" />
       <span className="library-count" role="status">{query && `${count} ${count === 1 ? "match" : "matches"}`}</span>
       <div className="library-list">
-        {groups.map(group => (
+        {groups.filter(group => group.items.length || !query.trim()).map(group => (
           <div key={group.id} role="group" aria-label={group.name}>
             <h3>{group.name}</h3>
-            <div className="library-grid">
-              {group.assets.map(asset => (
-                <button key={asset.id} type="button" className="library-item" data-family={isIcon(asset) ? "icon" : asset.resize}
-                  tabIndex={-1} aria-label={asset.name} title={asset.name} aria-pressed={asset.id === current}
-                  onFocus={() => show(asset)} onPointerEnter={() => show(asset)} onClick={() => pick(asset.id)}>
-                  <ShapeArt asset={asset} />
-                </button>
-              ))}
-            </div>
+            {group.items.length ? <div className="library-grid" data-shelf={group.id === "recents" || group.id === "faves" || group.id === "drawings" ? "" : undefined}>
+              {group.items.map(item => {
+                const id = item.id, tile = `${group.id}/${id}`, starred = favorites.has(id);
+                const asset = "asset" in item ? item.asset : undefined;
+                const drawing = "drawing" in item ? item.drawing : undefined;
+                return <div key={id} className="library-tile">
+                  <button type="button" className="library-item" data-family={drawing ? "drawing" : isIcon(asset) ? "icon" : asset?.resize}
+                    tabIndex={-1} aria-label={item.name} title={item.name} aria-pressed={id === current}
+                    aria-keyshortcuts={drawing ? "Shift+F10" : undefined}
+                    onFocus={() => { show(item); focusTile(tile); }} onPointerEnter={() => show(item)} onClick={() => pick(id)}
+                    onContextMenu={drawing ? event => {
+                      event.preventDefault();
+                      setMenu({ at: { x: event.clientX, y: event.clientY }, origin: event.currentTarget, drawing });
+                    } : undefined}
+                    onKeyDown={drawing ? event => {
+                      if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const box = event.currentTarget.getBoundingClientRect();
+                      setMenu({ at: { x: box.left, y: box.bottom }, origin: event.currentTarget, drawing });
+                    } : undefined}>
+                    {asset && <ShapeArt asset={asset} />}
+                    {drawing && <><DrawingArt drawing={drawing} /><span>{drawing.name}</span></>}
+                  </button>
+                  {mode === "place" && <Button className="library-star" size="sm" variant="ghost" iconOnly
+                    icon={<Star fill={starred ? "currentColor" : "none"} />} pressed={starred} tabIndex={tile === focused ? 0 : -1}
+                    aria-label={`Favorite ${item.name}`} title={starred ? `Remove ${item.name} from Faves` : `Add ${item.name} to Faves`}
+                    onFocus={() => { show(item); focusTile(tile); }} onClick={() => {
+                      if (starred && group.id === "faves") input.current?.focus({ preventScroll: true });
+                      fave(id);
+                    }} />}
+                </div>;
+              })}
+            </div> : <p className="library-empty">{group.empty}</p>}
           </div>
         ))}
-        {!count && <p>No shapes match “{query}”. Try a broader word, such as storage or arrow.</p>}
+        {!count && <p>No shapes match “{query}”. Try a drawing name or a word such as storage.</p>}
       </div>
       <footer aria-hidden="true">
-        {shown && count ? <><b>{shown.name}</b> {shown.aliases.slice(0, 3).join(", ")}</> : hints[mode]}
+        {shown && count ? <><b>{shown.name}</b> {"asset" in shown ? shown.asset.aliases.slice(0, 3).join(", ") : "Right-click to rename"}</>
+          : fixedOrigin ? "Pick a shape to place it at the canvas click" : hints[mode]}
       </footer>
+      {menu && <ContextMenu at={menu.at} label="Drawing actions" close={() => {
+        setMenu(undefined);
+        menu.origin.focus({ preventScroll: true });
+      }} actions={[{ label: "Rename", icon: Pencil, run: () => setNaming(menu) }]} />}
+      {naming && <DrawingName initial={naming.drawing.name} title="Rename drawing" submit={finishName} close={() => finishName()} />}
     </section>
   );
 }

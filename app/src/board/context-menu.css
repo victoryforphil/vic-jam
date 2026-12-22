@@ -16,7 +16,7 @@
 .context-menu [role=separator] { margin: 3px 4px; border-top: 1px solid var(--jam-divider) }
 .create-section { display: grid; gap: 1px }
 .jam .context-menu .create-flyout { z-index: 22; min-width: 190px }
-.create-section .iu-button svg, .create-arrow svg { width: 16px; height: 16px }
+.create-section .iu-button svg, .create-section .iu-button .drawing-art, .create-arrow svg { width: 16px; height: 16px }
 .create-row { display: flex }
 .create-row > .iu-button { flex: 1 }
 .create-arrow { display: grid; place-items: center; width: 30px; border: 0; border-radius: 4px; background: none; color: var(--iu-text-2) }

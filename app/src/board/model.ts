@@ -1,8 +1,12 @@
 import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
+import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
+import { libraryAsset, shapeId } from "./shapes.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing"] as const;
+const recentLimit = 20;
+const drawingLimit = 128;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent", "yarn"] as const;
 
@@ -45,6 +49,8 @@ export interface BoardNode extends Label {
   assetId?: string;
   /** Library ID of a symbol node. Unknown IDs are kept and drawn as placeholders. */
   symbol?: string;
+  /** The board-scoped definition used by a drawing instance. */
+  drawingId?: string;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
   /** Pen geometry in fractions of the box. */
@@ -83,6 +89,8 @@ export interface Board {
   revision: number;
   nodes: BoardNode[];
   edges: BoardEdge[];
+  customDrawings?: CustomDrawing[];
+  shapePicker?: { recents: string[]; faves: string[] };
 }
 
 export function imageIds(board: Board) {
@@ -90,7 +98,7 @@ export function imageIds(board: Board) {
 }
 
 export type Edit =
-  | { type: "create"; node: BoardNode }
+  | { type: "create"; node: BoardNode; rememberShape?: true }
   | { type: "connect"; edge: BoardEdge }
   | { type: "move"; id: string; x: number; y: number }
   | { type: "reorderNodes"; ids: string[] }
@@ -98,7 +106,10 @@ export type Edit =
   | { type: "delete"; id: string; withContents?: boolean }
   | { type: "updateNode"; id: string; patch: Partial<Omit<BoardNode, "id">> }
   | { type: "updateEdge"; id: string; patch: Partial<Omit<BoardEdge, "id">> }
-  | { type: "title"; title: string };
+  | { type: "title"; title: string }
+  | { type: "saveDrawing"; drawing: CustomDrawing }
+  | { type: "renameDrawing"; id: string; name: string }
+  | { type: "toggleShapeFave"; key: string };
 
 export interface EditBatch {
   baseRevision: number;
@@ -218,7 +229,7 @@ function readPath(value: unknown, path: string): VectorPath {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "path", "stroke", "groupId", "framed", "notes", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -237,6 +248,8 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.symbol !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.symbol)) throw new Error(`${path} needs a symbol ID`);
     node.symbol = raw.symbol;
   } else if (raw.symbol !== undefined) throw new Error(`${path} cannot name a symbol`);
+  if (node.type === "drawing") node.drawingId = identifier(raw.drawingId, `${path}.drawingId`);
+  else if (raw.drawingId !== undefined) throw new Error(`${path} cannot reference a custom drawing`);
   if (node.type === "path") {
     node.path = readPath(raw.path, path + ".path");
     if (raw.stroke !== undefined) {
@@ -333,8 +346,81 @@ function checkParents(nodes: Map<string, BoardNode>) {
   }
 }
 
+function drawingNumber(value: unknown, at: string) {
+  const number = coordinate(value, at);
+  if (Math.abs(number) > 1e7) throw new Error(`${at} is outside the supported drawing size`);
+  return number;
+}
+
+function readDrawing(value: unknown, index: number): CustomDrawing {
+  const at = `customDrawings[${index}]`;
+  const raw = record(value, at, ["id", "name", "width", "height", "parts", "svg"]);
+  const id = identifier(raw.id, `${at}.id`);
+  const name = identifier(raw.name, `${at}.name`).trim();
+  if (id.length > 80 || name.length > maxDrawingName) throw new Error(`${at} ID or name is too long`);
+  const width = drawingNumber(raw.width, `${at}.width`), height = drawingNumber(raw.height, `${at}.height`);
+  if (width <= 0 || height <= 0) throw new Error(`${at} needs positive width and height`);
+  if (!Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > maxDrawingParts) {
+    throw new Error(`${at} needs 1 to ${maxDrawingParts} vector parts`);
+  }
+  let points = 0;
+  const parts = Array.from(raw.parts, (value, i): DrawingPart => {
+    const path = `${at}.parts[${i}]`;
+    const data = record(value, path, ["type", "x", "y", "width", "height", "label", "path", "fill", "stroke", "symbol"]);
+    const type = choice(data.type, `${path}.type`, drawingTypes);
+    const x = drawingNumber(data.x, `${path}.x`), y = drawingNumber(data.y, `${path}.y`);
+    const w = drawingNumber(data.width, `${path}.width`), h = drawingNumber(data.height, `${path}.height`);
+    const label = text(data.label, `${path}.label`);
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height || label.length > 2000) {
+      throw new Error(`${path} needs a bounded box and label`);
+    }
+    const part: DrawingPart = { type, x, y, width: w, height: h, label };
+    for (const key of ["fill", "stroke"] as const) {
+      if (data[key] === undefined) continue;
+      const color = text(data[key], `${path}.${key}`);
+      if (!/^#[0-9a-f]{6}$/i.test(color) || (key === "stroke" && type !== "path")) throw new Error(`${path}.${key} is not a supported color`);
+      part[key] = color;
+    }
+    if (type === "path") {
+      part.path = readPath(data.path, `${path}.path`);
+      points += part.path.points.length;
+      if (points > maxDrawingPoints) throw new Error(`${at} has too many Pen points`);
+      for (const point of part.path.points) {
+        for (const spot of [point, point.in, point.out]) if (spot) {
+          drawingNumber(spot.x * w, `${path}.path.x`);
+          drawingNumber(spot.y * h, `${path}.path.y`);
+        }
+      }
+    } else if (data.path !== undefined) throw new Error(`${path} is not a Pen path`);
+    if (type === "symbol") {
+      const symbol = identifier(data.symbol, `${path}.symbol`);
+      if (!libraryAsset(symbol)) throw new Error(`${path} needs a bundled symbol`);
+      part.symbol = symbol;
+    } else if (data.symbol !== undefined) throw new Error(`${path} is not a symbol`);
+    return part;
+  });
+  const geometry = { width, height, parts };
+  const svg = drawingSvg(geometry);
+  if (raw.svg !== svg) throw new Error(`${at}.svg must match its safe generated drawing`);
+  return { id, name, ...geometry, svg };
+}
+
+function readPicker(value: unknown, known: (key: string) => boolean): Board["shapePicker"] {
+  if (value === undefined) return;
+  const raw = record(value, "shapePicker", ["recents", "faves"]);
+  function keys(field: "recents" | "faves", limit: number) {
+    const list = raw[field];
+    if (!Array.isArray(list) || list.length > limit) throw new Error(`Invalid shapePicker.${field}`);
+    const ids = Array.from(list, entry => identifier(entry, `shapePicker.${field}`));
+    if (ids.some(id => !known(id)) || ids.length !== new Set(ids).size) throw new Error(`Invalid shapePicker.${field} IDs`);
+    return ids;
+  }
+  const recents = keys("recents", recentLimit), faves = keys("faves", drawingLimit + 200);
+  return recents.length || faves.length ? { recents, faves } : undefined;
+}
+
 export function validateBoard(value: unknown): Board {
-  const raw = record(value, "board", ["formatVersion", "id", "title", "revision", "nodes", "edges"]);
+  const raw = record(value, "board", ["formatVersion", "id", "title", "revision", "nodes", "edges", "customDrawings", "shapePicker"]);
   if (raw.formatVersion !== 1) throw new Error("Unsupported board formatVersion. Expected 1.");
   const id = identifier(raw.id, "board.id");
   const title = text(raw.title, "board.title");
@@ -343,6 +429,18 @@ export function validateBoard(value: unknown): Board {
   if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) throw new Error("Expected nodes and edges arrays");
   const nodes = Array.from(raw.nodes, readNode);
   const edges = Array.from(raw.edges, readEdge);
+  const drawings = raw.customDrawings === undefined ? [] : raw.customDrawings;
+  if (!Array.isArray(drawings) || drawings.length > drawingLimit) {
+    throw new Error(`A board can hold at most ${drawingLimit} custom drawings`);
+  }
+  const customDrawings = Array.from(drawings, readDrawing);
+  const drawingIds = new Set(customDrawings.map(drawing => drawing.id));
+  if (drawingIds.size !== customDrawings.length) throw new Error("Duplicate custom drawing ID");
+  for (const node of nodes) {
+    if (node.drawingId && !drawingIds.has(node.drawingId)) throw new Error(`Missing custom drawing ${node.drawingId}`);
+  }
+  const drawingKeys = new Set(customDrawings.map(drawing => drawingKey(drawing.id)));
+  const shapePicker = readPicker(raw.shapePicker, key => drawingKeys.has(key) || /^[a-z0-9][a-z0-9-]{0,63}$/.test(key));
   const ids = new Set<string>();
   for (const item of [...nodes, ...edges]) {
     if (ids.has(item.id)) throw new Error(`Duplicate object ID ${item.id}`);
@@ -356,7 +454,8 @@ export function validateBoard(value: unknown): Board {
     }
     if (typeof edge.from === "string" && edge.from === edge.to) throw new Error(`Edge ${edge.id} connects a node to itself`);
   }
-  return { formatVersion: 1, id, title, revision, nodes, edges };
+  return { formatVersion: 1, id, title, revision, nodes, edges,
+    ...(customDrawings.length && { customDrawings }), ...(shapePicker && { shapePicker }) };
 }
 
 function required<T>(items: Map<string, T>, id: string): T {
@@ -374,6 +473,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   let nodes = new Map(board.nodes.map(node => [node.id, node]));
   const edges = new Map(board.edges.map(edge => [edge.id, edge]));
   let title = board.title;
+  const customDrawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing]));
+  let { recents, faves } = board.shapePicker ?? { recents: [], faves: [] };
 
   for (const edit of batch.edits) {
     switch (edit.type) {
@@ -381,8 +482,15 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
       case "connect": {
         const id = edit.type === "create" ? edit.node.id : edit.edge.id;
         if (nodes.has(id) || edges.has(id)) throw new Error(`Duplicate object ID ${id}`);
-        if (edit.type === "create") nodes.set(id, edit.node);
-        else edges.set(id, edit.edge);
+        if (edit.type === "create") {
+          const node = edit.node;
+          nodes.set(id, node);
+          if (edit.rememberShape) {
+            const builtin = shapeId(node);
+            const key = node.drawingId ? drawingKey(node.drawingId) : builtin && libraryAsset(builtin) ? builtin : undefined;
+            if (key) recents = [key, ...recents.filter(item => item !== key)].slice(0, recentLimit);
+          }
+        } else edges.set(id, edit.edge);
         break;
       }
       case "move":
@@ -425,12 +533,23 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
       case "title":
         title = edit.title;
         break;
+      case "saveDrawing":
+        if (customDrawings.has(edit.drawing.id)) throw new Error("Duplicate custom drawing ID");
+        customDrawings.set(edit.drawing.id, edit.drawing);
+        break;
+      case "renameDrawing":
+        customDrawings.set(edit.id, { ...required(customDrawings, edit.id), name: edit.name });
+        break;
+      case "toggleShapeFave":
+        faves = faves.includes(edit.key) ? faves.filter(key => key !== edit.key) : [...faves, edit.key];
+        break;
       default:
         throw new Error("Unknown board edit");
     }
   }
   return validateBoard({
     ...board, title, revision: board.revision + 1, nodes: [...nodes.values()], edges: [...edges.values()],
+    customDrawings: [...customDrawings.values()], shapePicker: { recents, faves },
   });
 }
 

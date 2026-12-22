@@ -19,9 +19,13 @@ export interface ShapeAsset {
   art: string;
 }
 
-const byId = new Map(assets.map(asset => [asset.id, asset]));
-// The drawing tools already make these. Keep one kind of each on a board.
-const native: Record<string, BoardNode["type"]> = { ellipse: "ellipse", diamond: "diamond" };
+const box: ShapeAsset = {
+  ...assets.find(asset => asset.id === "rectangle")!, id: "box", name: "Box", aliases: ["square"],
+  art: '<rect x="4" y="4" width="168" height="96" rx="8" vector-effect="non-scaling-stroke"/>',
+};
+const libraryAssets = [box, ...assets];
+const byId = new Map(libraryAssets.map(asset => [asset.id, asset]));
+export const libraryAsset = (id: string) => byId.get(id);
 
 /** Undefined for symbols from a newer library. Draw those as labeled placeholders. */
 export function shapeAsset(node: Pick<BoardNode, "type" | "symbol">) {
@@ -30,12 +34,12 @@ export function shapeAsset(node: Pick<BoardNode, "type" | "symbol">) {
 
 /** The node fields for a library ID, or for a native tool name. */
 export function shapeKind(id: string): Pick<BoardNode, "type" | "symbol"> {
-  const type = native[id] ?? (id === "box" ? id : undefined);
-  return type ? { type, symbol: undefined } : { type: "symbol", symbol: id };
+  return id === "box" || id === "ellipse" || id === "diamond"
+    ? { type: id, symbol: undefined } : { type: "symbol", symbol: id };
 }
 
 export function shapeId(node: Pick<BoardNode, "type" | "symbol">) {
-  return node.symbol ?? (node.type === "box" ? "box" : Object.keys(native).find(id => native[id] === node.type));
+  return node.type === "symbol" ? node.symbol : node.type === "box" || node.type === "ellipse" || node.type === "diamond" ? node.type : undefined;
 }
 
 export const isIcon = (asset?: ShapeAsset) => asset?.label.placement === "below";
@@ -70,7 +74,7 @@ export function anchorSpot(node: BoardNode, side: Side) {
   return { x: (px - x) / width, y: (py - y) / height };
 }
 
-export function labelArea(node: BoardNode) {
+export function labelArea(node: Pick<BoardNode, "type" | "symbol">) {
   const asset = shapeAsset(node);
   if (!asset || asset.label.placement === "below") return;
   const [x, y, width, height] = asset.frame, [bx, by, w, h] = asset.label.box;
@@ -93,8 +97,8 @@ function score(asset: ShapeAsset, word: string) {
 /** Every word must match a name, synonym or category. Without a query, the library in groups. */
 export function searchShapes(query: string): { id: string; name: string; assets: ShapeAsset[] }[] {
   const words = plain(query).split(" ").filter(Boolean);
-  if (!words.length) return categories.map(group => ({ ...group, assets: assets.filter(asset => asset.category === group.id) }));
-  const found = assets.map(asset => {
+  if (!words.length) return categories.map(group => ({ ...group, assets: libraryAssets.filter(asset => asset.category === group.id) }));
+  const found = libraryAssets.map(asset => {
     const scores = words.map((word): number => score(asset, word));
     const whole = [asset.name, ...asset.aliases, ...asset.aws ?? []].some(name => plain(name) === words.join(" ")) ? 10 : 0;
     return { asset, rank: scores.every(Boolean) ? whole + scores.reduce((a, b) => a + b, 0) : 0 };
