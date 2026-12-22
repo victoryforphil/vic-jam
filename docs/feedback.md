@@ -56,3 +56,7 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 For [nested sections #14](https://github.com/victoryforphil/vic-jam/issues/14), use a subtle lighter gray over the dark canvas by default. Keep the grid and crossing connectors visible through overlapping sections. Titles, boundaries and selection should remain distinct three levels deep without washing out the background or requiring a shade adjustment.
 
 The user liked the current direction. Keep the quiet frames and attached title tabs shown in the [light](verification/sections.png) and [dark](verification/sections-dark.png) examples.
+
+### 2026-12-21 · F13 framed images
+
+Let a pasted image look like a framed card, in the style of Figma, with a toggle on each image that can be reversed. Keep images plain unless the user frames them. The frame is presentation only. It must never move, resize or replace the picture. Track with [#73](https://github.com/victoryforphil/vic-jam/issues/73), following [pasted images #19](https://github.com/victoryforphil/vic-jam/issues/19). Carry the frame into [section exports](https://github.com/victoryforphil/vic-jam/issues/16).

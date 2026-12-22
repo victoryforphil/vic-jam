@@ -1,4 +1,4 @@
-import { anchor, edgePath, type Point } from "./geometry.ts";
+import { anchor, bounds, edgePath, type Point } from "./geometry.ts";
 import type { Board, BoardNode, Edit } from "./model.ts";
 
 type Bounds = Point & Pick<BoardNode, "width" | "height">;
@@ -39,7 +39,7 @@ export function subtree(board: Board, root: string) {
   return ids;
 }
 
-// A shared boundary counts. At equal depth the last painted sibling wins.
+// A shared boundary counts. An image frame doesn't, so toggling it never changes ownership. At equal depth the last painted sibling wins.
 function parentFor(board: Board, node: BoardNode, exclude?: Set<string>) {
   const depths = sectionDepths(board.nodes);
   let parent: string | undefined;
@@ -115,8 +115,9 @@ export function sectionBounds(board: Board, id: string): Bounds {
   for (const node of board.nodes) {
     if (!ids.has(node.id)) continue;
     nodes.set(node.id, node);
-    include(node);
-    include({ x: node.x + node.width, y: node.y + node.height });
+    const box = bounds(node);
+    include(box);
+    include({ x: box.x + box.width, y: box.y + box.height });
   }
   if (nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
   for (const edge of board.edges) {

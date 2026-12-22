@@ -10,11 +10,21 @@ export const vectors: Record<Side, Point> = {
   bottom: { x: 0, y: 1 },
 };
 
+// Scale the mat with its image so a card keeps its proportions at any size.
+export const frameWidth = (node: BoardNode) => 0.055 * Math.min(node.width, node.height);
+
+// The painted area. A frame sits outside the stored image rectangle, which never changes.
+export function bounds(node: BoardNode) {
+  const mat = node.framed ? frameWidth(node) : 0;
+  return { x: node.x - mat, y: node.y - mat, width: node.width + 2 * mat, height: node.height + 2 * mat };
+}
+
 export function anchor(node: BoardNode, side: Side, gap = 0) {
   const v = vectors[side];
+  const { x, y, width, height } = bounds(node);
   return {
-    x: node.x + node.width / 2 + v.x * (node.width / 2 + gap),
-    y: node.y + node.height / 2 + v.y * (node.height / 2 + gap),
+    x: x + width / 2 + v.x * (width / 2 + gap),
+    y: y + height / 2 + v.y * (height / 2 + gap),
   };
 }
 
