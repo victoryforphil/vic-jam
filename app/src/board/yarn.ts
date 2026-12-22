@@ -103,12 +103,12 @@ function tag(name: string, attributes: object) {
 }
 
 /**
- * The resting thread and pins as self-contained SVG, for file exports. Depends only on saved
+ * The resting thread and pins as self-contained SVG, for file exports. Draw pins after every thread. Depends only on saved
  * board data. Every value written here is a number or a checked hex color.
  */
 export function yarnSvg(a: Point, b: Point, color?: string) {
   const thread = threadColor(color);
   const strokes = yarnStrokes(hang(a, b), thread).map(stroke => tag("path", stroke)).join("");
   const pins = [a, b].map(p => `<g transform="translate(${at(p.x, p.y)})">${pinDiscs(thread).map(disc => tag("circle", disc)).join("")}</g>`);
-  return `<g fill="none" stroke-linecap="round">${strokes}</g>${pins.join("")}`;
+  return { thread: `<g fill="none" stroke-linecap="round">${strokes}</g>`, pins: pins.join("") };
 }

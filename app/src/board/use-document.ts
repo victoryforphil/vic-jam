@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { createBoardFiles } from "./files";
-import { applyBatch, createBoard, validateBoard, type Board, type Edit } from "./model";
+import { applyBatch, createBoard, validateBoard, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
 const files = createBoardFiles(validateBoard);
 function initial() {
@@ -58,19 +58,52 @@ export function useDocument(review?: Board) {
     setBoard(next);
   }
 
-  function commit(...edits: Edit[]) {
+  // Only the uninterrupted first label belongs to the connected shape's undo step.
+  const extension = useRef<{
+    edge: BoardEdge;
+    board: Board;
+    past: Board[];
+    future: Board[];
+  } | undefined>(undefined);
+
+  function apply(edits: Edit[], amend = false) {
     const previous = current.current;
     try {
       const next = applyBatch(previous, { baseRevision: previous.revision, edits });
-      past.current = [...past.current.slice(-99), previous];
+      if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
+      extension.current = undefined;
       replace(next);
+      return true;
     } catch (reason) {
       setError(String(reason));
     }
   }
 
+  function commit(...edits: Edit[]) {
+    apply(edits);
+  }
+
+  function createConnected(placement: Edit[], edge: BoardEdge) {
+    const before = { edge, board: current.current, past: past.current, future: future.current };
+    if (apply([...placement, { type: "connect", edge }])) extension.current = before;
+  }
+
+  function finishNodeLabel(id: string, patch: Partial<Omit<BoardNode, "id">> | undefined, cancel: boolean) {
+    const pending = extension.current;
+    extension.current = undefined;
+    const initial = pending?.edge.to === id;
+    if (initial && cancel) {
+      past.current = pending.past;
+      future.current = pending.future;
+      replace({ ...pending.board, revision: current.current.revision + 1 });
+      return pending.edge.from;
+    }
+    if (patch) apply([{ type: "updateNode", id, patch }], initial);
+  }
+
   function history(redo = false) {
+    extension.current = undefined;
     const next = (redo ? future : past).current.pop();
     if (!next) return;
     (redo ? past : future).current.push(current.current);
@@ -87,6 +120,7 @@ export function useDocument(review?: Board) {
   }
 
   function switchTo(next: Board) {
+    extension.current = undefined;
     past.current = [];
     future.current = [];
     setError("");
@@ -134,6 +168,8 @@ export function useDocument(review?: Board) {
   return {
     board,
     commit,
+    createConnected,
+    finishNodeLabel,
     history,
     save,
     open,

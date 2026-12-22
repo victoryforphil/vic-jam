@@ -6,6 +6,7 @@ import { attach, connectorPreview, snapTarget } from "./connectors.ts";
 import { edgeEnds, edgePath, makeEdge, makeNode } from "./geometry.ts";
 import { exportGraph, readGraph } from "./graph-export.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type Board, type BoardEdge } from "./model.ts";
+import { exportSvg } from "./svg-export.ts";
 import { sectionBounds } from "./sections.ts";
 import { along, curveData, hang, pinDiscs, threadColor, yarnRed, yarnStrokes, yarnSvg } from "./yarn.ts";
 import { pull, still, swingOn, swung } from "./yarn-swing.ts";
@@ -15,6 +16,8 @@ const note = { ...makeNode("ellipse", { x: 600, y: 180 }, 160, 120), id: "note" 
 const thread: BoardEdge = { ...makeEdge("photo", "right", "note", "left", "yarn"), id: "thread",
   color: "#2f6fb3", fromPin: { x: 0.25, y: 0.1 } };
 const board: Board = validateBoard({ ...createBoard("Case", "case"), nodes: [photo, note], edges: [thread] });
+
+const flat = (...thread: Parameters<typeof yarnSvg>) => Object.values(yarnSvg(...thread)).join("");
 
 test("free pins keep their relative place through moves, resizes, undo and a JSON round trip", () => {
   const ends = (b: Board) => edgeEnds(b.edges[0], b.nodes[0], b.nodes[1]);
@@ -79,8 +82,8 @@ test("resting yarn sags with its span and stays sensible when short, plumb or st
   assert.ok(along(plumb, 0.5).x > 5);
   const spot = { x: 5, y: 5 };
   assert.equal(curveData(hang(spot, spot)), "M 5 5 C 5 5 5 5 5 5");
-  for (const far of [spot, { x: 1e12, y: -1e12 }]) assert.doesNotMatch(yarnSvg(spot, far), /NaN|undefined|Infinity/);
-  assert.ok(yarnSvg(spot, { x: 1e12, y: 0 }).length < 100_000);
+  for (const far of [spot, { x: 1e12, y: -1e12 }]) assert.doesNotMatch(flat(spot, far), /NaN|undefined|Infinity/);
+  assert.ok(flat(spot, { x: 1e12, y: 0 }).length < 100_000);
   assert.ok(edgePath(thread, { x: 0, y: 0 }, { x: 300, y: 0 }).y > 30);
 });
 
@@ -108,14 +111,14 @@ test("the swing lags, stays bounded, and comes exactly to rest", () => {
 
 test("exports are static, deterministic and carry only checked values", () => {
   const ends = edgeEnds(thread, photo, note);
-  const svg = yarnSvg(...ends, thread.color);
-  assert.equal(svg, yarnSvg(...ends, thread.color));
+  const svg = flat(...ends, thread.color);
+  assert.equal(svg, flat(...ends, thread.color));
   assert.match(svg, /stroke="#2f6fb3"/);
   assert.match(svg, /translate\(50 60\).*translate\(520 180\)/);
   assert.doesNotMatch(svg, /animate|script|href|style|class|transition/);
   assert.equal(threadColor('"><script>'), yarnRed);
   assert.equal(threadColor(), yarnRed);
-  assert.equal(yarnStrokes(hang(...ends), yarnRed).length + pinDiscs(yarnRed).length * 2, (yarnSvg(...ends).match(/<(path|circle)/g) ?? []).length);
+  assert.equal(yarnStrokes(hang(...ends), yarnRed).length + pinDiscs(yarnRed).length * 2, (flat(...ends).match(/<(path|circle)/g) ?? []).length);
 
   const valid = new Ajv().compile<ReturnType<typeof readGraph>>(JSON.parse(readFileSync(new URL("../../../docs/designs/graph-v1.schema.json", import.meta.url), "utf8")));
   const graph: ReturnType<typeof readGraph> = JSON.parse(exportGraph(board));
@@ -139,4 +142,25 @@ test("section bounds hold the sag and pin heads of internal yarn", () => {
   const [a, b] = edgeEnds(pinned, nodes[1], nodes[2]);
   assert.ok(y + height > along(hang(a, b), 0.5).y);
   assert.ok(y + height > 200);
+});
+
+test("pins on a framed photo reach the mat and stay put on the card", () => {
+  const card = { ...photo, type: "image" as const, assetId: "a".repeat(64), framed: true as const };
+  const mat = { x: 100, y: 47 };
+  assert.equal(snapTarget([card], "", mat, 1, true), card);
+  const { pin, side } = attach(card, { x: 150, y: 47 }, 1, "yarn");
+  assert.ok(pin && pin.y > 0 && pin.y < 0.1);
+  assert.deepEqual(edgeEnds({ ...thread, fromSide: side, fromPin: pin }, card, note)[0], { x: 150, y: 47 });
+});
+
+test("SVG export draws resting yarn over shapes, with pins above every thread", async () => {
+  const plain = { ...makeEdge("photo", "right", "note", "left", "straight"), id: "plain" };
+  const svg = await exportSvg({ ...board, edges: [thread, { ...thread, id: "red", color: undefined }, plain] });
+  const order = ["edge-plain", "node-photo", "node-note", "edge-thread", "edge-red", "pins-thread", "pins-red"].map(id => svg.indexOf(`id="${id}"`));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), String(order));
+  assert.match(svg, /id="edge-thread">.*stroke="#2f6fb3"/);
+  assert.match(svg, new RegExp(`id="edge-red">.*stroke="${yarnRed}"`));
+  assert.match(svg, /id="pins-thread"><g transform="translate\(50 60\)">.*translate\(520 180\)/);
+  assert.equal(svg.match(/marker-end/g)?.length, 1);
+  assert.equal(svg, await exportSvg({ ...board, edges: [thread, { ...thread, id: "red", color: undefined }, plain] }));
 });

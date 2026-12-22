@@ -30,7 +30,7 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 ```
 
 - Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
-- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. No image bytes, URLs or grants are embedded. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
+- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. No image bytes, URLs or grants are embedded. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. An `image` may set `framed` to `true` to appear on a card. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
 - Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight`, `bent` or [`yarn`](#yarn). Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
 - Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
 
@@ -78,10 +78,10 @@ A `yarn` edge may add three optional fields. Other routes reject them, so clear 
 ```
 
 - `color` is a six-digit hex color. Absent means the default red, `#a82f36`.
-- `fromPin` and `toPin` are free pins: fractions from 0 to 1 of the element's width and height, from its top left. They follow moves and resizes without edits. An absent pin means that end is docked to the middle of `fromSide` or `toSide`.
+- `fromPin` and `toPin` are free pins: fractions from 0 to 1 of the element's width and height, from its top left. For a framed image, measure the card, not the photo inside it. They follow moves and resizes without edits. An absent pin means that end is docked to the middle of `fromSide` or `toSide`.
 - A free pin still stores its nearest side. Readers without pins, and the ordinary routes, dock there.
 
-Sag comes from the two end positions alone. See `hang` in [yarn.ts](../../app/src/board/yarn.ts). Swing is a local effect and is never saved. The motion preference stays on the device. Static renderers call `yarnSvg(from, to, color)` for the resting thread and pins. Older strict readers reject the new route and fields.
+Sag comes from the two end positions alone. See `hang` in [yarn.ts](../../app/src/board/yarn.ts). Swing is a local effect and is never saved. The motion preference stays on the device. Static renderers call `yarnSvg(from, to, color)` for the resting thread and pins, as SVG export does. Older strict readers reject the new route and fields.
 
 ### Canvas typography
 
@@ -107,3 +107,7 @@ Keep `label` as the exact plain text. For mixed styles, code or links, replace w
 The plain `label` edit replaces text and clears runs. To retain rich content, update `label` and `runs` together. Readers without styling can display `label`; older strict validators reject the new field. Board names stay plain for file and draft lists. Connector labels use the same styles with a smaller default size and wrap on the canvas.
 
 For future PNG (#16), SVG (#17) and Markdown (#23) exports, use this fixture. Raster output can show link styling but is not interactive. Preserve text, link destinations and supported styles in vector and Markdown output; fall back to escaped plain text for unsupported styles and leave the original notes unchanged.
+
+### Image frames
+
+`framed: true` is a presentation choice. `x`, `y`, `width`, `height` and `assetId` always describe the image itself, so adding or removing a frame never changes them or the stored bytes. The card extends outside that rectangle by 5.5% of the image's shorter side. Renderers and exporters should size the visible object, connector endpoints and crop from `bounds(node)` in the [geometry helpers](../../app/src/board/geometry.ts), then draw the card surface, outline and lightly rounded corners in their own theme. [SVG export](../../app/src/board/svg-export.ts) draws the light card without its shadow. Section membership uses the image rectangle. Writers omit the field when there is no frame. Older documents stay valid, and older strict readers reject files that use it.

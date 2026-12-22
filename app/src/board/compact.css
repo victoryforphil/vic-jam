@@ -1,0 +1,155 @@
+.jam[data-layout="compact"] .filebar {
+  inset:14px auto auto 14px;
+  width:max-content;
+  max-width:calc(100vw - 28px);
+  padding:5px;
+  gap:3px;
+  border:1px solid var(--jam-divider);
+  border-radius:12px;
+  box-shadow:0 2px 4px #1112,0 6px 18px #1111;
+}
+.jam[data-layout="compact"] .brand { margin:0 4px 0 7px; gap:6px; font-size:14px }
+.jam[data-layout="compact"] .brand svg { width:18px }
+.jam[data-layout="compact"] .filebar input {
+  width:clamp(155px,18vw,240px);
+  flex:0 1 auto;
+  margin-inline:4px;
+  padding-inline:10px;
+}
+/* The name sizes to its text so the arrow reads as part of it, as in FigJam. */
+@supports (field-sizing:content) {
+  .jam[data-layout="compact"] .filebar input { field-sizing:content; width:auto; min-width:120px; max-width:min(320px,calc(100vw - 180px)) }
+}
+.jam[data-layout="compact"] .filebar input:hover:not(:focus) {
+  background:var(--iu-surface-selected); background-clip:padding-box; border-radius:0 6px 6px 0;
+}
+.jam .filebar .file-trigger { padding:0; width:32px }
+.jam .filebar .file-trigger svg { transition:transform .16s ease }
+.jam .filebar:has(.file-actions:popover-open) .file-trigger svg { transform:rotate(180deg) }
+.jam .file-actions {
+  position:fixed; inset:66px auto auto 14px; margin:0; padding:5px;
+  width:min(280px,calc(100vw - 16px)); max-height:calc(100dvh - 145px);
+  overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--jam-divider); border-radius:12px;
+  color:var(--iu-text-1); background:var(--iu-surface-chrome);
+  box-shadow:0 2px 4px #1112,0 6px 18px #1112;
+}
+.jam .file-actions:popover-open { display:grid; gap:2px }
+.jam .file-actions > .iu-button { justify-content:flex-start }
+.jam .file-actions .iu-button-label { gap:9px }
+.jam .file-actions > .iu-button .iu-button-label { flex:1 }
+.jam .file-actions .menu-shortcut {
+  margin-left:auto; padding:0; border:0; background:none;
+  color:var(--iu-text-2); font:inherit; font-size:12px; letter-spacing:.02em;
+}
+.jam .file-actions .iu-button-label span { display:inline }
+.file-actions [role=separator] { border-top:1px solid var(--jam-divider); margin:4px 6px }
+.file-appearance { display:grid; grid-template-columns:repeat(3,1fr); gap:2px }
+.file-appearance > span { grid-column:1/-1; color:var(--iu-text-2); font-size:12px; padding:6px 10px }
+.jam .filebar .file-appearance .iu-button { padding:0 4px }
+.jam .file-appearance .iu-button-label { gap:4px }
+.jam .file-appearance [aria-checked=true] { background:var(--iu-surface-selected); color:var(--iu-text-1) }
+.jam[data-layout="compact"] .surface.share { inset:66px auto auto 14px }
+.jam[data-layout="compact"] .compact-status {
+  position:absolute; left:20px; bottom:66px; color:var(--muted-ink);
+  font-size:12px; pointer-events:none;
+}
+.jam[data-layout="compact"] :is(.zoom,.undo) { bottom:15px }
+.jam[data-layout="compact"] .help { bottom:74px }
+.jam[data-layout="compact"] .formatting { top:68px }
+
+.jam .compact-tools {
+  --dock-bottom:14px;
+  --dock-height:52px;
+  position:absolute; bottom:var(--dock-bottom); left:50%; transform:translateX(-50%); z-index:5;
+  height:var(--dock-height);
+  padding:5px; max-width:calc(100vw - 12px); flex-wrap:nowrap;
+  border-color:var(--jam-divider); border-radius:13px;
+}
+.jam .compact-tools .iu-toolbar-start { gap:5px; flex-wrap:nowrap }
+.jam .compact-tools .iu-toolbar-group { gap:2px; flex-wrap:nowrap }
+.jam .compact-tools .iu-toolbar-separator { margin-block:6px; background:var(--jam-divider) }
+.jam .compact-tools .iu-toolbar-group > .iu-button {
+  position:relative; width:40px; min-width:0; height:40px; border-radius:8px; padding:0;
+}
+.tool-glyph { position:absolute; inset:0; display:grid; place-items:center }
+.tool-glyph svg { width:20px; height:20px }
+.jam .compact-tools .iu-toolbar-group > button:has(+ :popover-open)::after {
+  content:""; position:absolute; bottom:3px; width:9px; height:2px; border-radius:3px; background:currentColor;
+}
+/* Instrument places the panel 8 px above the dock and centres it on the tool.
+   The cap keeps it clear of the file bar and, on narrow screens, the zoom row. */
+.jam .compact-tools .iu-toolbar-popover {
+  --option:32px;
+  max-height:calc(100dvh - 150px) !important;
+  padding:7px; gap:6px;
+  border-radius:12px;
+  box-shadow:0 1px 4px #0002,0 6px 18px #0002;
+}
+.tool-fills,.tool-sizes,.tool-routes,.tool-view { display:grid; gap:2px }
+.tool-fills { grid-template-columns:var(--option); gap:6px; justify-items:center }
+.jam .compact-tools .iu-toolbar-popover .iu-button:not(dialog *) { height:var(--option) }
+.jam .compact-tools .tool-fills .iu-button:not(dialog *) {
+  width:var(--option); border-radius:50%; padding:0;
+  color:#161616; border:1px solid #1112;
+}
+.jam .tool-fills > .iu-button:enabled[aria-pressed=true]:not([data-loading]) {
+  color:#161616; box-shadow:0 0 0 2px var(--iu-surface-raised),0 0 0 3px var(--iu-text-1);
+}
+.jam .tool-fills > .iu-button:enabled:not([aria-pressed=true]):hover { box-shadow:0 0 0 2px var(--jam-divider) }
+.jam .tool-fills .custom-fill .iu-color-chip { width:55%; height:55% }
+.tool-sizes { border-bottom:1px solid var(--jam-divider); padding-bottom:6px }
+.jam .tool-sizes > .iu-button { padding:0 }
+.jam :is(.tool-routes,.tool-view) > .iu-button { justify-content:flex-start }
+.jam :is(.tool-sizes,.tool-routes) > .iu-button:enabled[aria-pressed=true]:not([data-loading]) {
+  background:var(--iu-surface-selected); color:var(--iu-text-1); box-shadow:inset 0 0 0 1px var(--jam-divider);
+}
+.jam .compact-tools .iu-toolbar-popover > .iu-button:not(dialog *) {
+  justify-self:end; width:var(--option); height:calc(var(--option) - 8px); color:var(--iu-text-2);
+}
+@media(max-width:620px), (pointer:coarse) {
+  .jam .compact-tools .iu-toolbar-popover { --option:44px }
+}
+@media(max-width:620px), (max-height:610px), (pointer:coarse) and (max-height:760px) {
+  .tool-fills { grid-template-columns:repeat(2,var(--option)) }
+}
+@media(max-width:840px) {
+  .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:73px }
+  .jam[data-layout="compact"] .compact-status { bottom:123px; left:12px }
+  .jam[data-layout="compact"] .help { bottom:125px }
+  .jam[data-layout="compact"]:has(.compact-tools :popover-open) :is(.zoom,.undo) { bottom:auto; top:72px }
+  .jam .compact-tools .iu-toolbar-popover { max-height:calc(100dvh - 198px) !important }
+  .jam[data-layout="compact"]:has(.compact-tools :popover-open) .compact-status { visibility:hidden }
+}
+@media(max-width:620px) {
+  .jam[data-layout="full"] .filebar .brand > span { display:none }
+  .jam .filebar > .iu-button .iu-button-label span { display:none }
+  .jam[data-layout="compact"] .filebar { inset:8px 8px auto; width:auto; max-width:none; gap:2px }
+  .jam[data-layout="compact"] .brand { margin:0 2px }
+  .jam .filebar .file-trigger { width:44px; height:44px; padding:0 }
+  .jam[data-layout="compact"] .filebar input { flex:1 1 0; margin:0; padding-inline:8px; width:auto; max-width:none }
+  .jam .file-actions { inset:72px auto auto 8px; width:calc(100vw - 16px) }
+  .jam .file-actions .iu-button { height:44px }
+  .jam[data-layout="compact"] .surface.share { inset:72px auto auto 8px }
+  .jam[data-layout="compact"] .formatting { top:72px }
+  /* Share the 8 px edges of the file bar and zoom row; spread the groups across. */
+  .jam .compact-tools { left:8px; right:8px; width:auto; transform:none; max-width:none }
+  .jam .compact-tools .iu-toolbar-start { flex:1; justify-content:space-between; gap:0 }
+  .jam .compact-tools .iu-toolbar-group > .iu-button { width:min(9vw,40px) }
+  .jam .compact-tools .iu-toolbar-group { gap:1px }
+}
+@media(max-width:380px) {
+  .jam[data-layout="full"] .filebar .brand { display:none }
+}
+@media(pointer:coarse) {
+  .jam .file-actions .menu-shortcut { display:none }
+}
+/* Panels fade in without moving, so geometry is final from the first frame. */
+.jam :is(.file-actions,.compact-tools .iu-toolbar-popover):popover-open {
+  transition:opacity .12s ease-out;
+  @starting-style { opacity:0 }
+}
+@media(prefers-reduced-motion:reduce) {
+  .jam :is(.file-actions,.compact-tools .iu-toolbar-popover):popover-open,
+  .jam .filebar .file-trigger svg { transition:none }
+}

@@ -39,6 +39,7 @@ export interface BoardNode extends Label {
   parentId?: string;
   fill?: string;
   assetId?: string;
+  framed?: true;
 }
 
 /** A spot on an element, as fractions of its width and height from the top left. */
@@ -186,7 +187,7 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -201,6 +202,10 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.assetId !== "string" || !/^[a-f0-9]{64}$/.test(raw.assetId)) throw new Error(`${path} needs an image asset ID`);
     node.assetId = raw.assetId;
   } else if (raw.assetId !== undefined) throw new Error(`${path} cannot reference an image`);
+  if (raw.framed !== undefined) {
+    if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
+    if (raw.framed) node.framed = true;
+  }
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
   return node;

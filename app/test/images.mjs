@@ -86,6 +86,41 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   await image.locator("img").waitFor();
   const board = await page.evaluate(() => JSON.parse(localStorage["vic-jam:board:" + localStorage["vic-jam:last-board"]]));
   assert.ok(board.nodes[0].assetId && JSON.stringify(board).length < 600);
+  // Frame one image. Only the flag changes, and the picture does not move by a pixel.
+  const frame = button("Frame");
+  const saved = framed => page.waitForFunction(want => {
+    const { nodes } = JSON.parse(localStorage["vic-jam:board:" + localStorage["vic-jam:last-board"]]);
+    return nodes[0].framed === want && nodes[0];
+  }, framed).then(handle => handle.jsonValue());
+  const picture = image.locator("img");
+  await image.click();
+  assert.equal(await frame.getAttribute("aria-pressed"), "false");
+  const before = await picture.boundingBox(), toggle = await frame.boundingBox();
+  await frame.click();
+  assert.deepEqual(await saved(true), { ...board.nodes[0], framed: true });
+  assert.equal(await frame.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await picture.boundingBox(), before);
+  assert.deepEqual(await frame.boundingBox(), toggle);
+  const mat = await image.locator(".image-frame").boundingBox();
+  assert.ok(mat.x < before.x && mat.width > before.width);
+  await shot("framed");
+  await page.keyboard.press("f");
+  assert.deepEqual(await saved(undefined), board.nodes[0]);
+  await frame.focus();
+  await page.keyboard.press("Space");
+  await saved(true);
+  assert.equal(await frame.evaluate(el => el === document.activeElement), true);
+  await image.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove frame" }).click();
+  await saved(undefined);
+  await page.keyboard.press("Control+z");
+  await saved(true);
+  await page.keyboard.press("Control+Shift+z");
+  await saved(undefined);
+  await page.keyboard.press("Control+z");
+  await page.reload();
+  await picture.waitFor();
+  await saved(true);
   let release;
   const delay = new Promise(resolve => { release = resolve; });
   await page.route("**/images/*", async route => {
@@ -109,6 +144,8 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   review.setDefaultTimeout(6000);
   await review.goto(link);
   await review.locator(".board-image img").evaluate(img => img.decode());
+  assert.equal(await review.locator(".shape.image.framed").count(), 1);
+  assert.equal(await review.getByRole("button", { name: "Frame", exact: true }).count(), 0);
   assert.equal(await paste(review), false);
   assert.equal(await review.evaluate(() => localStorage.getItem("vic-jam:last-board")), null);
   await shot("review", review);

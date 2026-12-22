@@ -1,4 +1,4 @@
-import { edgeEnds, edgePath, type Point } from "./geometry.ts";
+import { bounds, edgeEnds, edgePath, type Point } from "./geometry.ts";
 import { yarnExtent } from "./yarn.ts";
 import type { Board, BoardNode, Edit } from "./model.ts";
 
@@ -40,7 +40,7 @@ export function subtree(board: Board, root: string) {
   return ids;
 }
 
-// A shared boundary counts. At equal depth the last painted sibling wins.
+// A shared boundary counts. An image frame doesn't, so toggling it never changes ownership. At equal depth the last painted sibling wins.
 function parentFor(board: Board, node: BoardNode, exclude?: Set<string>) {
   const depths = sectionDepths(board.nodes);
   let parent: string | undefined;
@@ -103,8 +103,7 @@ export function moveEdits(board: Board, root: BoardNode, ids: Set<string>, delta
 }
 
 // World geometry, including outlying legacy children and external bends of internal paths.
-export function sectionBounds(board: Board, id: string): Bounds {
-  const ids = subtree(board, id);
+export function sectionBounds(board: Board, id?: string, ids = id === undefined ? undefined : subtree(board, id)): Bounds {
   const nodes = new Map<string, BoardNode>();
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
   function include(point: Point) {
@@ -114,12 +113,14 @@ export function sectionBounds(board: Board, id: string): Bounds {
     bottom = Math.max(bottom, point.y);
   }
   for (const node of board.nodes) {
-    if (!ids.has(node.id)) continue;
+    if (ids && !ids.has(node.id)) continue;
     nodes.set(node.id, node);
-    include(node);
-    include({ x: node.x + node.width, y: node.y + node.height });
+    const box = bounds(node);
+    include(box);
+    include({ x: box.x + box.width, y: box.y + box.height });
   }
-  if (nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
+  if (id !== undefined && nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
+  if (!nodes.size) throw new Error("The board is empty.");
   for (const edge of board.edges) {
     const a = nodes.get(edge.from), b = nodes.get(edge.to);
     if (!a || !b) continue;

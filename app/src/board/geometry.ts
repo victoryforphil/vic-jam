@@ -11,21 +11,49 @@ export const vectors: Record<Side, Point> = {
   bottom: { x: 0, y: 1 },
 };
 
+// Scale the mat with its image so a card keeps its proportions at any size.
+export const frameWidth = (node: BoardNode) => 0.055 * Math.min(node.width, node.height);
+
+// The painted area. A frame sits outside the stored image rectangle, which never changes.
+export function bounds(node: BoardNode) {
+  const mat = node.framed ? frameWidth(node) : 0;
+  return { x: node.x - mat, y: node.y - mat, width: node.width + 2 * mat, height: node.height + 2 * mat };
+}
+
 export function anchor(node: BoardNode, side: Side, gap = 0) {
   const v = vectors[side];
+  const { x, y, width, height } = bounds(node);
   return {
-    x: node.x + node.width / 2 + v.x * (node.width / 2 + gap),
-    y: node.y + node.height / 2 + v.y * (node.height / 2 + gap),
+    x: x + width / 2 + v.x * (width / 2 + gap),
+    y: y + height / 2 + v.y * (height / 2 + gap),
   };
 }
 
 /** Where a connector end sits: its free pin, or the middle of the docked side. */
 export function attachment(node: BoardNode, side: Side, pin?: Pin) {
-  return pin ? { x: node.x + pin.x * node.width, y: node.y + pin.y * node.height } : anchor(node, side);
+  if (!pin) return anchor(node, side);
+  const { x, y, width, height } = bounds(node);
+  return { x: x + pin.x * width, y: y + pin.y * height };
 }
 
 export function edgeEnds(edge: BoardEdge, from: BoardNode, to: BoardNode): [Point, Point] {
   return [attachment(from, edge.fromSide, edge.fromPin), attachment(to, edge.toSide, edge.toPin)];
+}
+
+// Keep the connector gap clear and move to the next free row (or column).
+export function adjacentCenter(nodes: BoardNode[], source: BoardNode, side: Side) {
+  const { width, height } = source;
+  const horizontal = vectors[side].x !== 0;
+  const center = anchor(source, side, 96 + (horizontal ? width : height) / 2);
+  const axis = horizontal ? "y" : "x";
+  const obstacles = nodes.filter(node => node.type !== "section");
+  for (const node of obstacles.sort((a, b) => a[axis] - b[axis])) {
+    if (center.x + width / 2 + 12 <= node.x || center.x - width / 2 >= node.x + node.width + 12 ||
+        center.y + height / 2 + 12 <= node.y || center.y - height / 2 >= node.y + node.height + 12) continue;
+    if (horizontal) center.y = node.y + node.height + 24 + height / 2;
+    else center.x = node.x + node.width + 24 + width / 2;
+  }
+  return center;
 }
 
 export function nearest(node: BoardNode, point: Point) {
