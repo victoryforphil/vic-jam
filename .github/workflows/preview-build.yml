@@ -4,6 +4,11 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
+    # Only the optional static preview is path-filtered. Main always needs a current SHA.
+    paths:
+      - 'app/**'
+      - '!app/src-tauri/**'
+      - '!app/test/**'
   push:
     branches: [main]
   workflow_dispatch:
@@ -31,7 +36,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
-          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: npm --prefix app ci
       - run: npm --prefix app test
       - run: npm --prefix app run build
