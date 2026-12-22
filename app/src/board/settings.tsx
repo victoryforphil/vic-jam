@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Settings, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
@@ -18,9 +18,10 @@ interface SettingsProps {
   compact: boolean;
   board: Board;
   onRename: (title: string) => void;
+  controls?: Ref<{ open: () => void }>;
 }
 
-export function BoardSettings({ board, onRename, compact }: SettingsProps) {
+export function BoardSettings({ board, onRename, compact, controls }: SettingsProps) {
   const appearance = useAppearance();
   const yarn = useYarnPhysics();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -34,6 +35,8 @@ export function BoardSettings({ board, onRename, compact }: SettingsProps) {
     setDraft(board.title);
     dialog.current?.showModal();
   }
+
+  useImperativeHandle(controls, () => ({ open }));
 
   function close() {
     dialog.current?.close();

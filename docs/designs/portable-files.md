@@ -16,6 +16,12 @@ The adapter in `app/src/board/files.ts` uses the validator supplied by the edito
 
 Local drafts live in the browser or WebView's origin-specific storage on this device. Clearing site data or switching browser profiles, preview hostnames or ports can make drafts unavailable. The desktop and browser stores are separate. Use Save to move a board between clients or keep independent backups. Full offline sync is later work.
 
+### New drawing titles
+
+New drawings start with an editable title such as **Santa Cruz Heron**. The shared board factory chooses one municipality and one animal; the title is saved even on a blank local draft. Reloading, opening an existing draft or importing a file uses the stored title, including `Untitled`. Renaming changes the same board field that portable export writes.
+
+The [bundled city list](../../app/src/board/california-cities.ts) has **483 unique incorporated cities and towns**, matching the California Department of Finance’s [2026 E-1 release](https://dof.ca.gov/media/docs/forecasting/Demographics/estimates/E-1_2026_Press_Release.pdf#page=2) (148 gaining population, 333 losing and two unchanged). It comes from the City column of `Table1-CityTotalPop2026` in the official [E-1 city rankings workbook](https://dof.ca.gov/media/docs/forecasting/Demographics/estimates-e1/RankCities_2026.xlsx) (January 1, 2026 estimates, released May 1, 2026, retrieved December 22, 2026). Take the 483 numerically ranked rows and sort by name, retaining the workbook’s spellings, accents and punctuation. Mountain House is included; unincorporated places and CDPs are not ranked in this table. The [Secretary of State’s 2026 roster](https://admin.cdn.sos.ca.gov/ca-roster/2026/cities-towns.pdf) provides a secondary reference. The [30 animals](../../app/src/board/drawing-title.ts) and the municipality list are bundled; generating a title needs no network.
+
 ### Reopen a local board
 
 [Drafts](https://github.com/victoryforphil/vic-jam/issues/46) beside Open lists saved boards in this profile. Use Tab to choose a row, Enter to open it or Escape to cancel. A stable local number distinguishes duplicate titles. The current board and unreadable records are disabled. Reopening preserves the original board identity, including the ability to revoke an existing review link from the owner profile.

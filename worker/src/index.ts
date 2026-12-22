@@ -1,5 +1,5 @@
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
-import { createBoard, validateBoard, type Board } from "../../app/src/board/model.ts";
+import { validateBoard, type Board } from "../../app/src/board/model.ts";
 import { webBoardId } from "../../app/src/board/web-board-path.ts";
 import { bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
@@ -100,7 +100,7 @@ async function route(request: Request, env: Bindings) {
   }
   if (id !== board.id) return { status: 400, error: "Board ID must match the request." };
   if (request.method === "POST") {
-    if (edit && JSON.stringify(board) !== JSON.stringify(createBoard(undefined, id))) {
+    if (edit && (board.revision !== 0 || board.nodes.length || board.edges.length)) {
       return { status: 400, error: "New web boards must start blank." };
     }
     return room.create(access, board);
@@ -117,10 +117,18 @@ async function route(request: Request, env: Bindings) {
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get("Origin");
-    const headers = new Headers({ "Cache-Control": "no-store", "Vary": "Origin" });
     const url = new URL(request.url);
     if (url.pathname === "/mcp") return handleMcp(request, env, url);
+    if (!url.pathname.startsWith("/api/")) {
+      // Static assets are served first. Only app routes may fall back to the shell.
+      if ((request.method === "GET" || request.method === "HEAD") &&
+          (url.pathname === "/desktop" || /^\/b\/[\w-]*\/?$/.test(url.pathname))) {
+        return env.ASSETS.fetch(new Request(new URL("/", url), request));
+      }
+      return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+    const origin = request.headers.get("Origin");
+    const headers = new Headers({ "Cache-Control": "no-store", "Vary": "Origin" });
     if (origin && origin !== url.origin) {
       if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname) || !localClients.has(origin)) {
         return Response.json({ error: "Origin denied." }, { status: 403, headers });

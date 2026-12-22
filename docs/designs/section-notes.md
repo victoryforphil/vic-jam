@@ -16,7 +16,7 @@ The Markdown source is the document. `notes` on a section holds the exact string
 
 - [notes-markdown.ts](../../app/src/board/notes-markdown.ts) holds the parser setup and editing commands. It runs without a DOM.
 - [notes-preview.ts](../../app/src/board/notes-preview.ts) renders. It creates a fixed set of elements and never inserts author HTML or loads images.
-- [notes-editor.tsx](../../app/src/board/notes-editor.tsx) loads on first use as a separate chunk.
+- [notes-editor.tsx](../../app/src/board/notes-editor.tsx) (Markdown source) and [notes-blocks.tsx](../../app/src/board/notes-blocks.tsx) (live Notes) are loaded on demand. If either chunk fails, the sidebar immediately offers a built-in Markdown textarea using the same draft writer, or read-only text for reviewers. **Reload to retry** is manual and requires edits to be saved first; it does not clear local data.
 
 Typing reaches the board in bursts of up to 400 ms and immediately on blur, section switch, Save and close. Canvas undo leaves notes alone. The sidebar keeps undo, caret and scroll for the 12 most recent sections until the page reloads. Restoring a deleted section restores its notes.
 

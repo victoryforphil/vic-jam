@@ -106,6 +106,7 @@ test("shortcut help restores its opener; controls and IME keep their own keys", 
   assert.ok(await focused(menu));
 
   const title = page.getByLabel("Board title");
+  const originalTitle = await title.inputValue();
   await title.click();
   await page.keyboard.type("XL ? V");
   assert.equal(await dialog.count(), 0);
@@ -120,7 +121,7 @@ test("shortcut help restores its opener; controls and IME keep their own keys", 
   }
   assert.ok(await focused(title));
   await press("Escape");
-  assert.equal(await title.inputValue(), "Untitled");
+  assert.equal(await title.inputValue(), originalTitle);
   assert.ok(await focused(canvas));
   await press("Shift+F10");
   await page.getByRole("menu", { name: "Canvas actions" }).waitFor();

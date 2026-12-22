@@ -67,7 +67,9 @@ export function cloudSync(options: {
 
   async function sync() {
     clearTimeout(timer);
-    if (!active || saving || pending?.conflict || !store()) return;
+    if (!active || saving || pending?.conflict) return;
+    if (pending?.baseRevision === null) pending.createTitle ??= pending.board.title;
+    if (!store()) return;
     if (!pending) return show("Saved to cloud");
     if (!online()) return show("Offline", "Edits are kept on this device and will sync when you reconnect.");
     const turn = generation;
@@ -76,7 +78,7 @@ export function cloudSync(options: {
     let delay = SAVE_DELAY;
     try {
       if (pending.baseRevision === null) {
-        const saved = await service.create(id);
+        const saved = await service.create(id, pending.createTitle!);
         if (turn !== generation) return;
         accept(saved, 0);
       } else {

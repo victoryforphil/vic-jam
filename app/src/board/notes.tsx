@@ -4,6 +4,7 @@ import { Button } from "../components/instrument/button";
 import { downloadFile } from "./files";
 import type { Board, BoardNode } from "./model";
 import type { NotesEditorProps } from "./notes-editor";
+import { NotesSourceFallback } from "./notes-source-fallback";
 import { linkNotion, NotionFailure, type NotionScope } from "./notion-client";
 import { privateNotes } from "./notion-drafts";
 import { NotionSectionContent, usePrivateNotes } from "./notion-notes";
@@ -48,11 +49,12 @@ function ancestors(board: Board, section: BoardNode) {
   return path;
 }
 
-export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wait, onSelect, onLeave }: {
+export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, doc, scope, wait, onSelect, onLeave }: {
   board: Board;
   section: BoardNode;
   readOnly: boolean;
   takeFocus: RefObject<boolean>;
+  takeExport: RefObject<boolean>;
   doc: Pick<ReturnType<typeof useDocument>, "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError" | "snapshotForExport" | "switchNotes">;
   scope?: NotionScope;
   wait?: boolean;
@@ -68,7 +70,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
   const draft = usePrivateNotes(board.id, section.id, !readOnly && !linked);
   const showingPrivate = !showBoard && draft.source !== undefined;
   const markdown = !linked && !linking && !showingPrivate;
-  const [failed, setFailed] = useState<"blocks" | "source">();
+  const [failed, setFailed] = useState(false);
   const [BlockEditor, setBlockEditor] = useState<typeof import("./notes-blocks").default>();
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; ok: boolean }>();
   const copyTimer = useRef<number>(undefined);
@@ -79,12 +81,14 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
   const label = plain(section.label);
   const path = ancestors(board, section);
 
-  function load() {
-    setFailed(undefined);
-    if (raw) loadEditor().then(module => setEditor(() => module.default), () => setFailed("source"));
-    else loadBlocks().then(module => setBlockEditor(() => module.default), () => setFailed("blocks"));
-  }
-  useEffect(() => { if (markdown) load(); }, [raw, markdown]);
+  useEffect(() => {
+    if (failed || !markdown) return;
+    let active = true;
+    const onFailure = () => { if (active) setFailed(true); };
+    if (raw) void loadEditor().then(module => { if (active) setEditor(() => module.default); }, onFailure);
+    else void loadBlocks().then(module => { if (active) setBlockEditor(() => module.default); }, onFailure);
+    return () => { active = false; };
+  }, [raw, failed, markdown]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   async function link(url: string, signal: AbortSignal) {
@@ -135,7 +139,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
   }
 
   async function exportZip() {
-    if (exporting) return;
+    if (exporting || showingPrivate || linking) return;
     const { id } = section;
     setExporting(true);
     setFeedback(undefined);
@@ -152,16 +156,24 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
     }
   }
 
+  // The command palette opens the panel, then asks for its export.
+  useEffect(() => {
+    if (!takeExport.current) return;
+    takeExport.current = false;
+    if (!exporting) void exportZip();
+  });
+
   const words = source.match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
   const unsaved = doc.status === "Unsaved";
   const copied = copyFeedback?.id === section.id && copyFeedback.ok;
-  const unavailable = failed === (raw ? "source" : "blocks");
+  const sourceVisible = raw || failed;
+  const saved = doc.status === "Saved locally" || doc.status === "Saved to cloud";
   const leave = () => onLeave(true);
   const editorProps = { id: section.id, label, source, readOnly, sessions, takeFocus,
     onChange: doc.write, onBlur: doc.flush, onSave: doc.save, onError: doc.setError };
   return (
     <aside id="section-notes" className="notes" aria-labelledby={heading} onKeyDownCapture={event => {
-      if (!markdown || !(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "m" || event.nativeEvent.isComposing) return;
+      if (!markdown || failed || !(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "m" || event.nativeEvent.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) toggleSource();
@@ -169,7 +181,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
       if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
       event.preventDefault();
       if (linking) setLinking(false);
-      else if (markdown && raw) toggleSource();
+      else if (markdown && raw && !failed) toggleSource();
       else leave();
     }}>
       <header>
@@ -182,7 +194,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
           </nav>}
           <h2 id={heading}><span className="notes-hidden">Notes: </span>{label}</h2>
         </div>
-        {markdown && <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={raw} aria-label="Markdown source"
+        {markdown && <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={sourceVisible} disabled={failed} aria-label="Markdown source"
           aria-keyshortcuts="Control+Shift+M Meta+Shift+M"
           title={`${raw ? "Show live notes" : "Show Markdown source"} (${sourceShortcut})`} onClick={toggleSource} />}
         {!showingPrivate && !linking && <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
@@ -206,19 +218,19 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, scope, wa
       {!linked && !linking && showingPrivate && <textarea className="notion-private-notes" aria-label="Private Markdown draft" value={draft.source}
         onChange={event => void draft.write(event.currentTarget.value)?.catch(() => doc.setError("Couldn’t save the private draft on this device."))}
         onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onDragStart={event => event.preventDefault()} />}
-      {markdown && BlockEditor && <div className="notes-live" hidden={raw}>
-        <BlockEditor key={section.id} {...editorProps} visible={!raw} onExit={leave} />
+      {markdown && BlockEditor && <div className="notes-live" hidden={sourceVisible}>
+        <BlockEditor key={section.id} {...editorProps} visible={!sourceVisible} onExit={leave} />
       </div>}
-      {markdown && raw && <div className="notes-source-bar">
+      {markdown && sourceVisible && <div className="notes-source-bar">
         <span>Markdown</span>
         {copyFeedback?.id === section.id && <span className="notes-hidden" role="status">{copied ? "Markdown copied" : "Couldn’t copy Markdown"}</span>}
         <Button variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => void copySource()}>{copied ? "Copied" : "Copy"}</Button>
       </div>}
-      {markdown && raw && Editor && <Editor {...editorProps} onExit={toggleSource} />}
-      {markdown && !(raw ? Editor : BlockEditor) && <div className="notes-doc notes-waiting" aria-busy={!unavailable}>
-        {unavailable && <p role="alert">Couldn’t load the notes editor. Your notes are safe. <Button onClick={load}>Try again</Button></p>}
-        <pre>{source}</pre>
-      </div>}
+      {markdown && failed && <NotesSourceFallback key={section.id} {...editorProps} saved={saved} />}
+      {markdown && !failed && raw && Editor && <Editor {...editorProps} onExit={toggleSource} />}
+      {markdown && !failed && !(raw ? Editor : BlockEditor) && (
+        <div className="notes-doc notes-waiting" aria-busy="true"><pre>{source}</pre></div>
+      )}
       {unsaved && (
         <div className="notes-unsaved" role="alert">
           {doc.conflict ? <>

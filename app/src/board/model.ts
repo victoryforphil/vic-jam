@@ -1,3 +1,4 @@
+import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
@@ -119,7 +120,7 @@ export interface EditBatch {
   edits: readonly Edit[];
 }
 
-export function createBoard(title = "Untitled", id: string = crypto.randomUUID()): Board {
+export function createBoard(title = drawingTitle(), id: string = crypto.randomUUID()): Board {
   return validateBoard({ formatVersion: 1, id, title, revision: 0, nodes: [], edges: [] });
 }
 

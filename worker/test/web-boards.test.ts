@@ -47,7 +47,7 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   }
   function client(auth: string) {
     return {
-      create: (id: string) => request(edit(id), "POST", auth, { board: createBoard(undefined, id) }).then(document),
+      create: (id: string, title: string) => request(edit(id), "POST", auth, { board: createBoard(title, id) }).then(document),
       read: (id: string) => request(edit(id), "GET", auth).then(document),
       save: (board: Board, baseRevision: number, requestId: string) =>
         request(edit(board.id), "PUT", auth, { board, baseRevision, requestId }).then(document),
@@ -64,11 +64,13 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
     };
   }
   const clientA = client(alice), clientB = client(bob);
-  const board = createBoard(), { id } = board;
+  const board = createBoard("Santa Cruz Heron"), { id } = board;
+  const firstEdit = applyBatch(board, { baseRevision: 0, edits: [{ type: "title", title: "Synthetic request routing" }] });
   const path = edit(id);
   const status = (code: number) => (error: unknown) => error instanceof BoardServiceError && error.status === code;
   assert.equal((await request(path, "POST", undefined, { board }, { "Cf-Access-Authenticated-User-Email": "alice@example.invalid" })).status, 403);
   assert.equal((await request(path, "GET", wrongAudience)).status, 403);
+  assert.equal((await request(path, "POST", alice, { board: firstEdit })).status, 400);
   await assert.rejects(clientB.read(id), status(404));
 
   const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64")]);
@@ -76,7 +78,7 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   const store = webBoardStore(memoryStorage());
   const key = crypto.randomUUID();
   const firstJournal = store.journal(key);
-  firstJournal.write({ board, baseRevision: null });
+  firstJournal.write({ board, baseRevision: null, createTitle: board.title });
   store.remember(board, true);
   assert.equal(store.last(), id);
   assert.deepEqual(webBoardRoute(boardPath(id), ""), { kind: "cloud", id });
@@ -84,17 +86,25 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
 
   let online = true;
   const recovery = { loadImage: async (asset: string) => { assert.equal(asset, assetId); return png; }, online: () => online };
+  const reservations: string[] = [];
+  const reserve: typeof clientA.create = (id, title) => {
+    reservations.push(title);
+    return clientA.create(id, title);
+  };
   const lostCreate = cloudSync({ ...recovery, board, journal: firstJournal.read(id), persist: firstJournal.write,
-    service: { ...clientA, async create(id) { await clientA.create(id); throw new BoardServiceError(0, "Dropped create response"); } },
+    service: { ...clientA, async create(id, title) {
+      await reserve(id, title);
+      throw new BoardServiceError(0, "Dropped create response");
+    } },
   });
   t.after(lostCreate.stop);
   lostCreate.start();
+  lostCreate.stage(firstEdit);
   await until(() => lostCreate.snapshot().status === "Sync error");
   assert.deepEqual(await clientB.read(id), board);
-  await assert.rejects(clientB.create(id), status(403));
+  await assert.rejects(clientB.create(id, board.title), status(403));
   lostCreate.stop();
 
-  const firstEdit = { ...board, revision: 1, title: "Synthetic request routing" };
   const next = applyBatch(firstEdit, { baseRevision: 1, edits: [
     { type: "create", node: { id: "routing", type: "section", label: "Routing", x: 0, y: 0, width: 300, height: 300, notes: "# Synthetic notes\n\nKeep the image." } },
     { type: "create", node: { id: "picture", type: "image", label: "PNG fixture", parentId: "routing", x: 20, y: 40, width: 60, height: 60, assetId } },
@@ -103,8 +113,9 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   let began: () => void = () => {}, release: () => void = () => {};
   const inFlight = new Promise<void>(resolve => { began = resolve; });
   const dropResponse = new Promise<void>(resolve => { release = resolve; });
-  const lostSave = cloudSync({ ...recovery, board, journal: journal.read(id), persist: journal.write,
-    service: { ...clientA, async save(board, base, requestId) {
+  assert.deepEqual(journal.read(id)?.board, firstEdit);
+  const lostSave = cloudSync({ ...recovery, board: firstEdit, journal: journal.read(id), persist: journal.write,
+    service: { ...clientA, create: reserve, async save(board, base, requestId) {
       await clientA.save(board, base, requestId);
       began();
       await dropResponse;
@@ -113,10 +124,8 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   });
   t.after(lostSave.stop);
   lostSave.start();
-  await until(() => lostSave.snapshot().status === "Saved to cloud");
-  lostSave.stage(firstEdit);
-  assert.equal(lostSave.snapshot().status, "Pending");
   await inFlight;
+  assert.deepEqual(reservations, ["Santa Cruz Heron", "Santa Cruz Heron"]);
   assert.equal(lostSave.snapshot().status, "Saving…");
   lostSave.stage(next);
   const savedAttempt = journal.read(id)?.attempt;
@@ -152,7 +161,7 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   await synced.retry();
   assert.equal(synced.snapshot().status, "Conflict");
   assert.deepEqual(await clientA.read(id), winner);
-  assert.deepEqual(await clientA.create(id), winner); // Late blank-create retry does not reset anyone’s edits.
+  assert.deepEqual(await clientA.create(id, board.title), winner); // Late blank-create retry does not reset anyone’s edits.
   assert.deepEqual(store.recoveries().map(row => row.board), [stale]);
   assert.equal(store.journal(key).read(id)?.conflict, true);
   assert.equal((await request(path, "GET")).status, 403);
@@ -165,7 +174,7 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   const viewerToken = newOwnerToken(), viewer = { Authorization: `Bearer ${viewerToken}` };
   const privateBoard = createBoard(), privatePath = room(privateBoard.id);
   assert.equal((await request(privatePath, "POST", alice, { board: privateBoard }, owner)).status, 201);
-  await assert.rejects(clientA.create(privateBoard.id), status(403));
+  await assert.rejects(clientA.create(privateBoard.id, privateBoard.title), status(403));
   await assert.rejects(clientB.read(privateBoard.id), status(403));
   assert.equal((await request(`${edit(privateBoard.id)}/images/${assetId}`, "PUT", bob, png)).status, 403);
   assert.equal((await request(room(id), "GET", alice, undefined, owner)).status, 403);

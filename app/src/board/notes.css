@@ -62,6 +62,13 @@
 }
 .notes-waiting { overflow:auto; padding:20px 16px }
 .notes-waiting pre { margin:0; font:14px/1.6 var(--iu-font-ui); white-space:pre-wrap; overflow-wrap:anywhere; opacity:.7 }
+.notes-recovery {
+  display:flex; align-items:center; gap:8px; padding:8px 16px;
+  background:var(--iu-state-warning-wash); font-size:13px;
+}
+.notes-recovery p { flex:1; margin:0 }
+.notes .notes-fallback { resize:none; border:0; padding:16px; font:12px/18px "IBM Plex Mono", monospace }
+.notes-fallback:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes .notes-doc .cm-editor { height:100%; outline:none }
 .notes .notes-doc .cm-scroller { font:14.5px/1.6 "IBM Plex Sans", sans-serif; overflow:auto; overscroll-behavior:contain }
 .notes .notes-doc .cm-content { padding:18px 0 40vh; caret-color:var(--ink) }

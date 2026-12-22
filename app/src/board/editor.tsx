@@ -29,6 +29,7 @@ import {
   Shapes,
   Share2,
   Redo2,
+  Search,
   SendToBack,
   SquareSquare,
   Trash2,
@@ -54,7 +55,7 @@ import {
   type Endpoint,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label, labelMarks } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
@@ -64,7 +65,7 @@ import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
 import { connectorPreview, endpointAt, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
-import { useYarnPhysics } from "./yarn-preference";
+import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
 import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
@@ -86,7 +87,7 @@ import { rememberCreated } from "./create-preference";
 import { downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
 import { SectionExport, type ExportAction } from "./section-export";
-import { LocalDrafts } from "./local-drafts";
+import { LocalDrafts, type BoardChoice } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -102,8 +103,11 @@ import { FileActions, menuShortcut } from "./file-actions";
 import { DrawingArt, ShapeArt, ShapeLibrary, SymbolArt, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
 import { captureDrawing, drawingKey, drawingSources } from "./custom-drawings";
 import { DrawingName } from "./drawing-name";
-import { isIcon, libraryAsset, replacement, shapeAsset, shapeId, shapeSize } from "./shapes";
+import { isIcon, libraryAsset, replacement, shapeAsset, shapeId, searchShapes, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
+import { CommandMenu } from "./command-menu";
+import { paletteShortcut, type Entry } from "./command-search";
+import { appearanceOptions, chooseAppearance } from "./appearance";
 
 type Camera = Point & { zoom: number };
 type Connection = {
@@ -139,6 +143,27 @@ const labelSize = (item: BoardNode | BoardEdge) => "type" in item ? item.type ==
 const openKey = menuShortcut("O");
 const saveKey = menuShortcut("S");
 const mac = /Mac/.test(navigator.platform);
+const fillNames = ["White", "Yellow", "Peach", "Pink", "Purple", "Blue", "Green"];
+const lineNames = ["Red", "Ochre", "Green", "Blue", "Purple", "Charcoal", "Sand"];
+const toolAliases: Partial<Record<Tool, string>> = {
+  select: "pointer cursor move", hand: "drag navigate", box: "rectangle square", ellipse: "circle oval",
+  diamond: "rhombus", symbol: "shape library picker icons", bent: "elbow line link", straight: "arrow line link",
+  yarn: "pin string thread link", section: "frame area", pen: "draw path freehand",
+};
+// Words people search for that a context menu label leaves out.
+const actionAliases: Record<string, string> = {
+  "Copy as PNG": "export image clipboard", "Save as PNG": "export image download",
+  "Save as SVG": "export vector download", "Export graph JSON": "download data",
+  "Copy section review link": "share url", "Change shape…": "replace swap symbol",
+  "Connect right": "quick connect", "Edit label": "rename text", "Delete": "remove",
+};
+// Category of each context menu action. The rest are edits.
+const actionCategories: Record<string, string> = {
+  "Copy as PNG": "Export", "Save as PNG": "Export", "Save as SVG": "Export", "Export graph JSON": "Export",
+  "Copy section review link": "File", "Fit section": "View", "Edit notes": "Notes", "Add notes": "Notes",
+  "Connect right": "Connect", "Start arrow here": "Connect", "Start yarn here": "Connect",
+  ...Object.fromEntries(layerCommands.map(({ label }) => [label, "Arrange"])),
+};
 const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
@@ -149,6 +174,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
   const fileTrigger = useRef<HTMLButtonElement>(null);
+  const [palette, setPalette] = useState(false);
+  const [recent, setRecent] = useState<BoardChoice[]>([]);
+  const commandsRef = useRef<() => Entry[]>(() => []);
+  const settings = useRef<{ open: () => void }>(null);
+  const draftList = useRef<{ show: () => void }>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const exportNotes = useRef(false);
+  const yarn = useYarnPhysics();
   const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
   const [library, setLibrary] = useState<LibraryMode>();
@@ -244,7 +277,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const tip = connection ? { x: cursor.x + connection.grip.x, y: cursor.y + connection.grip.y } : cursor;
   const fixedId = connection && "node" in connection.fixed ? connection.fixed.node.id : undefined;
   const target = connection && snapTarget(nodes, fixedId, tip, cam.zoom, connection.route === "yarn");
-  const { moves } = useYarnPhysics();
 
   function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
     cancelNotesClick();
@@ -402,6 +434,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (next) {
       choose();
       fit(next);
+    }
+  }
+
+  // Recent boards, as the drafts dialog and the command palette list and open them.
+  const listBoards = web?.list ??
+    (async (): Promise<BoardChoice[]> => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })));
+
+  async function openBoard(choice: BoardChoice) {
+    if (choice.kind !== "local" || cloud) {
+      if (canLeave()) await web?.open(choice);
+    } else {
+      const next = await doc.openDraft(choice.id);
+      if (next) {
+        choose();
+        fit(next);
+      }
     }
   }
 
@@ -664,8 +712,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ];
   }
 
-  function contextMenu(menu: NonNullable<typeof context>) {
-    const { at } = menu;
+  /** The actions for what is selected, as the context menu and the command palette offer them. */
+  function contextActions(at: Point) {
     const starts = (["straight", "yarn"] as const).map(route => ({
       label: route === "straight" ? "Start arrow here" : "Start yarn here",
       icon: routeActions[route].icon,
@@ -688,22 +736,21 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ];
     const sources = drawingSources(doc.current.nodes, selection);
     const saveDrawing = sources.length ? [{ label: "Save as custom drawing…", icon: BookmarkPlus, run: () => nameDrawing(sources) }] : [];
-    if (selection.size > 1) return <ContextMenu at={at} label="Selection actions" close={closeContext} actions={[
+    if (selection.size > 1) return { label: "Selection actions", actions: [
       ...grouping,
       ...saveDrawing,
       ...(hasLayers ? layers : []),
       { ...deleteItem, separate: hasLayers, label: "Delete selection" },
-    ]} />;
-    if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[
+    ] };
+    if (active?.assetId) return { label: "Image actions", actions: [
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
       ...starts,
       ...layers,
       deleteItem,
-    ]} />;
+    ] };
     if (active?.type === "section") {
       const count = subtree(board, active.id).size - 1;
-      return <ContextMenu at={at} label="Section actions" close={closeContext}
-        create={{ categories: createCategories(menu, active), preview: setGhost }} actions={[
+      return { label: "Section actions", create: active, actions: [
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
@@ -717,9 +764,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         { ...deleteItem, label: "Delete Section Only" },
         { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
           run: deleteSectionWithContent },
-      ]} />;
+      ] };
     }
-    if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
+    if (active) return { label: active.type === "link" ? "Link actions" : "Shape actions", actions: [
       ...grouping,
       ...(active.type === "link" || active.type === "drawing" ? [] : active.type === "path"
         ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }, ...saveDrawing] : [editLabel]),
@@ -729,18 +776,191 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ...(active.type === "link" || active.type === "path" || active.type === "drawing" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
       ...layers,
       deleteItem,
-    ]} />;
-    if (edge) return <ContextMenu at={at} label="Connector actions" close={closeContext} actions={[
+    ] };
+    if (edge) return { label: "Connector actions", actions: [
       editLabel,
       ...otherRoutes.map(route => ({
         label: "Make " + route, icon: routeActions[route].icon, run: () => setRoute(route),
       })),
       deleteItem,
-    ]} />;
+    ] };
+  }
+
+  function contextMenu(context: { at: Point; world: Point; origin: HTMLElement | SVGElement }) {
+    const { at } = context;
+    const menu = contextActions(at);
+    if (menu) return <ContextMenu at={at} label={menu.label} close={closeContext} actions={menu.actions}
+      create={menu.create && { categories: createCategories(context, menu.create), preview: setGhost }} />;
     return <ContextMenu at={at} label="Canvas actions" close={closeContext}
-      create={{ categories: createCategories(menu), preview: setGhost }} actions={
+      create={{ categories: createCategories(context), preview: setGhost }} actions={
         nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []} />;
   }
+
+  function fitSelection() {
+    if (active?.type === "section") fitSection();
+    else if (active) fitBounds(bounds(active));
+    else if (groupBounds) fitBounds(groupBounds);
+  }
+
+  function openPalette() {
+    cancelNotesClick();
+    endDrag();
+    setContext(undefined);
+    setPicker(undefined);
+    setHelp(undefined);
+    setPalette(true);
+    // Listing boards reads them. Only choosing one switches boards.
+    setRecent([]);
+    if (!review) listBoards().then(setRecent, () => {});
+  }
+
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (!paletteShortcut(event, mac)) return;
+      // K and Ctrl/⌘+K stay with text editing, menus and open dialogs.
+      const target = event.target;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      if (target instanceof Element && target.closest("input, textarea, select, [role=textbox], [role=menu], [popover]")) return;
+      if (document.querySelector("dialog[open], .context-menu, .appearance-menu, :popover-open")) return;
+      event.preventDefault();
+      if (!event.repeat) openPalette();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  function commandList(): Entry[] {
+    const list: Entry[] = [];
+    // Labels carry the whole category path. Headings use its first part.
+    const add = (path: string, name: string, run: () => void, extra: Partial<Entry> = {}) => list.push({ name, run, ...extra,
+      id: `${path}:${extra.id ?? name}`, label: `${path} / ${name}`, group: path.split(" / ")[0] });
+    const click = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click();
+    const current = () => canvas.current?.focus({ preventScroll: true });
+    const sections = nodes.filter(node => node.type === "section");
+    const notesTarget = active?.type === "section" ? active : noted;
+
+    if (!review) {
+      const menu = contextActions(center());
+      for (const action of menu?.actions ?? []) {
+        add(actionCategories[action.label] ?? "Edit", action.label, () => { current(); action.run(); }, {
+          keywords: actionAliases[action.label], icon: <action.icon />,
+          ..."shortcut" in action && (action.label === "Delete Section + Content"
+            ? { detail: action.shortcut } : { shortcut: [action.shortcut] }),
+        });
+      }
+      if (active && !active.assetId && active.type !== "section") for (const side of sides) {
+        if (side !== "right") add("Connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
+      }
+      if (active && !active.assetId && active.type !== "drawing") {
+        if (active.type === "link") {
+          add("Link", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
+          document.querySelectorAll<HTMLButtonElement>(".link-actions button:not([aria-label=Delete])").forEach(button =>
+            add("Link", button.textContent!, () => button.click(), { disabled: button.disabled, keywords: "website card" }));
+        } else {
+          if (active.path) yarnColors.forEach((color, i) => add("Color / Line", lineNames[i],
+            () => commit({ type: "updateNode", id: active.id, patch: { stroke: color } }), { keywords: "stroke" }));
+          if (!active.path || active.path.closed) {
+            colors.forEach((fill, i) => add("Color / Fill", fillNames[i], () => commit({ type: "updateNode", id: active.id,
+              patch: { fill: active.type === "section" && fill === "#ffffff" ? undefined : fill } }), { keywords: "color background" }));
+          }
+          if (!active.path) add("Color / Fill", "Custom…", click(".colors .custom-fill > button"), { keywords: "color picker hex" });
+        }
+      }
+      if (edge?.route === "yarn") {
+        yarnColors.forEach((color, i) => add("Color / Yarn", lineNames[i],
+          () => commit({ type: "updateEdge", id: edge.id, patch: { color } }), { keywords: "thread" }));
+        add("Color / Yarn", "Custom…", click(".edge-menu .custom-fill > button"), { keywords: "thread picker hex" });
+      }
+      if (formatTarget) for (const mark of labelMarks) {
+        add("Text", mark, () => formatLabel(mark), { keywords: "format label text style" });
+      }
+
+      add("File", "New board", () => void open(true), { keywords: "create file blank", icon: <Plus /> });
+      add("File", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
+      add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
+      add("File", web ? "Recent boards…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      for (const choice of recent) {
+        const open = choice.kind === "recovery" ? choice.key === web?.key
+          : choice.id === board.id && (choice.kind === "cloud") === !!cloud;
+        if (open || choice.kind === "local" && choice.revision === null) continue;
+        const detail = choice.kind === "cloud" ? "Cloud board" : choice.kind === "recovery" ? "Unsynced recovery draft" : `Draft ${choice.number}`;
+        add("File / Open recent", choice.title || "Untitled", () => {
+          openBoard(choice).catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
+        }, { id: choice.kind === "recovery" ? choice.key : choice.kind + choice.id, detail, keywords: "recent file draft reopen board" });
+      }
+      if (cloud && doc.sync?.message) {
+        if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
+        else add("Cloud", "Retry cloud save", () => cloud.retry(), { keywords: "sync upload" });
+        add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
+          () => void (doc.sync?.unsafe ? doc.save() : keepLocal()), { keywords: "recovery offline" });
+      }
+      add("File", "Rename board", () => titleInput.current?.focus(), { keywords: "title name" });
+      add("File", "Share…", () => setShare({ sectionId: active?.type === "section" ? active.id : undefined }),
+        { keywords: "review link publish invite", icon: <Share2 /> });
+      add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
+
+      add("Edit", "Undo", () => history(), { disabled: !doc.canUndo, shortcut: [mac ? "⌘ Z" : "Ctrl Z"], icon: <Undo2 /> });
+      add("Edit", "Redo", () => history(true), { disabled: !doc.canRedo, shortcut: [mac ? "⌘ ⇧ Z" : "Ctrl Shift Z"], icon: <Redo2 /> });
+
+      for (const [value, Icon, name, key] of tools) {
+        add("Tool", name, () => switchTool(value), { keywords: toolAliases[value], shortcut: [key], icon: <Icon /> });
+      }
+      const place = (category: string, id: string, name: string, keywords: string, icon: Entry["icon"]) =>
+        add(`Place / ${category}`, name, () => { current(); placeShape(id, local(center(), cam)); },
+          { id, keywords: `add new ${keywords}`, icon });
+      const [, BoxIcon] = tools[2], [, SectionIcon] = tools[9];
+      place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
+      place("Sections", "section", "Section", "frame area", <SectionIcon />);
+      for (const group of searchShapes("")) for (const asset of group.assets) {
+        place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
+          <ShapeArt asset={asset} className="command-shape" />);
+      }
+
+      for (const drawing of pickerEntries(board).drawings) {
+        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} />);
+      }
+
+      // Unavailable exports stay listed, so it is clear what they need.
+      if (active?.type !== "section") for (const name of ["Copy as PNG", "Save as PNG", "Save as SVG", "Export graph JSON"]) {
+        add("Export", name, () => {}, { disabled: true, detail: "Select a section", keywords: actionAliases[name] });
+      }
+    }
+
+    add("Export", "Export section Markdown and PNG (ZIP)", () => {
+      if (!notesTarget) return;
+      exportNotes.current = true;
+      openNotes(notesTarget.id, true);
+    }, { disabled: !notesTarget, detail: notesTarget ? undefined : "Open a section’s notes", keywords: "notes md download" });
+    for (const node of sections) {
+      if (review && !node.notes) continue;
+      add("Notes", node.label || "Section", () => openNotes(node.id, true), { id: node.id, keywords: "section open read edit" });
+    }
+    if (noted) {
+      add("Notes", "Close notes", () => leaveNotes(true), { keywords: "sidebar panel hide" });
+      add("Notes", "Toggle Markdown source", click('aside.notes [aria-label="Markdown source"]'), { keywords: "raw code live view" });
+      if (document.querySelector(".notes-source-bar")) {
+        add("Export", "Copy notes Markdown", click(".notes-source-bar button"), { keywords: "clipboard md" });
+      }
+    }
+
+    add("View", "Fit board", () => fit(), { shortcut: ["Shift 1"], keywords: "zoom all whole diagram", icon: <Maximize /> });
+    if (!review) add("View", "Fit selection", fitSelection, { disabled: !active && !groupBounds, shortcut: ["Shift 2"], keywords: "zoom" });
+    if (linked) add("View", "Fit linked section", () => fitSection(linked.id), { keywords: "zoom return" });
+    add("View", "Zoom in", () => zoom(1.25), { icon: <Plus /> });
+    add("View", "Zoom out", () => zoom(0.8), { icon: <Minus /> });
+    add("View", "Actual size", () => zoom(1 / cam.zoom), { keywords: "reset zoom 100%" });
+    for (const { value, label, icon: Icon } of appearanceOptions) {
+      add("View / Theme", label, () => chooseAppearance(value), { keywords: "appearance mode color scheme", icon: <Icon /> });
+    }
+    if (review) add("File", "Refresh shared board", () => location.reload(), { keywords: "reload update" });
+    else {
+      add("View", `Turn yarn physics ${yarn.physics ? "off" : "on"}`, () => setYarnPhysics(!yarn.physics),
+        { id: "yarn-physics", keywords: "motion animation settings" });
+      add("View", "Keyboard shortcuts", () => { current(); setHelp(canvas.current!); }, { shortcut: ["?"], keywords: "help keys" });
+    }
+    return list;
+  }
+  commandsRef.current = commandList;
 
   useEffect(() => {
     if (review) return;
@@ -860,9 +1080,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (e.shiftKey) {
         if (e.code === "Digit1" || k === "!") fit();
         if (e.code === "Digit2" || k === "@") {
-          if (active?.type === "section") fitSection();
-          else if (active) fitBounds(bounds(active));
-          else if (groupBounds) fitBounds(groupBounds);
+          fitSelection();
         }
         if (k === "s") {
           e.preventDefault();
@@ -1365,7 +1583,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </>}
             </div>;
           })}
-          {!!threads.length && <YarnLayer threads={threads} moves={moves} zoom={cam.zoom}
+          {!!threads.length && <YarnLayer threads={threads} moves={yarn.moves} zoom={cam.zoom}
             onGrab={review || editing ? undefined : (event, id, end) => {
               const link = board.edges.find(item => item.id === id);
               if (link) begin(event, undefined, { edge: link, end: end ? "to" : "from" });
@@ -1470,6 +1688,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <span>Vic Jam</span>
         </span>
         <input
+          ref={titleInput}
           key={board.id + board.title}
           aria-label="Board title"
           defaultValue={board.title}
@@ -1492,19 +1711,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             aria-keyshortcuts={compact ? openKey.keys : undefined}>
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
-          <LocalDrafts compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
-            list={web?.list ?? (async () => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })))}
-            open={async choice => {
-              if (choice.kind !== "local" || cloud) {
-                if (canLeave()) await web?.open(choice);
-              } else {
-                const next = await doc.openDraft(choice.id);
-                if (next) {
-                  choose();
-                  fit(next);
-                }
-              }
-            }} />
+          <LocalDrafts controls={draftList} compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
+            list={listBoards} open={openBoard} />
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
@@ -1516,7 +1724,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
-          <BoardSettings compact={compact} board={board} onRename={(title) => commit({ type: "title", title })} />
+          <BoardSettings controls={settings} compact={compact} board={board} onRename={(title) => commit({ type: "title", title })} />
         </FileActions>
       </header>
       )}
@@ -1539,8 +1747,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       )}
 
       {noted && (
-        <NotesPanel key={JSON.stringify([board.id, noted.id])} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}
-          scope={notionScope(noted)} wait={notionWaiting(noted)} onSelect={id => openNotes(id)} onLeave={leaveNotes} />
+        <NotesPanel key={JSON.stringify([board.id, noted.id])} board={board} section={noted} readOnly={!!review}
+          takeFocus={focusNotes} takeExport={exportNotes} doc={doc} scope={notionScope(noted)} wait={notionWaiting(noted)}
+          onSelect={id => openNotes(id)} onLeave={leaveNotes} />
       )}
       {compact && !review ? (
         <span role="status" className="compact-status">{doc.status}</span>
@@ -1754,6 +1963,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <Plus />
         </Button>
         <ToolbarSeparator />
+        <Button variant="ghost" aria-label="Command palette" title={`Command palette (K or ${mac ? "⌘" : "Ctrl "}K)`}
+          aria-haspopup="dialog" aria-keyshortcuts={mac ? "K Meta+K" : "K Control+K"} onClick={openPalette}>
+          <Search />
+        </Button>
         <Button variant="ghost" aria-label="Fit board" title="Fit board (Shift+1)" aria-keyshortcuts="Shift+1" onClick={() => fit()}>
           <Maximize />
         </Button>
@@ -1767,6 +1980,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <CircleHelp />
         </Button>}
       </Toolbar>
+      {palette && <CommandMenu build={commandsRef} close={() => setPalette(false)} />}
       {help && (
         <ShortcutHelp tools={tools.map(([, , name, key]) => [name, key])} close={(restore) => {
           setHelp(undefined);
