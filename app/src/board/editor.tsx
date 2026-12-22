@@ -8,6 +8,7 @@ import {
   Check,
   Circle,
   CircleHelp,
+  Copy,
   Diamond,
   Download,
   FolderOpen,
@@ -52,6 +53,7 @@ import { ContextMenu } from "./context-menu";
 import { downloadFile, fileName } from "./files";
 import { exportGraph } from "./graph-export";
 import { exportSvg, svgLabel } from "./svg-export";
+import { copyPng, rasterizePng } from "./png-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -313,6 +315,16 @@ export function Editor({ review }: { review?: Board }) {
     }
   }
 
+  async function sectionPng(section: BoardNode, action: "copy" | "save") {
+    try {
+      const png = exportSvg(board, section.id).then(rasterizePng);
+      if (action === "copy") await copyPng(png);
+      else await downloadFile(fileName(section.label || "Section", ".png"), await png);
+    } catch (reason) {
+      if (doc.current.id === board.id) doc.setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -323,6 +335,8 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Copy as PNG", icon: Copy, separate: true, run: () => sectionPng(active, "copy") },
+      { label: "Save as PNG", icon: Download, run: () => sectionPng(active, "save") },
       { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
       { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },

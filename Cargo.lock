@@ -3777,6 +3777,7 @@ dependencies = [
  "axum",
  "bridge-core",
  "getrandom 0.4.3",
+ "percent-encoding",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
