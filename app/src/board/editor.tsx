@@ -15,6 +15,7 @@ import {
   Maximize,
   Minus,
   MousePointer2,
+  Pencil,
   Share2,
   Redo2,
   Square,
@@ -41,6 +42,7 @@ import { connectorPreview, snapTarget } from "./connectors";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
+import { ContextMenu } from "./context-menu";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -100,6 +102,7 @@ export function Editor({ review }: { review?: Board }) {
   const [share, setShare] = useState(false);
   const [help, setHelp] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
+  const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
@@ -167,6 +170,7 @@ export function Editor({ review }: { review?: Board }) {
     const el = canvas.current!;
     function wheel(e: WheelEvent) {
       e.preventDefault();
+      setContext(undefined);
       if (e.ctrlKey || e.metaKey || e.deltaMode || Math.abs(e.deltaY) >= 80)
         zoom(Math.exp(-e.deltaY * 0.003), { x: e.clientX, y: e.clientY });
       else setCam((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }));
@@ -251,10 +255,71 @@ export function Editor({ review }: { review?: Board }) {
     choose();
   }
 
+  function toggleRoute() {
+    if (edge) commit({
+      type: "updateEdge",
+      id: edge.id,
+      patch: { route: edge.route === "bent" ? "straight" : "bent" },
+    });
+  }
+
+  function showContext(id: string, at: Point, origin: HTMLElement | SVGElement) {
+    setDrag(undefined);
+    setPicker(undefined);
+    setHelp(false);
+    setShare(false);
+    select(id);
+    setContext({ at, origin });
+  }
+
+  function closeContext() {
+    setContext(undefined);
+    if (context) (context.origin.isConnected ? context.origin : canvas.current)?.focus({ preventScroll: true });
+  }
+
+  function contextMenu(at: Point) {
+    const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
+    const deleteItem = {
+      label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
+      run: () => {
+        canvas.current?.focus({ preventScroll: true });
+        remove();
+      },
+    };
+    if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
+      editLabel,
+      { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
+        run: () => extend(active, "right") },
+      deleteItem,
+    ]} />;
+    if (edge) return <ContextMenu at={at} label="Connector actions" close={closeContext} actions={[
+      editLabel,
+      { label: edge.route === "bent" ? "Make straight" : "Make bent",
+        icon: edge.route === "bent" ? ArrowUpRight : Workflow, run: toggleRoute },
+      deleteItem,
+    ]} />;
+    return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
+      ...tools.slice(2, 5).map(([kind, icon, name]) => ({
+        label: `Add ${name.toLowerCase()}`, icon, run: () => add(makeNode(kind as Shape, local(at, cam))),
+      })),
+      ...(nodes.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
+    ]} />;
+  }
+
   useEffect(() => {
     if (review) return;
     function down(e: KeyboardEvent) {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
+          (e.target === document.body || canvas.current?.contains(e.target as Node)) &&
+          !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        const origin = e.target instanceof HTMLElement || e.target instanceof SVGElement ? e.target : canvas.current!;
+        const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
+        const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
+        showContext(selected, at, origin === document.body ? canvas.current! : origin);
+        return;
+      }
       const mark = markShortcut(e);
       if (mark && formatTarget && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault();
@@ -309,6 +374,7 @@ export function Editor({ review }: { review?: Board }) {
     };
     const blur = () => {
       setSpace(false);
+      setContext(undefined);
       setDrag(undefined);
     };
     window.addEventListener("keydown", down);
@@ -425,7 +491,14 @@ export function Editor({ review }: { review?: Board }) {
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
   return (
-    <main className="jam">
+    <main className="jam" onPointerDownCapture={event => {
+      if (!context || (event.target as Element).closest(".context-menu")) return;
+      if (canvas.current?.contains(event.target as Node)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      closeContext();
+    }}>
       <div
         ref={canvas}
         className="canvas"
@@ -435,6 +508,20 @@ export function Editor({ review }: { review?: Board }) {
         style={{
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
           backgroundSize: grid + "px " + grid + "px",
+        }}
+        onContextMenu={review ? undefined : event => {
+          const target = event.target as Element;
+          if (target.closest("textarea, input, [contenteditable]")) return;
+          event.preventDefault();
+          const id = target.closest("[data-item]")?.getAttribute("data-item") ?? "";
+          showContext(id, point(event), event.currentTarget);
+        }}
+        onPointerDownCapture={event => {
+          if (review || (event.target as Element).closest("textarea, input, [contenteditable]")) return;
+          // macOS sends a primary pointer press before a Control-click context menu.
+          if (event.button === 2 || (event.button === 0 && event.ctrlKey && /Mac/.test(navigator.platform))) {
+            event.stopPropagation();
+          }
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
@@ -485,6 +572,8 @@ export function Editor({ review }: { review?: Board }) {
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
+                    tabIndex={0}
+                    onFocus={() => select(link.id)}
                     className="hit"
                     d={path.d}
                     onPointerDown={(e) => {
@@ -507,6 +596,7 @@ export function Editor({ review }: { review?: Board }) {
           {nodes.map((node) => (
             <div
               key={node.id}
+              data-item={node.id}
               role={review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
               aria-label={node.label || "Empty " + node.type}
@@ -591,6 +681,7 @@ export function Editor({ review }: { review?: Board }) {
                 <div
                   key={e.id}
                   className="edge-label"
+                  data-item={e.id}
                   data-format={e.marks?.join(" ")}
                   style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
                   data-typeface={e.typeface}
@@ -642,6 +733,7 @@ export function Editor({ review }: { review?: Board }) {
           )}
         </div>
       </div>
+      {context && contextMenu(context.at)}
       {review ? <ReviewBar board={board} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
@@ -758,16 +850,7 @@ export function Editor({ review }: { review?: Board }) {
           <Button variant="ghost" onClick={() => edit(edge.id)}>
             Edit label
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              commit({
-                type: "updateEdge",
-                id: edge.id,
-                patch: { route: edge.route === "bent" ? "straight" : "bent" },
-              })
-            }
-          >
+          <Button variant="ghost" onClick={toggleRoute}>
             {edge.route === "bent" ? "Straight" : "Bent"}
           </Button>
           <Button variant="ghost" onClick={remove} aria-label="Delete">
