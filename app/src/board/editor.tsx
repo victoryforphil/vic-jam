@@ -6,22 +6,18 @@ import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react
 import {
   ArrowUpRight,
   Check,
-  Circle,
   CircleHelp,
-  Diamond,
   Download,
   FolderOpen,
-  Hand,
   Maximize,
   Minus,
-  MousePointer2,
+  PanelTop,
+  PanelTopClose,
   Share2,
   Redo2,
-  Square,
   Trash2,
   Undo2,
   Waypoints,
-  Workflow,
 } from "lucide-react";
 import {
   anchor,
@@ -42,17 +38,8 @@ import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { AppearanceButton, readableInk } from "./appearance";
+import { DrawingToolbar, colors, defaults, tools, useCompactLayout, type Tool } from "./drawing-toolbar";
 
-const tools = [
-  ["select", MousePointer2, "Select", "V"],
-  ["hand", Hand, "Pan", "H"],
-  ["box", Square, "Box", "R"],
-  ["ellipse", Circle, "Ellipse", "O"],
-  ["diamond", Diamond, "Decision", "D"],
-  ["bent", Workflow, "Bent connector", "X"],
-  ["straight", ArrowUpRight, "Straight connector", "L"],
-] as const;
-type Tool = (typeof tools)[number][0];
 type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
 type Drag =
@@ -67,7 +54,6 @@ type Drag =
       route: BoardEdge["route"];
       reconnect?: BoardEdge;
     };
-const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const zero = { x: 0, y: 0 };
 const home = { ...zero, zoom: 1 };
 const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
@@ -79,6 +65,8 @@ export function Editor({ review }: { review?: Board }) {
   const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
+  const [compact, toggleLayout] = useCompactLayout();
+  const [shape, setShape] = useState(defaults);
   const [tool, setTool] = useState<Tool>("select");
   const [selected, select] = useState("");
   const [editing, edit] = useState("");
@@ -348,8 +336,8 @@ export function Editor({ review }: { review?: Board }) {
             Math.max(64, Math.abs(x)),
             Math.max(44, Math.abs(y)),
           )
-        : makeNode(drag.shape, end);
-      add(node);
+        : makeNode(drag.shape, end, compact ? shape.size.width : undefined, compact ? shape.size.height : undefined);
+      add(compact ? { ...node, fill: shape.fill } : node);
     }
     if (drag.kind === "connect") {
       const { node, side, route, reconnect } = drag;
@@ -389,7 +377,7 @@ export function Editor({ review }: { review?: Board }) {
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const menuPos = active ? screen(anchor(active, "top")) : undefined;
   return (
-    <main className="jam">
+    <main className="jam" data-layout={compact && !review ? "compact" : "full"}>
       <div
         ref={canvas}
         className="canvas"
@@ -616,8 +604,14 @@ export function Editor({ review }: { review?: Board }) {
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
           <Waypoints size={21} />
-          Vic Jam
+          <span>Vic Jam</span>
         </span>
+        <Button variant="ghost" className="layout-toggle"
+          icon={compact ? <PanelTop /> : <PanelTopClose />}
+          aria-label="Compact toolbar" pressed={compact}
+          title={compact ? "Use full toolbar" : "Use compact toolbar"} onClick={toggleLayout}>
+          <span>Compact</span>
+        </Button>
         <input
           key={board.id + board.title}
           aria-label="Board title"
@@ -655,15 +649,19 @@ export function Editor({ review }: { review?: Board }) {
       )}
       {!review && share && <SharePanel key={board.id} board={board} close={() => setShare(false)} save={doc.save} />}
 
-      <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
-        <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
-        <StatusBarSegment label="Shapes" numeric>
-          {nodes.length}
-        </StatusBarSegment>
-        <StatusBarSegment label="Links" numeric hideBelow={720}>
-          {board.edges.length}
-        </StatusBarSegment>
-      </StatusBar>
+      {compact && !review ? (
+        <span role="status" className="compact-status">{doc.status}</span>
+      ) : (
+        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
+          <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
+          <StatusBarSegment label="Shapes" numeric>
+            {nodes.length}
+          </StatusBarSegment>
+          <StatusBarSegment label="Links" numeric hideBelow={720}>
+            {board.edges.length}
+          </StatusBarSegment>
+        </StatusBar>
+      )}
       {!review && !nodes.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
@@ -795,21 +793,8 @@ export function Editor({ review }: { review?: Board }) {
           <Redo2 />
         </Button>
       </Toolbar>
-      <Toolbar label="Drawing tools" className="surface tools">
-        {tools.map(([id, Icon, name, key]) => (
-          <Button
-            variant="ghost"
-            key={id}
-            aria-label={name}
-            title={name + " (" + key + ")"}
-            aria-pressed={id === tool}
-            onClick={() => choose(id)}
-          >
-            <Icon />
-            <small aria-hidden="true">{key}</small>
-          </Button>
-        ))}
-      </Toolbar>
+      <DrawingToolbar compact={compact} tool={tool} choose={choose}
+        shape={shape} setShape={setShape} fit={() => fit()} resetZoom={() => zoom(1 / cam.zoom)} />
       </>}
       <Toolbar label="Zoom" className="surface zoom">
         <Button variant="ghost" aria-label="Zoom out" onClick={() => zoom(0.8)}>

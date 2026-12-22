@@ -86,6 +86,7 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 
 - [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31)
 - [#32 Approved Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32)
+- [#55 Compact toolbar](https://github.com/victoryforphil/vic-jam/issues/55) builds on #32. Keep [layout and tool options](../verification/compact-toolbar.md) local to each device.
 - [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
 - [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
 - [#50 Neutral charcoal and gray](https://github.com/victoryforphil/vic-jam/issues/50) refines #34. Check grid visibility across zoom levels and preserve authored colors.

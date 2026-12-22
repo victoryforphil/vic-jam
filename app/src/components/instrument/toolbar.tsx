@@ -1,10 +1,11 @@
 "use client";
 import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { Button } from "./button";
 
 export interface ToolbarProps extends Omit<ComponentPropsWithoutRef<"div">, "role"> {
   label: string;
   end?: ReactNode;
-  appearance?: "bar" | "strip";
+  appearance?: "bar" | "strip" | "compact";
 }
 
 export interface ToolbarGroupProps extends Omit<ComponentPropsWithoutRef<"div">, "role"> {
@@ -12,7 +13,7 @@ export interface ToolbarGroupProps extends Omit<ComponentPropsWithoutRef<"div">,
 }
 
 const rovingSelector = 'button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a[href]';
-const independentSelector = 'input, select, textarea, [contenteditable="true"], [role="radio"]';
+const independentSelector = 'input, select, textarea, [contenteditable="true"], [role="radio"], .iu-toolbar-popover';
 
 function rovingKeys(toolbar: HTMLElement) {
   return Array.from(toolbar.querySelectorAll<HTMLElement>(rovingSelector)).filter(key =>
@@ -96,4 +97,76 @@ export function ToolbarGroup({ label, className = "", ...props }: ToolbarGroupPr
 
 export function ToolbarSeparator() {
   return <div className="iu-toolbar-separator" role="separator" aria-orientation="vertical" />;
+}
+
+export interface ToolbarPopoverProps {
+  label: string;
+  icon: ReactNode;
+  children: ReactNode;
+  pressed?: boolean;
+  disabled?: boolean;
+  onOpen?: () => void;
+}
+
+/** An icon trigger and a nonmodal panel for tool-specific controls. */
+export function ToolbarPopover({ label, icon, children, pressed, disabled, onOpen }: ToolbarPopoverProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const trigger = button.current;
+    const popup = panel.current;
+    if (!trigger || !popup) return;
+    // Set the native relationship directly for React 18 and 19.
+    trigger.popoverTargetElement = popup;
+
+    function position() {
+      if (!trigger || !popup || !popup.matches(":popover-open")) return;
+      const anchor = trigger.getBoundingClientRect();
+      const gap = 8;
+      const below = window.innerHeight - anchor.bottom - gap * 2;
+      const above = anchor.top - gap * 2;
+      const flip = popup.scrollHeight > below && above > below;
+      popup.style.maxHeight = Math.max(0, flip ? above : below) + "px";
+      popup.style.top = (flip ? anchor.top - popup.offsetHeight - gap : anchor.bottom + gap) + "px";
+      const center = anchor.left + (anchor.width - popup.offsetWidth) / 2;
+      popup.style.left = Math.max(gap, Math.min(center, window.innerWidth - popup.offsetWidth - gap)) + "px";
+    }
+
+    const observer = new ResizeObserver(position);
+    function stop() {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    }
+    function toggle() {
+      if (!popup || !trigger) return;
+      stop();
+      if (!popup.matches(":popover-open")) return;
+      position();
+      observer.observe(popup);
+      observer.observe(trigger);
+      window.addEventListener("resize", position);
+      window.addEventListener("scroll", position, true);
+      popup.focus({ preventScroll: true });
+    }
+    popup.addEventListener("toggle", toggle);
+    return () => {
+      stop();
+      popup.removeEventListener("toggle", toggle);
+      trigger.popoverTargetElement = null;
+    };
+  }, []);
+
+  return <>
+    <Button ref={button} variant="ghost" iconOnly icon={icon} aria-label={label} title={label}
+      aria-haspopup="dialog" pressed={pressed} disabled={disabled}
+      onClick={() => {
+        if (!panel.current?.matches(":popover-open")) onOpen?.();
+      }} />
+    <div ref={panel} popover="auto" role="dialog" aria-label={label} tabIndex={-1}
+      className="iu-toolbar-popover">
+      {children}
+    </div>
+  </>;
 }

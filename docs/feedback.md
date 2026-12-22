@@ -39,3 +39,7 @@ For [custom colors #31](https://github.com/victoryforphil/vic-jam/issues/31), ma
 ### 2026-12-21 · F10 neutral dark mode
 
 The user found the dark canvas too blue and prefers neutral charcoal and gray. Use neutral surfaces, a quiet gray grid and subdued dividers. Reserve a restrained accent for focus and selection. Preserve authored colors, and recheck labels, connectors and grid visibility after panning and zooming in both clients. [#50 Neutral dark mode](https://github.com/victoryforphil/vic-jam/issues/50) follows F04.
+
+### 2026-12-21 · F12 compact horizontal toolbar
+
+Offer a compact layout with a crisp horizontal toolbar that fits its controls. Clicking a tool should reveal its options next to it and leave the drawing clear once dismissed. Keep all existing actions, shortcuts and familiar tool positions. Use a synthetic RFC to compare the layouts in Chrome and Tauri. Coordinate shared components with Instrument UI. [#55 Compact toolbar](https://github.com/victoryforphil/vic-jam/issues/55) tracks this request.
