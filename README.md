@@ -2,7 +2,9 @@
 
 Personal drawing / story boarding tool for planning and reviewing visual requests for comments (RFCs).
 
-Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or drag a **+** to an existing shape or open space. Double-click a connector to label it. **Shift + 1** fits the diagram.
+Press **R**, click and type. For keyboard-only placement, press **R**, **O** or **D**, then **Enter** to place a shape at the center of the view. Use **Ctrl/⌘ + Enter** to add a connected shape, or drag a **+** to an existing shape or open space. Double-click a connector to label it. **Shift + 1** fits the diagram; **Shift + 2** fits the selected shape.
+
+With the canvas focused, press **?** for [keyboard shortcuts](docs/verification/shortcuts.png), or use the question mark beside Zoom. **Esc** closes the reference and returns focus to its opener. [Narrow layout](docs/verification/shortcuts-narrow.png)
 
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 

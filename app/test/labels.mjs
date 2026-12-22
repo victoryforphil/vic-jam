@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 
-test("five consecutive labels at two zooms survive editing, undo and reload", async (t) => {
+async function openBoard(t) {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
   const browser = await chromium.launch(process.env.CHROME_BIN
@@ -14,13 +14,112 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.setDefaultTimeout(5000);
   await page.goto(server.resolvedUrls.local[0]);
+  await page.locator(".canvas").waitFor();
+  return page;
+}
+
+test("keyboard-only placement, editing, navigation and temporary pan", async (t) => {
+  const page = await openBoard(t);
+  const press = key => page.keyboard.press(key);
+  const canvas = page.locator(".canvas");
+  const mode = () => canvas.getAttribute("data-mode");
+  const label = page.getByLabel("Edit label");
+  await page.waitForSelector(".canvas:focus");
+  for (const [key, tool] of [["x", "bent"], ["l", "straight"], ["v", "select"], ["r", "box"]]) {
+    await press(key);
+    assert.equal(await mode(), tool);
+  }
+  const before = await canvas.evaluate(el => el.style.backgroundPosition);
+  await page.keyboard.down("Space");
+  assert.equal(await mode(), "hand");
+  await page.mouse.move(100, 150);
+  await page.mouse.down();
+  await page.mouse.move(147, 199);
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  assert.notEqual(await canvas.evaluate(el => el.style.backgroundPosition), before);
+  assert.equal(await mode(), "box");
+  await press("Enter");
+  await page.keyboard.type("V ? R");
+  assert.equal(await label.inputValue(), "V ? R");
+  await press("Meta+Enter");
+  await page.keyboard.type("Reply");
+  await press("Enter");
+  assert.equal(await page.locator(".hit").count(), 1);
+  await press("Shift+Digit2");
+  assert.equal(await page.getByTitle("Reset zoom").textContent(), "140%");
+  await press("Meta+z");
+  assert.equal(await page.getByText("Reply", { exact: true }).count(), 0);
+  await press("Meta+Shift+z");
+  assert.equal(await page.locator(".caption").last().textContent(), "Reply");
+  await press("Tab");
+  await press("Enter");
+  assert.equal(await label.count(), 1);
+  await press("Escape");
+  assert.equal(await page.locator(".canvas:focus").count(), 1);
+});
+
+test("shortcut help restores its opener; controls and IME keep their own keys", async (t) => {
+  const page = await openBoard(t);
+  const press = key => page.keyboard.press(key);
+  const focused = locator => locator.evaluate(el => document.activeElement === el);
+  const canvas = page.locator(".canvas");
+  const help = page.getByRole("button", { name: "Keyboard shortcuts" });
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await page.waitForSelector(".canvas:focus");
+  await press("r");
+  await press("Control+Shift+Slash");
+  await dialog.waitFor();
+  await press("Escape");
+  assert.ok(await focused(canvas));
+  assert.equal(await canvas.getAttribute("data-mode"), "box");
+  await help.click();
+  await page.getByLabel("Close shortcuts").click();
+  assert.ok(await focused(help));
+  await press("x");
+  assert.equal(await canvas.getAttribute("data-mode"), "box");
+  await press("Space");
+  await dialog.waitFor();
+  await press("?");
+  assert.ok(await focused(help));
+  await page.setViewportSize({ width: 390, height: 740 });
+  await help.click();
+  await press("PageDown");
+  await page.waitForFunction(() => document.querySelector("#shortcuts")?.scrollTop > 0);
+  await press("Escape");
+  assert.ok(await focused(help));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const title = page.getByLabel("Board title");
+  await title.click();
+  await page.keyboard.type("XL ? V");
+  assert.equal(await dialog.count(), 0);
+  for (const options of [
+    { key: "Enter", isComposing: true }, { key: "Enter", keyCode: 229 },
+    { key: "s", ctrlKey: true }, { key: "z", metaKey: true }, { key: "o", ctrlKey: true },
+  ]) {
+    const allowed = await title.evaluate((el, init) => el.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+    ), options);
+    assert.ok(allowed, `Title kept ${options.key}`);
+  }
+  assert.ok(await focused(title));
+  await press("Escape");
+  assert.equal(await title.inputValue(), "Untitled");
+  assert.ok(await focused(canvas));
+  await press("Shift+F10");
+  await page.getByRole("menu", { name: "Canvas actions" }).waitFor();
+  await press("Escape");
+  assert.ok(await focused(canvas));
+});
+
+test("five consecutive labels at two zooms survive editing, undo and reload", async (t) => {
+  const page = await openBoard(t);
   const caption = page.locator(".shape .caption");
   const editor = page.getByRole("textbox", { name: "Edit label" });
   const button = (name) => page.getByRole("button", { name, exact: true });
   const press = (key) => page.keyboard.press(key);
   const type = (text) => page.keyboard.type(text);
   const labels = [];
-  await page.locator(".canvas").waitFor();
 
   for (const zoom of [100, 80]) {
     if (zoom === 80) await button("Zoom out").click();
