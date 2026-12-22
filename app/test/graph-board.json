@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1, "id": "rfc-18", "title": "Request path", "revision": 42,
+  "nodes": [
+    { "id": "outer", "type": "section", "label": "Request path", "x": -80, "y": 0, "width": 650, "height": 340 },
+    { "id": "gateway", "parentId": "outer", "type": "box", "label": "Gateway", "x": -40, "y": 140, "width": 150, "height": 80 },
+    { "id": "inner", "parentId": "outer", "type": "section", "label": "Validation", "x": 250, "y": 80, "width": 260, "height": 200 },
+    { "id": "worker", "parentId": "inner", "type": "box", "label": "Worker", "x": 305, "y": 140, "width": 150, "height": 80 }
+  ],
+  "edges": [
+    { "id": "request", "from": "gateway", "to": "worker", "fromSide": "right", "toSide": "left", "route": "straight", "label": "POST" }
+  ]
+}

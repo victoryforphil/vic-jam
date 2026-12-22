@@ -1,0 +1,34 @@
+# RFC graph v1
+
+Right-click a section title and choose **Export graph JSON**. The result is a read-only projection, not an editable [board file](board-format.md). For a whole board, omit the second argument to `exportGraph`. `readGraph` returns the same data as an object.
+
+Run this from the repository root with Node 22.12+ to read the [synthetic fixture](../../app/test/graph-board.json) without a browser:
+
+```sh
+node --experimental-strip-types --input-type=module <<'JS'
+import { readFileSync } from 'node:fs';
+import { exportGraph } from './app/src/board/graph-export.ts';
+const board = JSON.parse(readFileSync('app/test/graph-board.json', 'utf8'));
+const graph = JSON.parse(exportGraph(board)); // or exportGraph(board, 'inner')
+const names = new Map(graph.nodes.map(n => [n.id, n.label]));
+for (const { from, label, to } of graph.edges) {
+  console.log(names.get(from) ?? from, label, '→', names.get(to) ?? to);
+}
+JS
+```
+
+The board prints `Gateway POST → Worker`. The `inner` section prints `gateway POST → Worker`: `gateway` is an external ID, not the outside node's label.
+
+## Reading the contract
+
+Validate the document against [JSON Schema draft 7](graph-v1.schema.json). Reject unknown `graphVersion` values. This version is independent of the editable file's `formatVersion`. `boardId` and `revision` identify the source snapshot; object IDs survive moves and renames. Arrays sort by ID in ascending UTF-16 code unit order, not paint order. Serialization uses two-space indentation and a final LF, with no timestamps.
+
+- `section: null` means the whole board. Otherwise `section.id` identifies the included root. `bounds` covers that section, its descendants and internal paths. All `x`, `y` values are absolute top-left coordinates in logical board units, positive right and down. Never add the parent's offset.
+- Follow `parentId` to a section or `null` at board level. Membership is explicit, not inferred from overlap. A nested root keeps its outside parent ID.
+- Follow edges from `from` to `to`. `fromSide` and `toSide` anchor at side midpoints. Keep labels and route even for crossing edges. Each incident edge appears once; edges with both ends outside are absent.
+- `externalNodeIds` lists only outside endpoints and parents, once each. No outside text, geometry or assets accompany them. A missing ID not in this list is an error, not an invitation to fetch more data. The exporter validates the source, including unique IDs, acyclic parentage and existing endpoints, before slicing. JSON Schema alone cannot check these joins.
+- Image `assetId` resolves to an `assets` entry by content ID, even when bytes are unavailable. A `link` reference is identified by node ID and type with an empty label; no source URL or preview. The source board validator determines which node types are available.
+
+Only pass a board the caller may read in full. Section selection is not authorization. The editor offers this action on authored boards, not review links. The projection omits board titles, styling, sessions, grants, rich-link destinations and binary data. Ordinary diagram labels and IDs are literal user content: review them before sharing.
+
+Run `node --experimental-strip-types --test app/src/board/graph-export.test.ts` for schema, path, membership, ordering and failure cases.
