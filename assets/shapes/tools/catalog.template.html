@@ -87,7 +87,7 @@ function node(asset, { width = asset.frame[2], height = asset.frame[3], fill, la
 const state = { fill:"", guides:false };
 function tiles(category) {
   return library.assets.filter(asset => asset.category === category.id).map(asset => {
-    const words = [asset.name, asset.id, ...asset.aliases, ...(asset.aws ?? [])].join(" ").toLowerCase();
+    const words = [asset.name, asset.id, ...asset.aliases, ...(asset.aws ? ["aws amazon", ...asset.aws] : [])].join(" ").toLowerCase();
     const inside = asset.label.placement === "inside", icon = asset.family === "icon";
     const art = node(asset, { ...(icon ? { width:64, height:64 } : {}), fill:state.fill || tints[category.id], label:inside && asset.name, guides:state.guides });
     return `<button class="tile" type="button" data-id="${asset.id}" data-words="${words}" title="Copy ID">${art}<span>${inside ? "" : `<b>${asset.name}</b>`}<code>${asset.id}</code>${asset.aws ? `<small>${asset.aws.join("<br>")}</small>` : ""}</span></button>`;

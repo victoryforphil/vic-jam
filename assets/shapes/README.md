@@ -36,7 +36,7 @@ A 168 × 96 frame is the board's default node size. Icons look best on the board
 - `anchors` has one connector point on the outline for each side. These often differ from the middle of the node, for example on a parallelogram.
 - `label.box` is the clear area for text. `label.align` places text at its center or top. `label.ink` is `canvas` when the text sits on a translucent body and needs the canvas text color, otherwise `body`.
 - `label.placement` is `below` when there is no room inside.
-- `aliases` and `aws` are search terms.
+- `aliases` and `aws` are search terms. Match every asset that has an `aws` list when someone types "aws", because many service names start with "Amazon".
 
 To convert a manifest point to the board:
 
