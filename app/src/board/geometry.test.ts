@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { anchor, edgePath, makeNode, makeEdge, nearest, sides } from "./geometry.ts";
+import { applyBatch, createBoard } from "./model.ts";
+
+test("handles stay centered after a resize and reconnect to the nearest side", () => {
+  const node = makeNode("box", { x: 30, y: 40 }, 120, 50);
+  assert.deepEqual(anchor(node, "right", 2), { x: 92, y: 40 });
+  for (const side of sides) {
+    const resized = { ...node, width: 240, height: 80 };
+    assert.equal(nearest(resized, anchor(resized, side, 4)), side);
+  }
+});
+
+test("the connected shape and its labeled path survive a move and disappear together on delete", () => {
+  const source = makeNode("box", { x: 0, y: 0 });
+  const target = makeNode("diamond", { x: 300, y: 0 });
+  const edge = makeEdge(source.id, "right", target.id, "left", "bent");
+  const board = applyBatch(createBoard(), {
+    baseRevision: 0,
+    edits: [
+      { type: "create", node: source },
+      { type: "create", node: target },
+      { type: "connect", edge },
+      { type: "label", id: edge.id, label: "HTTPS" },
+      { type: "move", id: target.id, x: 360, y: 72 },
+    ],
+  });
+  const path = edgePath(board.edges[0], anchor(board.nodes[0], "right"), anchor(board.nodes[1], "left"));
+  assert.deepEqual(path, { d: "M 84 0 H 222 V 120 L 360 120", x: 222, y: 60 });
+  assert.equal(board.edges[0].label, "HTTPS");
+  assert.equal(
+    applyBatch(board, { baseRevision: 1, edits: [{ type: "delete", id: target.id }] }).edges.length,
+    0,
+  );
+});

@@ -1,0 +1,788 @@
+import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  Circle,
+  Diamond,
+  Download,
+  FolderOpen,
+  Hand,
+  Maximize,
+  Minus,
+  MousePointer2,
+  Plus,
+  Redo2,
+  Square,
+  Trash2,
+  Undo2,
+  Waypoints,
+  Workflow,
+  X,
+} from "lucide-react";
+import {
+  anchor,
+  edgePath,
+  makeEdge,
+  makeNode,
+  nearest,
+  opposite,
+  sides,
+  vectors,
+  type Point,
+} from "./geometry";
+import { type Board, type BoardEdge, type BoardNode, type Side } from "./model";
+import { useDocument } from "./use-document";
+import { LabelEditor } from "./label-editor";
+import "./editor.css";
+
+const tools = [
+  ["select", MousePointer2, "Select", "V"],
+  ["hand", Hand, "Pan", "H"],
+  ["box", Square, "Box", "R"],
+  ["ellipse", Circle, "Ellipse", "O"],
+  ["diamond", Diamond, "Decision", "D"],
+  ["bent", Workflow, "Bent connector", "X"],
+  ["straight", ArrowUpRight, "Straight connector", "L"],
+] as const;
+type Tool = (typeof tools)[number][0];
+type Shape = "box" | "diamond" | "ellipse";
+type Camera = Point & { zoom: number };
+type Drag =
+  | { kind: "pan"; start: Point; origin: Camera }
+  | { kind: "move" | "resize"; start: Point; node: BoardNode }
+  | { kind: "create"; start: Point; shape: Shape }
+  | {
+      kind: "connect";
+      start: Point;
+      node: BoardNode;
+      side: Side;
+      route: BoardEdge["route"];
+      reconnect?: BoardEdge;
+    };
+const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
+const zero = { x: 0, y: 0 };
+const home = { ...zero, zoom: 1 };
+const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
+const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
+const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
+const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
+
+export function Editor() {
+  const doc = useDocument();
+  const { board, commit } = doc;
+  const [cam, setCam] = useState<Camera>(home);
+  const [tool, setTool] = useState<Tool>("select");
+  const [selected, select] = useState("");
+  const [editing, edit] = useState("");
+  const [drag, setDrag] = useState<Drag>();
+  const [pos, setPos] = useState(zero);
+  const [picker, setPicker] = useState<{
+    source: BoardNode;
+    side: Side;
+    end: Point;
+    route: BoardEdge["route"];
+  }>();
+  const [space, setSpace] = useState(false);
+  const [share, setShare] = useState(false);
+  const [help, setHelp] = useState(false);
+  const canvas = useRef<HTMLDivElement>(null);
+  const delta = drag ? difference(pos, drag.start) : zero;
+  const nodes = board.nodes.map((n) => {
+    if (drag?.kind === "move" && drag.node.id === n.id) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
+    if (drag?.kind === "resize" && drag.node.id === n.id)
+      return { ...n, width: Math.max(64, n.width + delta.x), height: Math.max(44, n.height + delta.y) };
+    return n;
+  });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const active = byId.get(selected);
+  const edge = board.edges.find((e) => e.id === selected);
+  const connecting = tool === "straight" || tool === "bent";
+  const over = (p: Point, except: string) =>
+    [...nodes]
+      .reverse()
+      .find(
+        (n) =>
+          n.id !== except &&
+          p.x >= n.x - 12 &&
+          p.x <= n.x + n.width + 12 &&
+          p.y >= n.y - 12 &&
+          p.y <= n.y + n.height + 12,
+      );
+  const target = drag?.kind === "connect" ? over(pos, drag.node.id) : undefined;
+
+  function choose(next: Tool = "select") {
+    setTool(next);
+    setPicker(undefined);
+    setDrag(undefined);
+    setHelp(false);
+    setShare(false);
+    edit("");
+    select("");
+  }
+
+  function zoom(factor: number, at = center()) {
+    setCam((prev) => {
+      const p = local(at, prev);
+      const zoom = Math.min(4, Math.max(0.15, prev.zoom * factor));
+      return { zoom, x: at.x - p.x * zoom, y: at.y - p.y * zoom };
+    });
+  }
+
+  function fit(b: Board = board) {
+    if (!b.nodes.length) return setCam(home);
+    const x = Math.min(...b.nodes.map((n) => n.x)),
+      y = Math.min(...b.nodes.map((n) => n.y));
+    const w = Math.max(...b.nodes.map((n) => n.x + n.width)) - x;
+    const h = Math.max(...b.nodes.map((n) => n.y + n.height)) - y;
+    const zoom = Math.max(0.05, Math.min(1.4, (innerWidth - 96) / w, (innerHeight - 210) / h));
+    setCam({ zoom, x: innerWidth / 2 - (x + w / 2) * zoom, y: innerHeight / 2 - (y + h / 2) * zoom });
+  }
+
+  useEffect(() => {
+    if (board.nodes.length) fit(board);
+    const el = canvas.current!;
+    function wheel(e: WheelEvent) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey || e.deltaMode || Math.abs(e.deltaY) >= 80)
+        zoom(Math.exp(-e.deltaY * 0.003), { x: e.clientX, y: e.clientY });
+      else setCam((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }));
+    }
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  function add(node: BoardNode, connection?: BoardEdge) {
+    if (connection) commit({ type: "create", node }, { type: "connect", edge: connection });
+    else commit({ type: "create", node });
+    choose();
+    select(node.id);
+    edit(node.id);
+    const right = cam.x + (node.x + node.width) * cam.zoom;
+    const bottom = cam.y + (node.y + node.height) * cam.zoom;
+    const left = cam.x + node.x * cam.zoom,
+      top = cam.y + node.y * cam.zoom;
+    const dx = Math.max(0, right - innerWidth + 55) + Math.min(0, left - 55);
+    const dy = Math.max(0, bottom - innerHeight + 118) + Math.min(0, top - 110);
+    if (dx || dy) setCam((c) => ({ ...c, x: c.x - dx, y: c.y - dy }));
+  }
+
+  function extend(
+    source: BoardNode,
+    side: Side,
+    end?: Point,
+    type = source.type,
+    route: BoardEdge["route"] = "bent",
+  ) {
+    const v = vectors[side],
+      width = source.width,
+      height = source.height;
+    const p = end ?? anchor(source, side, 96);
+    const destination = { x: p.x + (v.x * width) / 2, y: p.y + (v.y * height) / 2 };
+    if (!end) {
+      for (let i = 0; i < nodes.length && over(destination, source.id); i++) {
+        destination.x += v.x * (width + 96);
+        destination.y += v.y * (height + 96);
+      }
+    }
+    const node = { ...makeNode(type, destination, width, height), fill: source.fill };
+    add(node, makeEdge(source.id, side, node.id, opposite[side], route));
+  }
+
+  function label(item: BoardNode | BoardEdge) {
+    if (editing !== item.id) return item.label;
+    return (
+      <LabelEditor
+        key={item.id}
+        value={item.label}
+        onFinish={(text, next) => {
+          if (text !== item.label) commit({ type: "label", id: item.id, label: text });
+          edit("");
+          if (next && "width" in item) extend(item, "right");
+        }}
+      />
+    );
+  }
+
+  async function open(blank = false) {
+    const next = await doc.open(blank);
+    if (next) {
+      choose();
+      fit(next);
+    }
+  }
+
+  function remove() {
+    if (selected) commit({ type: "delete", id: selected });
+    choose();
+  }
+
+  useEffect(() => {
+    function down(e: KeyboardEvent) {
+      if (e.isComposing) return;
+      const k = e.key.toLowerCase();
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        if ((e.ctrlKey || e.metaKey) && k === "s") {
+          e.preventDefault();
+          e.target.blur();
+          void doc.save();
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (["s", "o", "z", "y"].includes(k)) e.preventDefault();
+        if (k === "s") void doc.save();
+        if (k === "o") void open();
+        if (k === "z" || k === "y") {
+          choose();
+          doc.history(k === "y" || e.shiftKey);
+        }
+        if (k === "enter" && active) extend(active, "right");
+        return;
+      }
+      if (e.altKey) return;
+      if (k === "escape") choose();
+      if (k === "?") setHelp(!help);
+      if (k === "!" || (e.code === "Digit1" && e.shiftKey)) fit();
+      if (k === " " && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        setSpace(true);
+      }
+      if (k === "enter" && selected && !(e.target instanceof HTMLButtonElement)) edit(selected);
+      if (k === "delete" || k === "backspace") remove();
+      const match = tools.find((t) => t[3].toLowerCase() === k);
+      if (match) choose(match[0]);
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key === " ") setSpace(false);
+    };
+    const blur = () => {
+      setSpace(false);
+      setDrag(undefined);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  });
+
+  function begin(e: Pointer, node?: BoardNode, side?: Side, resize = false, reconnect?: BoardEdge) {
+    if (e.button !== 0 && e.button !== 1) return;
+    e.stopPropagation();
+    canvas.current?.focus({ preventScroll: true });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setPicker(undefined);
+    setHelp(false);
+    setShare(false);
+    const start = local(point(e), cam);
+    setPos(start);
+    if (space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
+    else if (node) {
+      select(reconnect?.id ?? node.id);
+      if (side || connecting)
+        setDrag({
+          kind: "connect",
+          node,
+          start,
+          side: side ?? nearest(node, start),
+          route: connecting ? tool : (reconnect?.route ?? "bent"),
+          reconnect,
+        });
+      else setDrag({ kind: resize ? "resize" : "move", start, node });
+    } else {
+      select("");
+      if (tool === "box" || tool === "diamond" || tool === "ellipse")
+        setDrag({ kind: "create", start, shape: tool });
+    }
+  }
+
+  function move(e: Pointer) {
+    if (!drag) return;
+    if (drag.kind === "pan") {
+      const d = difference(point(e), drag.start);
+      setCam({ ...drag.origin, x: drag.origin.x + d.x, y: drag.origin.y + d.y });
+    } else setPos(local(point(e), cam));
+  }
+
+  function finish(e: Pointer) {
+    if (!drag) return;
+    setDrag(undefined);
+    const end = local(point(e), cam);
+    const { x, y } = difference(end, drag.start);
+    const moved = Math.hypot(x, y) * cam.zoom > 4;
+    if (drag.kind === "create") {
+      const node = moved
+        ? makeNode(
+            drag.shape,
+            { x: end.x - x / 2, y: end.y - y / 2 },
+            Math.max(64, Math.abs(x)),
+            Math.max(44, Math.abs(y)),
+          )
+        : makeNode(drag.shape, end);
+      add(node);
+    }
+    if (drag.kind === "connect") {
+      const { node, side, route, reconnect } = drag;
+      const hit = over(end, node.id);
+      if (hit) {
+        const toSide = nearest(hit, end);
+        if (reconnect)
+          commit({
+            type: "updateEdge",
+            id: reconnect.id,
+            patch: node.id === reconnect.from ? { to: hit.id, toSide } : { from: hit.id, fromSide: toSide },
+          });
+        else {
+          const edge = makeEdge(node.id, side, hit.id, toSide, route);
+          commit({ type: "connect", edge });
+          select(edge.id);
+        }
+        setTool("select");
+      } else if (!reconnect) {
+        if (!moved) extend(node, side, undefined, node.type, route);
+        else setPicker({ source: node, side, end, route });
+      }
+    }
+    if (drag.kind === "move" && moved)
+      commit({ type: "move", id: drag.node.id, x: drag.node.x + x, y: drag.node.y + y });
+    if (drag.kind === "resize" && moved)
+      commit({
+        type: "updateNode",
+        id: drag.node.id,
+        patch: { width: Math.max(64, drag.node.width + x), height: Math.max(44, drag.node.height + y) },
+      });
+  }
+
+  const pending = drag?.kind === "connect" ? { source: drag.node, side: drag.side, end: pos } : picker;
+  const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
+  const menuPos = active ? screen(anchor(active, "top")) : undefined;
+  return (
+    <main className="jam">
+      <div
+        ref={canvas}
+        className="canvas"
+        tabIndex={0}
+        aria-label="Drawing canvas"
+        data-mode={space ? "hand" : tool}
+        style={{
+          backgroundPosition: cam.x + "px " + cam.y + "px",
+          backgroundSize: 20 * cam.zoom + "px " + 20 * cam.zoom + "px",
+        }}
+        onPointerDown={(e) => begin(e)}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={() => setDrag(undefined)}
+        onDoubleClick={(e) => {
+          if (e.target === canvas.current && tool === "select") add(makeNode("box", local(point(e), cam)));
+        }}
+      >
+        <div
+          className="world"
+          style={{ transform: "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.zoom + ")" }}
+        >
+          <svg className="wires" width="1" height="1">
+            <defs>
+              <marker
+                id="arrow"
+                refX="8"
+                refY="5"
+                markerWidth="10"
+                markerHeight="10"
+                orient="auto"
+                markerUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M1 1 L8 5 L1 9"
+                  stroke="#474557"
+                  fill="none"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </marker>
+            </defs>
+            {board.edges.map((link) => {
+              const a = anchor(byId.get(link.from)!, link.fromSide, 2);
+              const b = anchor(byId.get(link.to)!, link.toSide, 4);
+              const path = edgePath(link, a, b);
+              const chosen = link.id === selected;
+              return (
+                <g key={link.id} className={chosen ? "chosen" : ""}>
+                  <path d={path.d} className="line" markerEnd="url(#arrow)" />
+                  <path
+                    aria-label={"Connector " + link.label}
+                    className="hit"
+                    d={path.d}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      canvas.current?.focus();
+                      select(link.id);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      edit(link.id);
+                    }}
+                  />
+                  {chosen &&
+                    !editing &&
+                    [a, b].map((p, i) => (
+                      <circle
+                        key={i}
+                        cx={p.x}
+                        cy={p.y}
+                        r={6}
+                        className="end"
+                        onPointerDown={(e) =>
+                          begin(
+                            e,
+                            byId.get(i ? link.from : link.to),
+                            i ? link.fromSide : link.toSide,
+                            false,
+                            link,
+                          )
+                        }
+                      />
+                    ))}
+                </g>
+              );
+            })}
+            {pending && (
+              <path
+                className="line preview"
+                markerEnd="url(#arrow)"
+                d={
+                  "M " +
+                  anchor(pending.source, pending.side).x +
+                  " " +
+                  anchor(pending.source, pending.side).y +
+                  " L " +
+                  pending.end.x +
+                  " " +
+                  pending.end.y
+                }
+              />
+            )}
+          </svg>
+          {nodes.map((node) => (
+            <div
+              key={node.id}
+              role="button"
+              tabIndex={0}
+              aria-label={node.label || "Empty " + node.type}
+              className={
+                "shape " +
+                node.type +
+                (node.id === selected ? " selected" : "") +
+                (target?.id === node.id ? " target" : "")
+              }
+              style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+              onFocus={(e) => {
+                if (e.target === e.currentTarget) select(node.id);
+              }}
+              onPointerDown={(e) => begin(e, node)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                edit(node.id);
+              }}
+            >
+              <svg
+                width="100%"
+                height="100%"
+                className="outline"
+                viewBox={"0 0 " + node.width + " " + node.height}
+                fill={/^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff"}
+              >
+                {node.type === "ellipse" ? (
+                  <ellipse cx="50%" cy="50%" rx="50%" ry="50%" />
+                ) : node.type === "diamond" ? (
+                  <polygon
+                    points={[
+                      node.width / 2,
+                      0,
+                      node.width,
+                      node.height / 2,
+                      node.width / 2,
+                      node.height,
+                      0,
+                      node.height / 2,
+                    ].join(" ")}
+                  />
+                ) : (
+                  <rect width="100%" height="100%" rx="8" />
+                )}
+              </svg>
+              <div className="caption">{label(node)}</div>
+              {selected === node.id && !picker && (
+                <>
+                  {sides.map((side) => (
+                    <button
+                      key={side}
+                      className={"port " + side}
+                      title={"Connect " + side}
+                      aria-label={"Connect " + side}
+                      onPointerDown={(e) => begin(e, node, side)}
+                      onClick={(e) => {
+                        if (!e.detail) extend(node, side);
+                      }}
+                    >
+                      <Plus size={13} />
+                    </button>
+                  ))}
+                  <span className="resize" onPointerDown={(e) => begin(e, node, undefined, true)} />
+                </>
+              )}
+            </div>
+          ))}
+          {board.edges
+            .filter((e) => e.label || e.id === editing)
+            .map((e) => {
+              const p = edgePath(
+                e,
+                anchor(byId.get(e.from)!, e.fromSide, 2),
+                anchor(byId.get(e.to)!, e.toSide, 4),
+              );
+              return (
+                <div
+                  key={e.id}
+                  className="edge-label"
+                  style={{ left: p.x, top: p.y }}
+                  onPointerDown={(ev) => {
+                    ev.stopPropagation();
+                    select(e.id);
+                  }}
+                  onDoubleClick={() => edit(e.id)}
+                >
+                  {label(e)}
+                </div>
+              );
+            })}
+          {drag?.kind === "create" && (
+            <div
+              className="ghost"
+              style={{
+                left: Math.min(drag.start.x, pos.x),
+                top: Math.min(drag.start.y, pos.y),
+                width: Math.abs(delta.x),
+                height: Math.abs(delta.y),
+              }}
+            />
+          )}
+        </div>
+      </div>
+      <header className="surface filebar" data-tauri-drag-region="">
+        <span className="brand">
+          <Waypoints size={21} />
+          Vic Jam
+        </span>
+        <input
+          key={board.id + board.title}
+          aria-label="Board title"
+          defaultValue={board.title}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          onBlur={(e) => {
+            const title = e.target.value.trim() || "Untitled";
+            if (title !== board.title) commit({ type: "title", title });
+          }}
+        />
+        <button title="New board" aria-label="New board" onClick={() => open(true)}>
+          <Plus />
+        </button>
+        <button title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
+          <FolderOpen /> <span>Open</span>
+        </button>
+        <button
+          className="primary"
+          title="Save a portable JSON copy"
+          aria-label="Save JSON"
+          onClick={doc.save}
+        >
+          <Download /> <span>Save</span>
+        </button>
+      </header>
+      <div className="status">
+        <span role="status">{doc.status}</span>
+        <button aria-expanded={share} onClick={() => setShare(!share)}>
+          Share a copy
+        </button>
+      </div>
+      {share && (
+        <aside className="surface share">
+          <strong>Share an editable file</strong>
+          <p>
+            Send the saved JSON file to a reviewer. They can use Open to edit their own copy. Changes won’t
+            sync.
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              setShare(false);
+              void doc.save();
+            }}
+          >
+            Save a copy
+          </button>
+        </aside>
+      )}
+      {!nodes.length && !drag && tool === "select" && (
+        <div className="welcome">
+          <div className="sample">
+            <span />
+            <ArrowUpRight />
+            <span />
+          </div>
+          <h1>Start a diagram</h1>
+          <p>
+            Double-click anywhere to add a box, or press <kbd>R</kbd>.
+          </p>
+          <button className="primary" onClick={() => add(makeNode("box", local(center(), cam)))}>
+            <Plus />
+            Add a box
+          </button>
+        </div>
+      )}
+      {active && menuPos && !editing && !drag && !picker && (
+        <div
+          className="surface colors"
+          style={{
+            left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
+            top: Math.max(innerWidth < 980 ? 115 : 80, menuPos.top - 77),
+          }}
+        >
+          {colors.map((fill) => (
+            <button
+              aria-label={"Fill " + fill}
+              key={fill}
+              style={{ background: fill }}
+              onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
+            >
+              {fill === active.fill && <Check size={12} />}
+            </button>
+          ))}
+          <button title="Delete" aria-label="Delete" onClick={remove}>
+            <Trash2 />
+          </button>
+        </div>
+      )}
+      {edge && !editing && !drag && (
+        <div className="surface edge-menu">
+          <button onClick={() => edit(edge.id)}>Edit label</button>
+          <button
+            onClick={() =>
+              commit({
+                type: "updateEdge",
+                id: edge.id,
+                patch: { route: edge.route === "bent" ? "straight" : "bent" },
+              })
+            }
+          >
+            {edge.route === "bent" ? "Straight" : "Bent"}
+          </button>
+          <button onClick={remove} aria-label="Delete">
+            <Trash2 />
+          </button>
+        </div>
+      )}
+      {picker && (
+        <div
+          className="surface picker"
+          style={{
+            left: Math.min(innerWidth - 155, Math.max(5, screen(picker.end).left - 70)),
+            top: Math.min(innerHeight - 65, Math.max(5, screen(picker.end).top + 8)),
+          }}
+        >
+          {tools.slice(2, 5).map(([kind, Icon, name]) => (
+            <button
+              key={kind}
+              title={name}
+              aria-label={"Add " + name}
+              onClick={() => extend(picker.source, picker.side, picker.end, kind as Shape, picker.route)}
+            >
+              <Icon />
+            </button>
+          ))}
+        </div>
+      )}
+      {doc.error && (
+        <div role="alert" className="surface error">
+          {doc.error}
+          <button aria-label="Dismiss" onClick={() => doc.setError("")}>
+            <X />
+          </button>
+        </div>
+      )}
+      <div className="surface undo">
+        <button
+          aria-label="Undo"
+          title="Undo"
+          disabled={!doc.canUndo}
+          onClick={() => {
+            choose();
+            doc.history();
+          }}
+        >
+          <Undo2 />
+        </button>
+        <button
+          aria-label="Redo"
+          title="Redo"
+          disabled={!doc.canRedo}
+          onClick={() => {
+            choose();
+            doc.history(true);
+          }}
+        >
+          <Redo2 />
+        </button>
+      </div>
+      <nav aria-label="Drawing tools" className="surface tools">
+        {tools.map(([id, Icon, name, key]) => (
+          <button
+            key={id}
+            aria-label={name}
+            title={name + " (" + key + ")"}
+            aria-pressed={id === tool}
+            onClick={() => choose(id)}
+          >
+            <Icon />
+            <small>{key}</small>
+          </button>
+        ))}
+      </nav>
+      <div className="surface zoom">
+        <button aria-label="Zoom out" onClick={() => zoom(0.8)}>
+          <Minus />
+        </button>
+        <button title="Reset zoom" onClick={() => zoom(1 / cam.zoom)}>
+          {Math.round(cam.zoom * 100)}%
+        </button>
+        <button aria-label="Zoom in" onClick={() => zoom(1.25)}>
+          <Plus />
+        </button>
+        <button aria-label="Fit board" title="Fit board" onClick={() => fit()}>
+          <Maximize />
+        </button>
+        <button aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
+          ?
+        </button>
+      </div>
+      {help && (
+        <aside className="surface help">
+          <strong>Drawing shortcuts</strong>
+          <p>R · Box &nbsp; O · Ellipse &nbsp; D · Decision</p>
+          <p>X · Bent arrow &nbsp; L · Straight arrow</p>
+          <p>Drag a + to connect. Click it to extend.</p>
+          <p>Enter · Edit label &nbsp; Shift+Enter · New line</p>
+          <p>Ctrl / ⌘ + Enter · Add connected box</p>
+          <p>Space + drag · Pan &nbsp; Shift+1 · Fit</p>
+          <p>Save downloads editable JSON. Local drafts stay in this browser or desktop profile.</p>
+        </aside>
+      )}
+    </main>
+  );
+}

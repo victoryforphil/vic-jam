@@ -2,7 +2,11 @@
 
 Personal drawing / story boarding tool for planning and reviewing visual requests for comments (RFCs).
 
-This checkout runs the **Signal Deck demo** under the Vic Jam app identity. Its synthetic telemetry exercises the same React build through Tauri IPC and a local Rust HTTP gateway. The board, cloud service and editing features are planned.
+Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or drag a **+** to an existing shape or open space. Double-click a connector to label it. **Shift + 1** fits the diagram.
+
+**Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Keep a file backup before switching profiles or clearing site data. Copies are independent.
+
+![A visual RFC with connected services and a labeled request](docs/verification/board.png)
 
 - [Human Requests](docs/human-requests.md) records the product scope and priority order.
 - [Product feedback](docs/feedback.md) carries field feedback across generations.
@@ -47,9 +51,10 @@ The gateway serves `app/dist` and `/api` at `http://127.0.0.1:8787`. `BRIDGE_BIN
 
 | Path | Role |
 | --- | --- |
+| `app/src/board` | Shared editor, geometry, file handling and versioned document |
 | `crates/bridge-core` | Versioned Rust data and application behavior shared by both runtime paths |
 | `crates/gateway` | Axum server with `GET /api/health`, `GET /api/snapshot` and same-origin static serving |
-| `app/src-tauri` | Native shell and the `bridge_snapshot` command |
+| `app/src-tauri` | Native shell, Save/Open dialogs and demo bridge |
 | `app/src/bridge.ts` | Transport selection and shared response validation |
 | `app/src/components/instrument` | Shared React source installed by the Instrument UI shadcn registry |
 | `.agent/skills` | Agent workflows for the bridge, desktop, Compose and workspace UI |
