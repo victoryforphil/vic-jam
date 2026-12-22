@@ -8,6 +8,17 @@
 .share-row > svg { color:#9ad5ff }
 .share-file { border-top:1px solid var(--iu-line-control); margin-top:14px; padding-top:10px }
 .share input { width:100%; padding:5px }
+.jam .share .share-section { color:var(--iu-text-1) }
+.share-section strong { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.jam .share-target { border-bottom:1px solid var(--iu-line-control); margin-bottom:12px; padding-bottom:12px }
+.jam .share .share-target p:first-child { margin-top:0 }
+.jam .share .share-target [role=status] { margin-bottom:0 }
+.jam .link-target { top:62px; left:50%; transform:translateX(-50%); z-index:2; max-width:calc(100vw - 24px) }
+.link-target p { margin:0; padding:4px 8px; line-height:1.4 }
+.link-target .iu-button { flex-shrink:0 }
+.link-target .iu-button:first-child { min-width:0; flex-shrink:1 }
+.link-target .iu-button-label { min-width:0 }
+.link-target .iu-button-label span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .jam .share [role=alert] { color:var(--iu-state-warning) }
 .jam .share [role=status] { color:var(--iu-text-1) }
 .review-title { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
