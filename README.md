@@ -21,7 +21,15 @@ Select a shape and choose the multicolor swatch beside the presets to [pick a cu
 
 ![Night appearance and grid](docs/verification/board-dark.png)
 
-[Phone-width view](docs/verification/board-narrow.png) · [Tauri day](docs/verification/board-native.png) · [Tauri night](docs/verification/board-native-dark.png) · [Zoomed-out grid](docs/verification/board-grid.png)
+The charcoal canvas uses gray dots and connectors. Changing appearance keeps the diagram’s original colors.
+
+| Client | Light | Dark |
+| --- | --- | --- |
+| Browser at phone width | [Light](docs/verification/board-narrow.png) | [Dark](docs/verification/board-narrow-dark.png) |
+| Tauri desktop | [Light](docs/verification/board-native.png) | [Dark](docs/verification/board-native-dark.png) |
+| Tauri at minimum width | [Light](docs/verification/board-native-narrow.png) | [Dark](docs/verification/board-native-narrow-dark.png) |
+
+[Zoomed-out grid after panning](docs/verification/board-grid.png)
 </details>
 
 
