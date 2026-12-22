@@ -48,8 +48,9 @@ import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { ContextMenu } from "./context-menu";
-import { downloadFile } from "./files";
+import { downloadFile, fileName } from "./files";
 import { exportGraph } from "./graph-export";
+import { exportSvg, svgLabel } from "./svg-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -303,6 +304,15 @@ export function Editor({ review }: { review?: Board }) {
     }
   }
 
+  async function saveSvg(section: BoardNode) {
+    try {
+      const svg = await exportSvg(board, section.id);
+      await downloadFile(fileName(svgLabel(section.label) || "Section", ".svg"), svg);
+    } catch (error) {
+      if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
+    }
+  }
+
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -313,6 +323,7 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
       { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
