@@ -12,6 +12,16 @@ test("handles stay centered after a resize and reconnect to the nearest side", (
   }
 });
 
+test("a same-side reconnect keeps the bend and label outside both nodes", () => {
+  const from = makeNode("box", { x: 0, y: 0 });
+  const to = makeNode("box", { x: 100, y: 200 });
+  const edge = makeEdge(from.id, "right", to.id, "right", "bent");
+  const path = edgePath(edge, anchor(from, "right"), anchor(to, "right"));
+  assert.ok(path.x > to.x + to.width);
+  assert.equal(path.y, 100);
+  assert.equal(path.d, `M 84 0 H ${path.x} V 200 L 184 200`);
+});
+
 test("the connected shape and its labeled path survive a move and disappear together on delete", () => {
   const source = makeNode("box", { x: 0, y: 0 });
   const target = makeNode("diamond", { x: 300, y: 0 });
