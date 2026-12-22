@@ -43,19 +43,30 @@ pub async fn open_board_file(app: tauri::AppHandle) -> Result<Option<String>, St
         .map_err(|err| format!("Cannot open board: {err}"))
 }
 
+fn save_filter(name: &str, bytes: usize) -> Result<(&'static str, &'static str), String> {
+    if name.contains(['/', '\\']) {
+        return Err("Invalid file name.".into());
+    }
+    match Path::new(name).extension().and_then(|s| s.to_str()) {
+        Some("json") if bytes <= MAX_BYTES => Ok(("Vic Jam", "json")),
+        // SVG embeds the board's local PNGs as base64, unlike editable JSON.
+        Some("svg") if bytes <= 128 * 1024 * 1024 => Ok(("SVG image", "svg")),
+        Some("svg") => Err("SVG files are limited to 128 MiB.".into()),
+        _ => Err("Invalid board name or file size.".into()),
+    }
+}
+
 #[tauri::command]
 pub async fn save_board_file(
     app: tauri::AppHandle,
     name: String,
     contents: String,
 ) -> Result<bool, String> {
-    if contents.len() > MAX_BYTES || name.contains(['/', '\\']) || !name.ends_with(".json") {
-        return Err("Invalid board name or file size.".into());
-    }
+    let (label, extension) = save_filter(&name, contents.len())?;
     let Some(file) = app
         .dialog()
         .file()
-        .add_filter("Vic Jam", &["json"])
+        .add_filter(label, &[extension])
         .set_file_name(name)
         .blocking_save_file()
     else {
@@ -69,6 +80,17 @@ pub async fn save_board_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn svg_filter_accepts_embedded_images_without_relaxing_board_limits() {
+        assert_eq!(save_filter("图.svg", MAX_BYTES + 1).unwrap().1, "svg");
+        assert_eq!(save_filter("plan.json", MAX_BYTES).unwrap().1, "json");
+        assert!(save_filter("plan.json", MAX_BYTES + 1).is_err());
+        assert!(save_filter("plan.svg", 128 * 1024 * 1024 + 1).is_err());
+        for name in ["../plan.svg", "dir\\plan.svg", "plan.svg.html"] {
+            assert!(save_filter(name, 10).is_err());
+        }
+    }
 
     #[test]
     fn replaces_json_and_reads_unicode() {
