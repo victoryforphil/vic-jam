@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyBatch, createBoard, undoBatch, validateBoard } from "./model.ts";
-import type { Board, BoardEdge, BoardNode, Edit, EditBatch } from "./model.ts";
+import type { Board, BoardEdge, BoardNode, Edit, EditBatch, Label } from "./model.ts";
 
 const gateway: BoardNode = {
   id: "gateway", type: "box", x: -64, y: 50, width: 120, height: 90, label: "Gateway",
@@ -30,6 +30,39 @@ test("version 1 round trips absolute coordinates, identity, labels and side anch
   assert.deepEqual(restored, document);
   assert.equal(JSON.stringify(restored), json);
   assert.notEqual(createBoard().id, createBoard().id);
+});
+
+test("mixed label runs survive edits, JSON and undo on nodes and connectors", () => {
+  const patch: Label = {
+    label: "Gate\n入口 🚦",
+    runs: [
+      { text: "Gate", marks: ["Bold", "Underline"], fontSize: 24 },
+      { text: "\n入口 ", typeface: "Bookish" },
+      { text: "🚦", href: "https://example.org/jobs", code: true },
+    ],
+  };
+  const before = run(fixture(), { type: "updateNode", id: gateway.id, patch }, { type: "updateEdge", id: arrow.id, patch });
+  assert.deepEqual(before.nodes[0].runs, patch.runs);
+  assert.deepEqual(before.edges[0].runs, patch.runs);
+  assert.deepEqual(validateBoard(JSON.parse(JSON.stringify(before))), before);
+  const moved = run(before, { type: "move", id: gateway.id, x: 42, y: 0 });
+  assert.deepEqual(moved.nodes[0].runs, patch.runs);
+  const plain = run(moved, { type: "label", id: arrow.id, label: "GET" });
+  assert.equal(plain.edges[0].runs, undefined);
+  assert.deepEqual(undoBatch(plain, moved).edges[0], before.edges[0]);
+});
+
+test("reject untrusted links, invalid styles and runs that disagree with plain text", () => {
+  const board = fixture();
+  for (const href of ["javascript:alert(1)", "data:text/html,foo", "https://a:b@example.org", "//example.org",
+    "https://", "https://example.org\n", "https:\\\\evil.org", "file:///etc/passwd", 42]) {
+    assert.throws(() => validateBoard({ ...board, edges: [{ ...arrow, runs: [{ text: "POST", href }] }] }), /href/);
+  }
+  for (const runs of [null, [], [{ text: "" }], [{ text: "Gate" }], [{ text: "Gateway!" }],
+    ...[{ fontSize: 257 }, { typeface: "Arial" }, { code: "true" }, { marks: ["Italic", "Italic"] }, { html: "<b>" }]
+      .map(style => [{ text: "Gateway", ...style }])]) {
+    assert.throws(() => validateBoard({ ...board, nodes: [{ ...gateway, runs }, worker] }), /runs/);
+  }
 });
 
 test("rejects unsupported versions, transient fields and malformed records", () => {
