@@ -111,3 +111,27 @@ test("nested sections reject cycles and preserve child geometry on ungroup", () 
   assert.deepEqual(ungrouped.edges, [arrow]);
   assert.deepEqual(run(ungrouped, { type: "delete", id: "outer" }), { ...fixture(), revision: 4 });
 });
+
+test("whole-label styles survive edits and portable JSON without changing the text", () => {
+  const before = fixture();
+  const formatted = run(before,
+    {type:"updateNode",id:gateway.id,patch:{marks:["Bold","Uppercase"]}},
+    {type:"updateEdge",id:arrow.id,patch:{marks:["Italic","Strikethrough","Underline"]}},
+    {type:"label",id:gateway.id,label:"Web client"},
+  );
+  assert.deepEqual(validateBoard(JSON.parse(JSON.stringify(formatted))), formatted);
+  assert.equal(formatted.nodes[0].label, "Web client");
+  assert.deepEqual(formatted.nodes[0].marks, ["Bold","Uppercase"]);
+  assert.deepEqual(formatted.edges[0].marks, ["Italic","Strikethrough","Underline"]);
+  assert.deepEqual(undoBatch(formatted,before),{...before, revision: formatted.revision + 1});
+  assert.equal(run(formatted,{type:"updateEdge",id:arrow.id,patch:{marks:[]}}).edges[0].marks,undefined);
+});
+
+test("invalid styles are rejected without mutating unstyled boards", () => {
+  const board = fixture();
+  for (const marks of ["Bold", ["Bold","Bold"], ["unknown"], [false], null]) {
+    assert.throws(() => validateBoard({...board,nodes:[{...gateway,marks},worker]}), /marks/);
+    assert.throws(() => validateBoard({...board,edges:[{...arrow,marks}]}), /marks/);
+  }
+  assert.deepEqual(validateBoard(board),board);
+});

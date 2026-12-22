@@ -1,3 +1,7 @@
+import { Button } from "../components/instrument/button";
+import { Toolbar } from "../components/instrument/toolbar";
+import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
+import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
@@ -10,14 +14,13 @@ import {
   Maximize,
   Minus,
   MousePointer2,
-  Plus,
+  Share2,
   Redo2,
   Square,
   Trash2,
   Undo2,
   Waypoints,
   Workflow,
-  X,
 } from "lucide-react";
 import {
   anchor,
@@ -30,9 +33,10 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark } from "./model";
 import { useDocument } from "./use-document";
 import { LabelEditor } from "./label-editor";
+import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 
 const tools = [
@@ -96,6 +100,15 @@ export function Editor() {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = byId.get(selected);
   const edge = board.edges.find((e) => e.id === selected);
+  const formatTarget = active ?? edge;
+  function toggleFormat(mark: LabelMark) {
+    if (!formatTarget) return;
+    const before = formatTarget.marks ?? [];
+    const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
+    if (active) commit({ type: "updateNode", id: active.id, patch: { marks } });
+    else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
+  }
+
   const connecting = tool === "straight" || tool === "bent";
   const over = (p: Point, except: string) =>
     [...nodes]
@@ -218,7 +231,13 @@ export function Editor() {
 
   useEffect(() => {
     function down(e: KeyboardEvent) {
-      if (e.isComposing) return;
+      if (e.isComposing || e.defaultPrevented) return;
+      const mark = markShortcut(e);
+      if (mark && formatTarget && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        if (!e.repeat) toggleFormat(mark);
+        return;
+      }
       const k = e.key.toLowerCase();
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         if ((e.ctrlKey || e.metaKey) && k === "s") {
@@ -358,6 +377,7 @@ export function Editor() {
 
   const pending = drag?.kind === "connect" ? { source: drag.node, side: drag.side, end: pos } : picker;
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
+  const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const menuPos = active ? screen(anchor(active, "top")) : undefined;
   return (
     <main className="jam">
@@ -369,7 +389,7 @@ export function Editor() {
         data-mode={space ? "hand" : tool}
         style={{
           backgroundPosition: cam.x + "px " + cam.y + "px",
-          backgroundSize: 20 * cam.zoom + "px " + 20 * cam.zoom + "px",
+          backgroundSize: grid + "px " + grid + "px",
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
@@ -396,7 +416,7 @@ export function Editor() {
               >
                 <path
                   d="M1 1 L8 5 L1 9"
-                  stroke="#474557"
+                  stroke="var(--wire, #474557)"
                   fill="none"
                   strokeWidth="2"
                   strokeLinecap="round"
@@ -514,7 +534,9 @@ export function Editor() {
                   <rect width="100%" height="100%" rx="8" />
                 )}
               </svg>
-              <div className="caption">{label(node)}</div>
+              <div className="caption" data-format={node.marks?.join(" ")}>
+                {label(node)}
+              </div>
               {selected === node.id && !picker && (
                 <>
                   {sides.map((side) => (
@@ -528,7 +550,7 @@ export function Editor() {
                         if (!e.detail) extend(node, side);
                       }}
                     >
-                      <Plus size={13} />
+                      <Plus width={13} height={13} />
                     </button>
                   ))}
                   <span className="resize" onPointerDown={(e) => begin(e, node, undefined, true)} />
@@ -548,6 +570,7 @@ export function Editor() {
                 <div
                   key={e.id}
                   className="edge-label"
+                  data-format={e.marks?.join(" ")}
                   style={{ left: p.x, top: p.y }}
                   onPointerDown={(ev) => {
                     ev.stopPropagation();
@@ -590,27 +613,26 @@ export function Editor() {
             if (title !== board.title) commit({ type: "title", title });
           }}
         />
-        <button title="New board" aria-label="New board" onClick={() => open(true)}>
+        <Button variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
           <Plus />
-        </button>
-        <button title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
+        </Button>
+        <Button variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
           <FolderOpen /> <span>Open</span>
-        </button>
-        <button
-          className="primary"
-          title="Save a portable JSON copy"
-          aria-label="Save JSON"
-          onClick={doc.save}
-        >
+        </Button>
+        <Button variant="primary" title="Save a portable JSON copy" aria-label="Save JSON" onClick={doc.save}>
           <Download /> <span>Save</span>
-        </button>
+        </Button>
+        <Button
+          variant="ghost"
+          aria-label="Share a copy"
+          title="Share a copy"
+          aria-expanded={share}
+          onClick={() => setShare(!share)}
+        >
+          <Share2 />
+          <span>Share</span>
+        </Button>
       </header>
-      <div className="status">
-        <span role="status">{doc.status}</span>
-        <button aria-expanded={share} onClick={() => setShare(!share)}>
-          Share a copy
-        </button>
-      </div>
       {share && (
         <aside className="surface share">
           <strong>Share an editable file</strong>
@@ -618,17 +640,27 @@ export function Editor() {
             Send the saved JSON file to a reviewer. They can use Open to edit their own copy. Changes won’t
             sync.
           </p>
-          <button
-            className="primary"
+          <Button
+            variant="primary"
             onClick={() => {
               setShare(false);
               void doc.save();
             }}
           >
             Save a copy
-          </button>
+          </Button>
         </aside>
       )}
+
+      <StatusBar end={<StatusBarSegment live>{doc.status}</StatusBarSegment>}>
+        <StatusBarSegment label="Tool">{tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
+        <StatusBarSegment label="Shapes" numeric>
+          {nodes.length}
+        </StatusBarSegment>
+        <StatusBarSegment label="Links" numeric hideBelow={720}>
+          {board.edges.length}
+        </StatusBarSegment>
+      </StatusBar>
       {!nodes.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
@@ -640,39 +672,46 @@ export function Editor() {
           <p>
             Double-click anywhere to add a box, or press <kbd>R</kbd>.
           </p>
-          <button className="primary" onClick={() => add(makeNode("box", local(center(), cam)))}>
+          <Button variant="primary" onClick={() => add(makeNode("box", local(center(), cam)))}>
             <Plus />
             Add a box
-          </button>
+          </Button>
         </div>
+      )}
+      {formatTarget && !drag && !picker && (
+        <FormatToolbar marks={formatTarget.marks} onToggle={toggleFormat} />
       )}
       {active && menuPos && !editing && !drag && !picker && (
         <div
           className="surface colors"
           style={{
             left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
-            top: Math.max(innerWidth < 980 ? 115 : 80, menuPos.top - 77),
+            top: Math.max(112, menuPos.top - 77),
           }}
         >
           {colors.map((fill) => (
-            <button
+            <Button
+              variant="ghost"
               aria-label={"Fill " + fill}
               key={fill}
               style={{ background: fill }}
               onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
             >
               {fill === active.fill && <Check size={12} />}
-            </button>
+            </Button>
           ))}
-          <button title="Delete" aria-label="Delete" onClick={remove}>
+          <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
-          </button>
+          </Button>
         </div>
       )}
       {edge && !editing && !drag && (
         <div className="surface edge-menu">
-          <button onClick={() => edit(edge.id)}>Edit label</button>
-          <button
+          <Button variant="ghost" onClick={() => edit(edge.id)}>
+            Edit label
+          </Button>
+          <Button
+            variant="ghost"
             onClick={() =>
               commit({
                 type: "updateEdge",
@@ -682,10 +721,10 @@ export function Editor() {
             }
           >
             {edge.route === "bent" ? "Straight" : "Bent"}
-          </button>
-          <button onClick={remove} aria-label="Delete">
+          </Button>
+          <Button variant="ghost" onClick={remove} aria-label="Delete">
             <Trash2 />
-          </button>
+          </Button>
         </div>
       )}
       {picker && (
@@ -697,27 +736,29 @@ export function Editor() {
           }}
         >
           {tools.slice(2, 5).map(([kind, Icon, name]) => (
-            <button
+            <Button
+              variant="ghost"
               key={kind}
               title={name}
               aria-label={"Add " + name}
               onClick={() => extend(picker.source, picker.side, picker.end, kind as Shape, picker.route)}
             >
               <Icon />
-            </button>
+            </Button>
           ))}
         </div>
       )}
       {doc.error && (
         <div role="alert" className="surface error">
           {doc.error}
-          <button aria-label="Dismiss" onClick={() => doc.setError("")}>
+          <Button variant="ghost" aria-label="Dismiss" onClick={() => doc.setError("")}>
             <X />
-          </button>
+          </Button>
         </div>
       )}
-      <div className="surface undo">
-        <button
+      <Toolbar label="Undo" className="surface undo">
+        <Button
+          variant="ghost"
           aria-label="Undo"
           title="Undo"
           disabled={!doc.canUndo}
@@ -727,8 +768,9 @@ export function Editor() {
           }}
         >
           <Undo2 />
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
           aria-label="Redo"
           title="Redo"
           disabled={!doc.canRedo}
@@ -738,11 +780,12 @@ export function Editor() {
           }}
         >
           <Redo2 />
-        </button>
-      </div>
-      <nav aria-label="Drawing tools" className="surface tools">
+        </Button>
+      </Toolbar>
+      <Toolbar label="Drawing tools" className="surface tools">
         {tools.map(([id, Icon, name, key]) => (
-          <button
+          <Button
+            variant="ghost"
             key={id}
             aria-label={name}
             title={name + " (" + key + ")"}
@@ -751,26 +794,26 @@ export function Editor() {
           >
             <Icon />
             <small>{key}</small>
-          </button>
+          </Button>
         ))}
-      </nav>
-      <div className="surface zoom">
-        <button aria-label="Zoom out" onClick={() => zoom(0.8)}>
+      </Toolbar>
+      <Toolbar label="Zoom" className="surface zoom">
+        <Button variant="ghost" aria-label="Zoom out" onClick={() => zoom(0.8)}>
           <Minus />
-        </button>
-        <button title="Reset zoom" onClick={() => zoom(1 / cam.zoom)}>
+        </Button>
+        <Button variant="ghost" title="Reset zoom" onClick={() => zoom(1 / cam.zoom)}>
           {Math.round(cam.zoom * 100)}%
-        </button>
-        <button aria-label="Zoom in" onClick={() => zoom(1.25)}>
+        </Button>
+        <Button variant="ghost" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           <Plus />
-        </button>
-        <button aria-label="Fit board" title="Fit board" onClick={() => fit()}>
+        </Button>
+        <Button variant="ghost" aria-label="Fit board" title="Fit board" onClick={() => fit()}>
           <Maximize />
-        </button>
-        <button aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
+        </Button>
+        <Button variant="ghost" aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
           ?
-        </button>
-      </div>
+        </Button>
+      </Toolbar>
       {help && (
         <aside className="surface help">
           <strong>Drawing shortcuts</strong>
@@ -780,6 +823,7 @@ export function Editor() {
           <p>Enter · Edit label &nbsp; Shift+Enter · New line</p>
           <p>Ctrl / ⌘ + Enter · Add connected box</p>
           <p>Space + drag · Pan &nbsp; Shift+1 · Fit</p>
+          <p>Ctrl / ⌘ + B, I or U · Format label</p>
           <p>Save downloads editable JSON. Local drafts stay in this browser or desktop profile.</p>
         </aside>
       )}
