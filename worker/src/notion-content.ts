@@ -15,7 +15,7 @@ export async function notionRequest(path: string, authorization: string, body?: 
   const response = await fetch(notionApi + path, {
     method: body ? "POST" : "GET", body: body && JSON.stringify(body), redirect: "manual",
     headers: { Authorization: authorization, "Notion-Version": version, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(5_000),
+    signal: AbortSignal.timeout(3_000),
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -40,12 +40,16 @@ const supported = new Set([
 function plain(runs: NotionRun[]) { return runs.map(run => run.text).join(""); }
 
 export async function readNotionPage(page: string, token: string, includeBlocks: boolean): Promise<NotionPage> {
+  const deadline = Date.now() + 10_000;
   const get = (path: string) => notionRequest(path, "Bearer " + token);
-  const data = fields(await get(`/pages/${page}`));
-  if (data.object !== "page" || notionId(data.id) !== page || data.archived || data.in_trash) throw new NotionError(404);
+  async function pageDetails() {
+    const data = fields(await get(`/pages/${page}`));
+    if (data.object !== "page" || notionId(data.id) !== page || data.archived || data.in_trash) throw new NotionError(404);
+    return data;
+  }
+  const data = await pageDetails();
   const titleProperty = Object.values(fields(data.properties)).map(fields).find(property => property.type === "title");
-  let remaining = 160, requests = 18, characters = 60_000, limited = false;
-  const deadline = Date.now() + 12_000;
+  let remaining = 160, requests = 18, characters = 60_000, limited = false, checkRoot = false;
 
   function runs(value: unknown): NotionRun[] {
     if (!Array.isArray(value)) return [];
@@ -81,7 +85,10 @@ export async function readNotionPage(page: string, token: string, includeBlocks:
         list = fields(await get(`/blocks/${parent}/children?${query}`));
       } catch (error) {
         // A grant or root permission loss invalidates the whole result, including its title.
-        if (depth === 0 || !(error instanceof NotionError) || error.status === 401) throw error;
+        const status = error instanceof NotionError ? error.status : 503;
+        const denied = status === 403 || status === 404;
+        if (status === 401 || (depth === 0 && (denied || !blocks.length))) throw error;
+        if (denied) checkRoot = true;
         limited = true;
         break;
       }
@@ -113,6 +120,10 @@ export async function readNotionPage(page: string, token: string, includeBlocks:
 
   const title = plain(runs(titleProperty?.title)).slice(0, 300);
   const blocks = includeBlocks ? await tree(page, 0) : [];
+  if (checkRoot) {
+    if (Date.now() > deadline) throw new NotionError(503);
+    await pageDetails();
+  }
   function* lines(items: NotionBlock[]): Generator<string> {
     for (const block of items) {
       const line = plain(block.text).replace(/\s+/g, " ").trim();

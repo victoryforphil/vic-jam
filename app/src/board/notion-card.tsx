@@ -34,6 +34,7 @@ export function NotionCard({ node, scope, wait, onError }: {
         {page.limited && <p>Partial view</p>}
       </div>
     ) : !node.notion?.ref ? <p>Set source to link a Notion page.</p>
+      : wait ? <p role="status">Waiting for board sync…</p>
       : <NotionStatusView status={status} refresh={refresh} onError={onError} />}
   </div>;
 }

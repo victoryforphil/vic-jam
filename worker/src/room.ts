@@ -1,11 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
-import { applyBatch, imageIds, type Board } from "../../app/src/board/model.ts";
+import { applyBatch, imageIds, validateBoard, type Board } from "../../app/src/board/model.ts";
 import { matchesGrant } from "./auth.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
 import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
 type Snapshot = { owner: string; document: string; revision: number };
+const storedBoard = ({ document }: Snapshot) => validateBoard(JSON.parse(document));
 export type EditorAccess = string | { identity: string };
 
 // Older rooms store a bare grant hash. Only /edit can access rooms with this explicit mode.
@@ -30,7 +31,7 @@ export class BoardRoom extends DurableObject {
     const current = this.snapshot();
     if (current) {
       if (isLink(current.owner) !== isLink(owner) || !matchesGrant(current.owner, owner)) return denied;
-      if (isLink(owner)) return { status: 200, board: JSON.parse(current.document) };
+      if (isLink(owner)) return { status: 200, board: storedBoard(current) };
       if (current.document !== JSON.stringify(board)) return conflict;
       return { status: 200, board };
     }
@@ -51,7 +52,7 @@ export class BoardRoom extends DurableObject {
     const current = this.snapshot();
     if (!current) return typeof access === "string" ? denied : { status: 404, error: "Board not found." };
     if (!canEdit(current.owner, access)) return denied;
-    return { status: 200, board: JSON.parse(current.document) };
+    return { status: 200, board: storedBoard(current) };
   }
 
   // A separate table works for rooms created before review links existed.
@@ -63,7 +64,7 @@ export class BoardRoom extends DurableObject {
     sql.exec("CREATE TABLE IF NOT EXISTS viewer (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL)");
     if (viewer) sql.exec("INSERT OR REPLACE INTO viewer VALUES (1, ?)", viewer);
     else sql.exec("DELETE FROM viewer");
-    return { status: 200, board: JSON.parse(current.document) };
+    return { status: 200, board: storedBoard(current) };
   }
 
   private hasViewerGrant(grant: string) {
@@ -75,7 +76,7 @@ export class BoardRoom extends DurableObject {
 
   view(grant: string): Result {
     const current = this.hasViewerGrant(grant) && this.snapshot();
-    return current ? { status: 200, board: JSON.parse(current.document) } : denied;
+    return current ? { status: 200, board: storedBoard(current) } : denied;
   }
 
   canReadGraph(grant: string) {
@@ -202,7 +203,7 @@ export class BoardRoom extends DurableObject {
     ).toArray()[0];
     if (receipt) {
       if (receipt.fingerprint !== fingerprint) return conflict;
-      return { status: 200, board: isLink(current.owner) ? JSON.parse(current.document) : board };
+      return { status: 200, board: isLink(current.owner) ? storedBoard(current) : board };
     }
     if (baseRevision !== current.revision || board.revision <= baseRevision) return conflict;
 

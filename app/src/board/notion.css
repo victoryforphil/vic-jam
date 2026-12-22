@@ -4,7 +4,7 @@
 .notion-card > strong { flex: none; -webkit-line-clamp: 1 }
 .notion-card > div:not(.notion-card-scroll) > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
 .notion-card-scroll { flex: 1 1 auto; min-height: 18px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; user-select: text }
-.jam .world[data-review] .notion-card :is(button, .notion-card-scroll) { pointer-events: auto }
+.jam .world[data-review] .notion-card :is(button, .notion-card-scroll, .notion-card-scroll *) { pointer-events: auto }
 .notion-card-scroll:focus-visible, .notion-mode select:focus-visible, .notion-source-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
 .notion-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center }
 .jam .notion-card .notion-actions .iu-button { min-height: 20px; padding-inline: 4px; font-size: 11px }

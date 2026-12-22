@@ -16,7 +16,7 @@ const start = () => startWebRuntime({ origin, bindings: {
   NOTION_CLIENT_ID: "fixture-id", NOTION_CLIENT_SECRET: "fixture-secret", NOTION_KEY: secret,
   NOTION_REDIRECT_URI: origin + "/api/notion/callback",
 }, upstream: `
-  let revoked = false, expireAccess = false, exchangeCount = 0, refreshCount = 0;
+  let revoked = false, expireAccess = false, rateLimit = false, exchangeCount = 0, refreshCount = 0;
   const official = 'https://api.notion.com/v1';
   const page = ${JSON.stringify(page)};
   const rich = (text, extra = {}) => [{plain_text: text, ...extra}];
@@ -31,6 +31,7 @@ const start = () => startWebRuntime({ origin, bindings: {
     if (url.origin === 'https://fixture.test') {
       if (url.pathname === '/revoke') revoked = true;
       if (url.pathname === '/expire-access') expireAccess = true;
+      if (url.pathname === '/rate-limit') rateLimit = true;
       return Response.json({exchangeCount, refreshCount});
     }
     if (!request.url.startsWith(official + '/') || request.headers.get('Notion-Version') !== '2026-12-01') {
@@ -59,6 +60,7 @@ const start = () => startWebRuntime({ origin, bindings: {
     if (request.url === official + '/pages/' + page) return Response.json({object: 'page', id: page,
       url: 'https://www.notion.so/secret-slug?credential=secret', properties: {Name: {type:'title', title:rich('Synthetic private title')}}});
     if (url.pathname === '/v1/blocks/' + page + '/children') {
+      if (rateLimit && url.searchParams.has('start_cursor')) return Response.json({}, {status:429});
       if (url.searchParams.get('start_cursor') === 'fixture-next') return Response.json({has_more:false, results:[
         block('${unknown}', 'future_widget', {file:{url:'https://example.invalid/file?signature=synthetic-secret'}}, true),
         block('5'.repeat(32), 'child_page', {title:'Unrelated private title'}, true),
@@ -180,8 +182,10 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
   const edit = resized(card, { x: 40, y: 60 }, "se");
   const resizedBoard = applyBatch(next, { baseRevision: 1, edits: [{ type: "updateNode", id: card.id, patch: edit }] });
   const portable = serializeBoardText(resizedBoard);
-  assert.equal(parseBoardText(portable, validateBoard).nodes[2].height, 204);
-  assert.equal(parseBoardText(portable, validateBoard).nodes[2].notion?.mode, "full");
+  const reopened = parseBoardText(portable, validateBoard).nodes[2];
+  assert.equal(reopened.height, 204);
+  assert.equal(reopened.notion?.mode, "full");
+  assert.equal((await api("read", alice, { ref: reopened.notion?.ref, mode: reopened.notion?.mode }, readerA)).status, 200);
   assert.doesNotMatch(portable, new RegExp(`${page}|Private-slug|fixture-access|trailing text|Synthetic private title`));
   const svg = await exportSvg(resizedBoard, section.id);
   assert.match(svg, /\[Notion page\]/);
@@ -203,6 +207,21 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
   assert.equal((await call(route + "/viewer", alice, { method: "DELETE", bearer: owner })).status, 200);
   assert.equal((await call("/api/notion/read", alice, { bearer: viewer, body, cookie: readerA })).status, 403);
 
+  const cloudBoard = createBoard();
+  const editPath = `/api/boards/${cloudBoard.id}/edit`;
+  assert.equal((await call(editPath, alice, { body: { board: cloudBoard } })).status, 201);
+  const cloudLink = await api("link", alice, { url, cloud: cloudBoard.id }, readerA);
+  const { ref: cloudRef } = await cloudLink.json() as { ref: string };
+  assert.match(cloudRef, notionRef);
+  const cloudRead = { ref: cloudRef, mode: "title" };
+  assert.equal((await api("read", alice, cloudRead, readerA)).status, 403);
+  const cloudSnapshot = applyBatch(cloudBoard, { baseRevision: 0, edits: [
+    { type: "create", node: { ...section, notion: { ref: cloudRef } } },
+  ] });
+  assert.equal((await call(editPath, alice, { method: "PUT", body: { board: cloudSnapshot, baseRevision: 0, requestId: "link-section" } })).status, 200);
+  assert.equal((await api("read", alice, { ...cloudRead, scope: { board: cloudBoard.id, node: section.id } }, readerA)).status, 200);
+  assert.equal((await api("read", alice, cloudRead, readerA)).status, 200); // File copy still checks the original cloud board.
+
   const encode = new TextEncoder();
   const root = await crypto.subtle.importKey("raw", Buffer.from(secret, "hex"), "HKDF", false, ["deriveBits"]);
   const sessionKey = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: encode.encode("vic-jam:notion:v1"),
@@ -214,6 +233,10 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
   await runtime.upstream("/expire-access");
   assert.equal((await api("read", alice, { ref, mode: "title" }, readerA)).status, 200);
   assert.equal((await (await runtime.upstream("/counts")).json() as { refreshCount: number }).refreshCount, 1);
+  await runtime.upstream("/rate-limit");
+  const partial = await (await api("read", alice, { ref, mode: "full" }, readerA)).json() as NotionPage;
+  assert.equal(partial.limited, true);
+  assert.deepEqual(partial.blocks.map(block => block.type), ["bulleted_list_item"]);
   await runtime.upstream("/revoke");
   assert.deepEqual(await (await api("read", alice, { ref, mode: "full" }, readerA)).json(), { error: "denied" });
   await api("disconnect", alice, {}, readerA);

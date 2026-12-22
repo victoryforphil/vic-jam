@@ -1265,7 +1265,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               tabIndex={review ? undefined : 0}
               aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
               aria-label={section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
-                : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing?.name ?? (node.label || "Empty " + node.type)}
+                : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
