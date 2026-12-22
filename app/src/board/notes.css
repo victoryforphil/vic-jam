@@ -15,7 +15,7 @@
   .jam[data-notes] .compact-tools { left:calc((100% - var(--notes-width)) / 2) }
 }
 
-.notes header { display:flex; align-items:center; gap:2px; min-height:42px; padding:5px 8px 5px 16px }
+.notes header { display:flex; align-items:center; gap:2px; height:48px; flex:none; padding:0 8px 0 16px }
 .notes-title { flex:1; min-width:0; margin-right:8px }
 .notes h2 { margin:0; font-size:13px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .notes nav { display:flex; align-items:center; overflow:hidden; color:var(--iu-text-2) }
@@ -28,7 +28,13 @@
 .notes nav button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .jam .notes .iu-button[data-icon-only] { width:28px; min-width:28px; height:28px; padding:0; flex:none }
+.jam .notes header .iu-button { height:32px; min-height:32px }
+.jam .notes header .iu-button[data-icon-only] { width:32px; min-width:32px }
 .jam .notes .notes-export { flex:none; margin-inline:4px; white-space:nowrap }
+@media (max-width:399px) {
+  .jam .notes .notes-export { width:32px; min-width:32px; padding:0 }
+  .notes .notes-export .iu-button-label { display:none }
+}
 .notes-export-error { margin:0; padding:8px 20px; border-top:1px solid var(--iu-state-warning); color:var(--iu-text-1); background:var(--iu-state-warning-wash); font-size:13px }
 .notes footer > :last-child { white-space:nowrap }
 .notes-live { flex:1; min-height:0; display:flex; flex-direction:column }
@@ -43,7 +49,7 @@
 .jam .notes-tools .iu-toolbar-start { gap:2px; flex-wrap:wrap }
 .jam .notes-tools .iu-toolbar-separator { align-self:center; height:18px; margin:0 5px; background:var(--jam-divider) }
 .notes footer {
-  display:flex; justify-content:space-between; gap:12px; padding:6px 20px; color:var(--iu-text-2);
+  display:flex; justify-content:space-between; gap:12px; padding:6px 16px; color:var(--iu-text-2);
   border-top:1px solid var(--jam-divider); font-size:12px;
 }
 .notes-unsaved { padding:12px 20px; background:var(--iu-state-warning-wash); border-top:1px solid var(--iu-state-warning); font-size:13px }
@@ -51,7 +57,10 @@
 
 /* The document. */
 .notes .notes-doc { --page:24px; flex:1; min-height:0; position:relative; background:var(--paper); color:var(--ink); user-select:text }
-.notes-waiting { overflow:auto; padding:20px 24px }
+.notes :is(.notes-waiting, .notes-blocks-scroll, .cm-scroller) {
+  scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 34%, var(--paper)) transparent;
+}
+.notes-waiting { overflow:auto; padding:20px 16px }
 .notes-waiting pre { margin:0; font:14px/1.6 var(--iu-font-ui); white-space:pre-wrap; overflow-wrap:anywhere; opacity:.7 }
 .notes .notes-doc .cm-editor { height:100%; outline:none }
 .notes .notes-doc .cm-scroller { font:14.5px/1.6 "IBM Plex Sans", sans-serif; overflow:auto; overscroll-behavior:contain }
