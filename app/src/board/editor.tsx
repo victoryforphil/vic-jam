@@ -10,6 +10,7 @@ import {
   Download,
   FolderOpen,
   FileJson,
+  Link2,
   Maximize,
   Minus,
   Workflow,
@@ -38,7 +39,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
-import { SharePanel, ReviewBar } from "./share";
+import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
 import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
@@ -88,7 +89,7 @@ const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e
 const openKey = menuShortcut("O");
 const saveKey = menuShortcut("S");
 
-export function Editor({ review, compact = false }: { review?: Board; compact?: boolean }) {
+export function Editor({ review, section, compact = false }: { review?: Board; section?: string; compact?: boolean }) {
   const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
@@ -109,7 +110,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [upload, setUpload] = useState<ImageUpload>();
-  const [share, setShare] = useState(false);
+  const [share, setShare] = useState<false | "open" | "copy">(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
@@ -170,9 +171,9 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     });
   }
 
-  function fitSection() {
-    const { x, y, width, height } = sectionBounds(board, selected);
-    const top = 196, bottom = innerWidth <= 980 ? 175 : 122;
+  function fitSection(id = selected) {
+    const { x, y, width, height } = sectionBounds(board, id);
+    const top = review ? 120 : 196, bottom = innerWidth <= 980 ? 175 : 122;
     const zoom = Math.min(2, (innerWidth - 72) / width, Math.max(80, innerHeight - top - bottom) / height);
     setCam({ zoom, x: (innerWidth - width * zoom) / 2 - x * zoom,
       y: (innerHeight + top - bottom - height * zoom) / 2 - y * zoom });
@@ -190,7 +191,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   }
 
   useEffect(() => {
-    if (board.nodes.length) fit(board);
+    if (linked) fitSection(linked.id);
+    else if (board.nodes.length) fit(board);
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
@@ -334,7 +336,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     ]} />;
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
-      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
+      { label: "Copy link to section", icon: Link2, run: () => setShare("copy") },
       { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
       { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
@@ -706,7 +709,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
                 node.type +
                 (node.framed ? " framed" : "") +
                 (node.id === selected ? " selected" : "") +
-                (target?.id === node.id ? " target" : "")
+                (target?.id === node.id ? " target" : "") +
+                (linked?.id === node.id ? " linked" : "")
               }
               style={{
                 transform: `translate(${node.x}px, ${node.y}px)`,
@@ -853,6 +857,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         </div>
       </div>
       {context && contextMenu(context.at)}
+      {review && section && <LinkTarget target={linked} revision={board.revision}
+        fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
       {review ? <ReviewBar board={board} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
@@ -895,7 +901,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
           <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
-            aria-expanded={share} onClick={() => setShare(!share)}>
+            aria-expanded={!!share} onClick={() => setShare(share ? false : "open")}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -903,9 +909,11 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         </FileActions>
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload} close={() => {
+      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
+        section={active?.type === "section" ? active : undefined} copyNow={share === "copy"} close={() => {
         setShare(false);
-        (fileTrigger.current ?? shareButton.current)?.focus();
+        if (share === "copy") canvas.current?.focus({ preventScroll: true });
+        else (fileTrigger.current ?? shareButton.current)?.focus();
       }} save={doc.save} />}
 
       {compact && !review ? (
