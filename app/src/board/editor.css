@@ -98,7 +98,8 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 [data-format~="Underline"][data-format~="Strikethrough"] { text-decoration:underline line-through }
 [data-format~="Uppercase"] { text-transform:uppercase }
 [data-format] textarea { text-transform:inherit; text-decoration:inherit }
-.jam .iu-button[aria-pressed=true] { background:var(--jam-selected); color:var(--jam-on-selected); border-color:transparent }
+/* Keep the selected icon and shortcut legible over Instrument’s ghost button hover. */
+.jam .iu-button:enabled[aria-pressed=true]:not([data-loading]) { background:var(--jam-selected); color:var(--jam-on-selected); border-color:transparent }
 .jam .help p:last-child { color:var(--iu-text-2) }
 .jam .share { display:block; top:56px; right:12px; z-index:9; width:min(285px,90vw); padding:16px }
 .jam .filebar input { min-width:30px }
