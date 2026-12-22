@@ -724,3 +724,72 @@
     background-color: GrayText;
   }
 }
+
+.iu-color-chip {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 1px solid var(--iu-line-control);
+}
+
+.iu-color-picker {
+  box-sizing: border-box;
+  width: min(320px, 94vw);
+  padding: var(--iu-space-6);
+  color: var(--iu-text-1);
+  background: var(--iu-surface-panel);
+  border: 1px solid var(--iu-line-control);
+  font: inherit;
+}
+
+.iu-color-picker[open] {
+  display: grid;
+  gap: var(--iu-space-4);
+}
+
+.iu-color-picker > header,
+.iu-color-picker > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--iu-space-3);
+  overflow-wrap: anywhere;
+}
+
+.iu-color-picker > footer {
+  justify-content: flex-end;
+}
+
+.iu-color-plane {
+  position: relative;
+  height: clamp(80px, 20vh, 150px);
+  /* iu-allow: no-gradient These axes encode brightness and saturation. */
+  background-image: linear-gradient(transparent, black), linear-gradient(90deg, white, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.iu-color-plane > span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border: 2px solid white;
+  outline: 1px solid black;
+  pointer-events: none;
+}
+
+.iu-color-hue .iu-range-rail {
+  /* iu-allow: no-gradient The spectrum maps the hue scale to degrees. */
+  background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red) center / 100% 8px no-repeat;
+}
+
+.iu-color-hue .iu-range-control::-webkit-slider-runnable-track {
+  background: transparent;
+}
+.iu-color-hue .iu-range-control::-moz-range-track {
+  background: transparent;
+}
+.iu-color-hue .iu-range-control::-moz-range-progress {
+  background: transparent;
+}

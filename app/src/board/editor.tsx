@@ -37,7 +37,8 @@ import { LabelEditor } from "./label-editor";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
-import { AppearanceButton, readableInk } from "./appearance";
+import { readableInk } from "./appearance";
+import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, useCompactLayout, type Tool } from "./drawing-toolbar";
 
 type Shape = "box" | "diamond" | "ellipse";
@@ -644,7 +645,7 @@ export function Editor({ review }: { review?: Board }) {
           <Share2 />
           <span>Share</span>
         </Button>
-        <AppearanceButton />
+        <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
       </header>
       )}
       {!review && share && <SharePanel key={board.id} board={board} close={() => setShare(false)} save={doc.save} />}

@@ -8,16 +8,22 @@ Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 
-Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file. The **Appearance** icon at the top right switches between System, Light and Dark for this device.
+Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file.
 
-Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the hue slider and color field, or enter six hex digits. Preview on the canvas before saving. **Apply** changes the fill in one undo step. [Desktop example](docs/verification/native-fill.png).
+Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
+
+Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
 Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Pick a tool to see its options, then click the canvas once to start drawing. **Escape** closes the options and keeps the tool active. Use the same layout button to restore the full bars.
 
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
 <details>
-<summary>Night canvas, narrow layout and desktop views</summary>
+<summary>Settings, night canvas, narrow layout and desktop views</summary>
+
+![Document settings and appearance preferences](docs/verification/settings.png)
+
+[Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
 [Compact layout](docs/verification/compact-box.jpg) · [Compact on desktop](docs/verification/compact-native.jpg)
 

@@ -1,12 +1,13 @@
 import { Copy, Eye, Link2, Link2Off, LockKeyhole, RefreshCw, Waypoints, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../components/instrument/button";
-import { AppearanceButton } from "./appearance";
+import { AppearanceButton, useAppearance } from "./appearance";
 import { sharing, type Published } from "./sharing";
 import type { Board } from "./model";
 import "./share.css";
 
 export function ReviewBar({ board }: { board: Board }) {
+  const appearance = useAppearance();
   return (
     <header className="surface filebar">
       <span className="brand"><Waypoints size={21} /> Vic Jam</span>
@@ -15,7 +16,7 @@ export function ReviewBar({ board }: { board: Board }) {
       <Button variant="ghost" aria-label="Refresh shared board" onClick={() => location.reload()}>
         <RefreshCw /> <span>Refresh</span>
       </Button>
-      <AppearanceButton />
+      <AppearanceButton {...appearance} />
     </header>
   );
 }
