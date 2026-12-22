@@ -20,7 +20,7 @@ test("nested frames keep absolute coordinates, paint order and only internal arr
   assert.deepEqual(svg.match(/id="node-\w+"/g), ['id="node-outer"', 'id="node-inner"', 'id="node-a"', 'id="node-b"']);
   assert.match(svg, /<polygon points="50,-70 100,-40 50,-10 0,-40"/);
   assert.match(svg, /id="edge-go" d="M -80 -40 L 0 -40".*marker-end="url\(#arrow\)"/);
-  assert.match(svg, /A &amp; B<\/tspan><tspan [^>]*>&lt;start&gt;/);
+  assert.match(svg, /A &amp; B.*<tspan x="-130" y="[^"]+">.*&lt;start&gt;/);
   assert.doesNotMatch(svg, /Elsewhere|Exit|edge-out/);
   const all = await exportSvg(board);
   assert.match(all, /<ellipse cx="285" cy="-40"/);
@@ -42,6 +42,19 @@ test("unsafe IDs, XML, fills and credential links never become active content", 
   assert.doesNotMatch(svg, /<script|\x00| onload=|private|pass|secret/);
   assert.match(svg, /&lt;script&gt;�😀/);
   assert.match(svg, /IBM Plex Mono, monospace/);
+});
+
+test("rich labels retain mixed styles but neither link targets nor split credentials", async () => {
+  const node = { ...board.nodes[0], parentId: undefined, label: "Get key", runs: [
+    { text: "Get ", marks: ["Bold"] }, { text: "key", code: true, fontSize: 18, href: "https://example.org/?token=private" },
+  ] };
+  const svg = await exportSvg(validateBoard({ ...board, nodes: [node], edges: [] }));
+  assert.match(svg, /font-weight="700"[^>]*>Get <\/tspan><tspan font-family="IBM Plex Mono, monospace" font-size="18"[^>]*>key</);
+  assert.doesNotMatch(svg, /https:|private|href=/);
+  const split = { ...node, label: "https://host/?secret", runs: [{ text: "htt" }, { text: "ps://host/?secret" }] };
+  const redacted = await exportSvg(validateBoard({ ...board, nodes: [split], edges: [] }));
+  assert.match(redacted, />\[link\]</);
+  assert.doesNotMatch(redacted, /secret/);
 });
 
 test("empty frames are drawable, empty boards and invalid selections reject", async () => {

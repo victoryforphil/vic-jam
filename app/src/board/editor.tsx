@@ -43,7 +43,7 @@ import { RichLabel } from "./rich-label";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { downloadFile, fileName } from "./files";
-import { exportSvg } from "./svg-export";
+import { exportSvg, svgLabel } from "./svg-export";
 import { connectorPreview, snapTarget } from "./connectors";
 import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
 import { useFillPosition } from "./use-fill-position";
@@ -300,7 +300,7 @@ export function Editor({ review }: { review?: Board }) {
   async function saveSvg(section: BoardNode) {
     try {
       const svg = await exportSvg(board, section.id);
-      await downloadFile(fileName(section.label || "Section", ".svg"), svg);
+      await downloadFile(fileName(svgLabel(section.label) || "Section", ".svg"), svg);
     } catch (error) {
       if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
     }

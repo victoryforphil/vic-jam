@@ -1,7 +1,8 @@
 import { anchor, edgePath } from "./geometry.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
-import type { Board, BoardEdge, BoardNode } from "./model.ts";
+import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
+import { labelRuns } from "./runs.ts";
 import { sectionBounds, sectionDepths, subtree } from "./sections.ts";
 import { readableInk } from "./theme.ts";
 
@@ -12,7 +13,7 @@ const fonts = {
 };
 
 // Only labels become XML text. Never copy markup, links, styles or DOM attributes.
-function plain(text: string) {
+export function svgLabel(text: string) {
   return text.replace(/(?:[a-z][\w+.-]*:\/\/|www\.)[^\s<>]+/gi, "[link]")
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu, "�");
 }
@@ -35,54 +36,79 @@ async function embeddedPng(asset: string) {
   return `data:image/png;base64,${btoa(binary)}`;
 }
 
-function wrap(text: string, limit: number, measure: (s: string) => number) {
-  const lines: string[] = [];
-  for (const paragraph of text.split(/\r\n?|\n/)) {
-    let line = "";
-    for (const word of paragraph.match(/\S+|[ \t]+/g) ?? []) {
-      if (line && measure(line + word) > limit) {
-        lines.push(line.trimEnd());
-        line = "";
-        if (!word.trim()) continue;
-      }
-      if (measure(word) <= limit) line += word;
-      else for (const char of word) {
-        if (line && measure(line + char) > limit) {
-          lines.push(line);
-          line = "";
-        }
-        line += char;
-      }
-    }
-    lines.push(line);
-  }
-  return lines;
-}
-
 function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D | null,
   x: number, y: number, fill?: string) {
   const node = "type" in item ? item : undefined;
   const section = node?.type === "section";
-  const marks = item.marks ?? [];
-  const size = item.fontSize ?? (node ? 16 : 14);
-  const family = fonts[item.typeface ?? "Simple"] ?? "sans-serif";
-  const weight = marks.includes("Bold") ? 700 : node ? 500 : 400;
-  const style = marks.includes("Italic") ? "italic" : "normal";
-  const decoration = [marks.includes("Underline") && "underline", marks.includes("Strikethrough") && "line-through"].filter(Boolean).join(" ");
-  if (context) context.font = `${style} ${weight} ${size}px ${family}`;
-  const measure = (s: string) => context ? context.measureText(s).width : s.length * size * 0.62;
   const limit = !node ? 206 : node.type === "diamond" ? node.width * 0.72 : node.width - 22;
-  const text = plain(item.label || (section ? "Section" : ""));
-  const lines = wrap(marks.includes("Uppercase") ? text.toUpperCase() : text, Math.max(size, limit), measure);
-  const leading = size * (node ? 1.35 : 1.3);
-  const width = lines.reduce((max, line) => Math.max(max, measure(line)), 0) + (node ? 22 : 14);
-  const height = leading * lines.length + (node ? 12 : 6);
+  const defaultSize = node ? 16 : 14;
+  // Redact across run boundaries so splitting a URL with formatting cannot expose it.
+  const text = svgLabel(item.label || (section ? "Section" : ""));
+  const runs: LabelRun[] = text === item.label ? labelRuns(item) : [{ ...item, text }];
+  const lines: { width: number; size: number; spans: string[] }[] = [];
+  let line = { width: 0, size: 0, spans: [] as string[] };
+  function newline() {
+    lines.push(line);
+    line = { width: 0, size: 0, spans: [] };
+  }
+
+  for (const run of runs) {
+    const marks = run.marks ?? [];
+    const size = run.fontSize ?? defaultSize;
+    const family = fonts[run.code ? "Technical" : run.typeface ?? "Simple"];
+    const weight = marks.includes("Bold") ? 700 : node ? 500 : 400;
+    const style = marks.includes("Italic") ? "italic" : "normal";
+    const decorations = [];
+    if (marks.includes("Underline") || run.href) decorations.push("underline");
+    if (marks.includes("Strikethrough")) decorations.push("line-through");
+    const attributes = `font-family="${family}" font-size="${size}" font-weight="${weight}" font-style="${style}" text-decoration="${decorations.join(" ") || "none"}"`;
+    if (context) context.font = `${style} ${weight} ${size}px ${family}`;
+    const measure = (s: string) => context ? context.measureText(s).width : s.length * size * 0.62;
+    let part = "";
+    function flush() {
+      if (part) line.spans.push(`<tspan ${attributes}>${escapeText(part)}</tspan>`);
+      part = "";
+    }
+    function append(word: string, width: number) {
+      if (line.width && line.width + width > limit) {
+        flush();
+        newline();
+        if (!word.trim()) return;
+      }
+      line.size = Math.max(line.size, size);
+      line.width += width;
+      part += word;
+    }
+    const value = marks.includes("Uppercase") ? run.text.toUpperCase() : run.text;
+    for (const token of value.match(/\r\n?|\n|[^\S\r\n]+|\S+/g) ?? []) {
+      if (/^[\r\n]/.test(token)) {
+        flush();
+        line.size ||= size;
+        newline();
+        continue;
+      }
+      const width = measure(token);
+      if (width <= limit) append(token, width);
+      else for (const char of token) append(char, measure(char));
+    }
+    flush();
+  }
+  newline();
+
+  const spacing = node ? 1.35 : 1.3;
+  const width = lines.reduce((max, row) => Math.max(max, row.width), 0) + (node ? 22 : 14);
+  const height = lines.reduce((sum, row) => sum + (row.size || defaultSize) * spacing, 0) + (node ? 12 : 6);
   const left = section ? x : x - width / 2, top = section ? y : y - height / 2;
   const background = section ? fill ?? "#dde0e3" : !node ? "#f6f8fa" : undefined;
   const tab = background ? `<rect x="${left}" y="${top}" width="${width}" height="${height}" rx="5" fill="${background}"/>` : "";
-  const tx = section ? x + 11 : x;
-  const spans = lines.map((line, i) => `<tspan x="${tx}" y="${top + (node ? 6 : 3) + (i + 0.5) * leading + size * 0.34}">${escapeText(line)}</tspan>`);
-  const svg = `${tab}<text xml:space="preserve" text-anchor="${section ? "start" : "middle"}" font-family="${family}" font-size="${size}" font-weight="${weight}" font-style="${style}" text-decoration="${decoration || "none"}" fill="${readableInk(fill)}">${spans.join("")}</text>`;
+  let cursor = top + (node ? 6 : 3);
+  const spans = lines.map(row => {
+    const size = row.size || defaultSize;
+    const baseline = cursor + size * (spacing / 2 + 0.34);
+    cursor += size * spacing;
+    return `<tspan x="${section ? x + 11 : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
+  });
+  const svg = `${tab}<text xml:space="preserve" text-anchor="${section ? "start" : "middle"}" fill="${readableInk(fill)}">${spans.join("")}</text>`;
   return { svg, left, top, width, height };
 }
 
