@@ -9,6 +9,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 bridge-core.workspace = true
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tempfile = "3"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
