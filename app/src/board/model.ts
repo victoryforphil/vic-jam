@@ -13,29 +13,41 @@ export interface Typography {
   fontSize?: number;
 }
 
-export interface BoardNode extends Typography {
+export interface RunStyle extends Typography {
+  marks?: LabelMark[];
+  code?: true;
+  href?: string;
+}
+
+export interface LabelRun extends RunStyle {
+  text: string;
+}
+
+export interface Label extends Typography {
+  label: string;
+  marks?: LabelMark[];
+  runs?: LabelRun[];
+}
+
+export interface BoardNode extends Label {
   id: string;
   type: typeof nodeTypes[number];
   x: number;
   y: number;
   width: number;
   height: number;
-  label: string;
-  marks?: LabelMark[];
   parentId?: string;
   fill?: string;
   assetId?: string;
 }
 
-export interface BoardEdge extends Typography {
+export interface BoardEdge extends Label {
   id: string;
   from: string;
   to: string;
   fromSide: Side;
   toSide: Side;
   route: typeof routes[number];
-  label: string;
-  marks?: LabelMark[];
 }
 
 export interface Board {
@@ -120,9 +132,50 @@ function typography(raw: Record<string, unknown>, path: string): Typography {
   return result;
 }
 
+export function safeLink(value: string) {
+  if (!/^https?:\/\/[^/\\\s]/i.test(value) || /[\s\\\x00-\x1f\x7f]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+const labelFields = ["label", "marks", "typeface", "fontSize", "runs"];
+
+function readLabel(raw: Record<string, unknown>, path: string): Label {
+  const label = text(raw.label, path + ".label");
+  if (raw.runs === undefined) return { label, ...readMarks(raw.marks, path), ...typography(raw, path) };
+  if (!Array.isArray(raw.runs) || !raw.runs.length || raw.runs.length > label.length ||
+      raw.marks !== undefined || raw.typeface !== undefined || raw.fontSize !== undefined) {
+    throw new Error(`${path}.runs must replace whole-label styles and cover the label`);
+  }
+  let offset = 0;
+  const runs = Array.from(raw.runs, (value, index) => {
+    const at = `${path}.runs[${index}]`;
+    const data = record(value, at, ["text", "marks", "typeface", "fontSize", "code", "href"]);
+    const part = text(data.text, at + ".text");
+    if (!part || !label.startsWith(part, offset) || /[\ud800-\udfff]/u.test(part)) throw new Error(`${at} does not match label`);
+    offset += part.length;
+    const run: LabelRun = { text: part, ...readMarks(data.marks, at), ...typography(data, at) };
+    if (data.code !== undefined) {
+      if (data.code !== true) throw new Error(`${at}.code must be true`);
+      run.code = true;
+    }
+    if (data.href !== undefined) {
+      run.href = text(data.href, at + ".href");
+      if (!safeLink(run.href)) throw new Error(`${at}.href must be an HTTP(S) URL without credentials`);
+    }
+    return run;
+  });
+  if (offset !== label.length) throw new Error(`${path}.runs do not cover label`);
+  return { label, runs };
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -130,9 +183,7 @@ function readNode(value: unknown, index: number): BoardNode {
     y: coordinate(raw.y, path + ".y"),
     width: coordinate(raw.width, path + ".width"),
     height: coordinate(raw.height, path + ".height"),
-    label: text(raw.label, path + ".label"),
-    ...readMarks(raw.marks, path),
-    ...typography(raw, path),
+    ...readLabel(raw, path),
   };
   if (node.width <= 0 || node.height <= 0) throw new Error(`${path} needs positive width and height`);
   if (node.type === "image") {
@@ -146,7 +197,7 @@ function readNode(value: unknown, index: number): BoardNode {
 
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
-  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "label", "marks", "typeface", "fontSize"]);
+  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", ...labelFields]);
   return {
     id: identifier(raw.id, path + ".id"),
     from: identifier(raw.from, path + ".from"),
@@ -154,9 +205,7 @@ function readEdge(value: unknown, index: number): BoardEdge {
     fromSide: choice(raw.fromSide, path + ".fromSide", sides),
     toSide: choice(raw.toSide, path + ".toSide", sides),
     route: choice(raw.route, path + ".route", routes),
-    label: text(raw.label, path + ".label"),
-    ...readMarks(raw.marks, path),
-    ...typography(raw, path),
+    ...readLabel(raw, path),
   };
 }
 
@@ -233,8 +282,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
         nodes.set(edit.id, { ...required(nodes, edit.id), x: edit.x, y: edit.y });
         break;
       case "label":
-        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label });
-        else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label });
+        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined });
+        else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label, runs: undefined });
         break;
       case "updateNode":
         nodes.set(edit.id, { ...required(nodes, edit.id), ...edit.patch, id: edit.id });

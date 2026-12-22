@@ -30,7 +30,9 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
+import { formatter, labelRuns, packLabel, type Format } from "./runs";
+import { RichLabel } from "./rich-label";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
@@ -115,21 +117,19 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const formatTarget = active?.assetId ? undefined : active ?? edge;
-  function changeTypography(patch: Typography) {
-    if (active) {
-      const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
-      const bounds = spaceForLabel({ ...active, ...patch }, draft);
-      commit({ type: "updateNode", id: active.id, patch: { ...patch, ...bounds } });
+  function applyLabel(item: BoardNode | BoardEdge, label: Label) {
+    if ("width" in item) {
+      const patch = { ...label, ...spaceForLabel({ ...item, ...label }) };
+      commit({ type: "updateNode", id: item.id, patch });
+      return { ...item, ...patch };
     }
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch });
+    commit({ type: "updateEdge", id: item.id, patch: label });
   }
 
-  function toggleFormat(mark: LabelMark) {
+  function formatLabel(change: Format) {
     if (!formatTarget) return;
-    const before = formatTarget.marks ?? [];
-    const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
-    if (active) commit({ type: "updateNode", id: active.id, patch: { marks, ...spaceForLabel({ ...active, marks }) } });
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
+    const runs = labelRuns(formatTarget);
+    applyLabel(formatTarget, packLabel(runs.map(formatter(runs, change))));
   }
 
   const connecting = tool === "straight" || tool === "bent";
@@ -239,20 +239,14 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   }
 
   function label(item: BoardNode | BoardEdge) {
-    if (editing !== item.id) return item.label;
+    if (editing !== item.id) return item.runs ? <RichLabel runs={item.runs} /> : item.label;
     return (
       <LabelEditor
         key={item.id}
-        value={item.label}
-        onFinish={(text, reason) => {
-          let source = item;
-          if (text !== item.label) {
-            if ("width" in item) {
-              const patch = { label: text, ...spaceForLabel(item, text) };
-              commit({ type: "updateNode", id: item.id, patch });
-              if (reason === "extend") source = { ...item, ...patch };
-            } else commit({ type: "label", id: item.id, label: text });
-          }
+        value={item}
+        defaultSize={"width" in item ? 16 : 14}
+        onFinish={(patch, reason) => {
+          const source = patch ? applyLabel(item, patch) ?? item : item;
           edit("");
           if (reason === "extend" && "width" in source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
@@ -353,8 +347,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       const origin = e.target;
       if (!(origin instanceof HTMLElement || origin instanceof SVGElement) || !el.contains(origin)) return;
       const onBoard = origin === el || origin.matches(".shape, .hit");
-      if (!onBoard && !(origin instanceof HTMLTextAreaElement && editing)) return;
-      if (onBoard && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+      if (!onBoard) return;
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
@@ -362,12 +356,11 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         return;
       }
       const mark = markShortcut(e);
-      if (mark && formatTarget) {
+      if (mark && mark !== "Code" && formatTarget) {
         e.preventDefault();
-        if (!e.repeat) toggleFormat(mark);
+        if (!e.repeat) formatLabel(mark);
         return;
       }
-      if (!onBoard) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (k === "?" && (!mod || e.shiftKey)) {
@@ -702,10 +695,10 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
               </svg>
               <div
                 className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill), fontSize: node.fontSize,
-                  background: section ? fill : undefined }}
-                data-typeface={node.typeface}
-                data-format={node.marks?.join(" ")}
+                style={{ color: section && !fill ? undefined : readableInk(fill),
+                  fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
+                data-typeface={editing === node.id ? undefined : node.typeface}
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
               >
                 {label(node) || (node.type === "section" && "Section")}
               </div>
@@ -739,9 +732,9 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
                   key={e.id}
                   className="edge-label"
                   data-item={e.id}
-                  data-format={e.marks?.join(" ")}
-                  style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
-                  data-typeface={e.typeface}
+                  data-format={editing === e.id ? undefined : e.marks?.join(" ")}
+                  style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
+                  data-typeface={editing === e.id ? undefined : e.typeface}
                   onPointerDown={review ? undefined : (ev) => {
                     ev.stopPropagation();
                     select(e.id);
@@ -876,14 +869,12 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           </Button>
         </div>
       )}
-      {formatTarget && !drag && !picker && (
+      {formatTarget && !editing && !drag && !picker && (
         <FormatToolbar
           key={formatTarget.id}
-          marks={formatTarget.marks}
-          onToggle={toggleFormat}
-          typeface={formatTarget.typeface}
-          fontSize={formatTarget.fontSize ?? (active ? 16 : 14)}
-          onTypography={changeTypography}
+          styles={labelRuns(formatTarget)}
+          defaultSize={active ? 16 : 14}
+          onFormat={formatLabel}
         />
       )}
       {active && !active.assetId && !editing && !drag && !picker && (

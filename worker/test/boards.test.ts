@@ -98,6 +98,10 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
 
   await t.test("Share keeps secrets out of JSON, recovers a lost response and guards stale tabs", async () => {
     const draft = createBoard("Routing");
+    draft.nodes.push({
+      ...next.nodes[0], label: "Gateway\nPOST",
+      runs: [{ text: "Gateway\n", marks: ["Bold"] }, { text: "POST", code: true, href: "https://example.org/" }],
+    });
     const store = new Map<string, string>();
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
