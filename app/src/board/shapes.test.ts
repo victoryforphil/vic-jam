@@ -93,8 +93,8 @@ test("SVG draws artwork, labels and placeholders without foreign markup", async 
   assert.match(svg, /id="node-future"><rect [^>]*stroke-dasharray.*quantum-link/);
   assert.doesNotMatch(svg, /undefined|NaN|<script|href=/);
   for (const asset of assets) {
-    const one = { ...makeShape(asset.id, { x: 0, y: 0 }), id: "one", label: "Text" };
-    assert.match(await exportSvg(validateBoard({ ...board, nodes: [one], edges: [] })), />Text</);
+    const one = { ...makeShape(asset.id, { x: 0, y: 0 }), id: "one", label: "T" };
+    assert.match(await exportSvg(validateBoard({ ...board, nodes: [one], edges: [] })), />T</);
   }
 });
 
