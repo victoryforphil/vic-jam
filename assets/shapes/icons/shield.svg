@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Shield</title>
+  <path d="M24 4 41 10V22C41 33 34 40.5 24 44 14 40.5 7 33 7 22V10z"/>
+  <path d="M16 24 22 30 32.5 18.5" fill="none" stroke="currentColor"/>
+</svg>

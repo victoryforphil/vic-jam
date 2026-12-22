@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>File storage</title>
+  <path d="M7 8H17.5L22 14H41A3 3 0 0 1 44 17V38A3 3 0 0 1 41 41H7A3 3 0 0 1 4 38V11A3 3 0 0 1 7 8z"/>
+  <path d="M24 22V28M14 34V28H34V34" fill="none" stroke="currentColor"/>
+  <circle cx="24" cy="21.5" r="2.5" fill="currentColor" stroke="none"/>
+  <circle cx="14" cy="34" r="2.5" fill="currentColor" stroke="none"/>
+  <circle cx="24" cy="34" r="2.5" fill="currentColor" stroke="none"/>
+  <circle cx="34" cy="34" r="2.5" fill="currentColor" stroke="none"/>
+  <path d="M24 28V34" fill="none" stroke="currentColor"/>
+</svg>

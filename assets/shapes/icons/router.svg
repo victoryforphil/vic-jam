@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Router</title>
+  <circle cx="24" cy="24" r="20"/>
+  <path d="M24 19V9M20 13 24 9 28 13M24 29V39M20 35 24 39 28 35M9 24H19M15 20 19 24 15 28M39 24H29M33 20 29 24 33 28" fill="none" stroke="currentColor"/>
+</svg>

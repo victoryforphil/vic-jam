@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Metrics</title>
+  <path d="M7 43V29A1.5 1.5 0 0 1 8.5 27.5H13.5A1.5 1.5 0 0 1 15 29V43z"/>
+  <path d="M20 43V18.5A1.5 1.5 0 0 1 21.5 17H26.5A1.5 1.5 0 0 1 28 18.5V43z"/>
+  <path d="M33 43V7A1.5 1.5 0 0 1 34.5 5.5H39.5A1.5 1.5 0 0 1 41 7V43z"/>
+  <path d="M4 43H44" fill="none"/>
+</svg>

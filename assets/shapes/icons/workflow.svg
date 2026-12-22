@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Workflow</title>
+  <rect x="4" y="6" width="13" height="12" rx="2"/>
+  <path d="M17 12H23.5M20.5 9 23.5 12 20.5 15" fill="none"/>
+  <path d="M35.5 4 43.5 12 35.5 20 27.5 12z"/>
+  <path d="M35.5 20V26.5M32.5 23.5 35.5 26.5 38.5 23.5" fill="none"/>
+  <rect x="29" y="30.5" width="13" height="12" rx="2"/>
+  <path d="M29 36.5H22M25 33.5 22 36.5 25 39.5" fill="none"/>
+  <circle cx="11" cy="36.5" r="7"/>
+</svg>

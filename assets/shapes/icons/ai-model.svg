@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>AI model</title>
+  <path d="M11.75 12.6L20.25 9.4M11.39 16.12L20.61 21.88M10.1 17.41L21.9 36.59M10.1 30.59L21.9 11.41M11.39 31.88L20.61 26.12M11.75 35.4L20.25 38.6M26.83 10.83L37.17 21.17M28 24L36 24M26.83 37.17L37.17 26.83" fill="none"/>
+  <circle cx="8" cy="14" r="4"/>
+  <circle cx="8" cy="34" r="4"/>
+  <circle cx="24" cy="8" r="4"/>
+  <circle cx="24" cy="24" r="4"/>
+  <circle cx="24" cy="40" r="4"/>
+  <circle cx="40" cy="24" r="4"/>
+</svg>

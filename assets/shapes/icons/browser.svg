@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Browser</title>
+  <rect x="4" y="7" width="40" height="34" rx="4"/>
+  <path d="M5 17H43" fill="none" stroke="currentColor" stroke-linecap="butt"/>
+  <circle cx="10" cy="12" r="1.75" fill="currentColor" stroke="none"/>
+  <circle cx="16" cy="12" r="1.75" fill="currentColor" stroke="none"/>
+  <path d="M23 12H37" fill="none" stroke="currentColor"/>
+</svg>

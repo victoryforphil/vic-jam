@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Server rack</title>
+  <rect x="4" y="5" width="40" height="10" rx="2"/>
+  <circle cx="11" cy="10" r="2" fill="currentColor" stroke="none"/>
+  <path d="M29 10H37" fill="none" stroke="currentColor"/>
+  <rect x="4" y="19" width="40" height="10" rx="2"/>
+  <circle cx="11" cy="24" r="2" fill="currentColor" stroke="none"/>
+  <path d="M29 24H37" fill="none" stroke="currentColor"/>
+  <rect x="4" y="33" width="40" height="10" rx="2"/>
+  <circle cx="11" cy="38" r="2" fill="currentColor" stroke="none"/>
+  <path d="M29 38H37" fill="none" stroke="currentColor"/>
+</svg>
