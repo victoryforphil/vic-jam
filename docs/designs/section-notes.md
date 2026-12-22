@@ -44,4 +44,10 @@ Cards and connectors can use the same model later: an optional `notes` string on
 
 ## Current status
 
-Sections only. [#23](https://github.com/victoryforphil/vic-jam/issues/23) can export `notes` as is after its image line. [Graph JSON](graph-export.md) and SVG exports leave notes out; **Save** and review links include them.
+Sections only. [Graph JSON](graph-export.md) and SVG exports leave notes out; **Save** and review links include them.
+
+## Repository export
+
+[Issue #23](https://github.com/victoryforphil/vic-jam/issues/23) adds **Export ZIP**. The click captures the current board, including any buffered notes. The shared section renderer uses the authored frame at 1× against white, with descendants and internal edges only. Both files use a portable basename, with numeric suffixes for same-board title collisions. Repeated exports of one section intentionally use the same names; extract each ZIP separately. Web downloads the ZIP and desktop saves it through the native file dialog.
+
+The Markdown starts with its sibling image, then appends the original notes without reserialization. Export checks GFM destinations before generating the PNG. Links may target public HTTP(S) URLs, a heading in these notes, or a sibling file in the ZIP. Notes images must refer to the bundled PNG. Unbundled paths, unsafe URLs, detected credentials and HTML outside simple disclosure and line-break markup stop the export; nothing is fetched to verify an external URL. Missing board images also stop the whole export. Source notes are never rewritten.

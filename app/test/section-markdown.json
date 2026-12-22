@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1, "id": "markdown-bundle-demo", "revision": 1, "title": "Request path RFC",
+  "nodes": [
+    { "id": "rfc", "type": "section", "label": "Request path", "x": -340, "y": -170, "width": 970, "height": 430 },
+    { "id": "validation", "parentId": "rfc", "type": "section", "label": "Validation", "x": -65, "y": -112, "width": 640, "height": 302,
+      "notes": "## Decision\n\nReject malformed requests before enqueueing. See the [protocol guide](https://example.org/protocol).\n\n- Validate the request\n  - Check the body\n  - Check the size\n- Queue the accepted request\n\n```ts\nif (!valid(request)) return reject(422);\n```\n\n| Check | Result |\n| --- | --- |\n| Invalid body | 422 |\n| Valid body | Queued |\n" },
+    { "id": "limits", "parentId": "validation", "type": "section", "label": "Body limits", "x": 270, "y": -54, "width": 245, "height": 180 },
+    { "id": "gateway", "parentId": "rfc", "type": "box", "label": "Gateway", "x": -260, "y": -6, "width": 140, "height": 80, "fill": "#e9dcff" },
+    { "id": "worker", "parentId": "validation", "type": "box", "label": "Worker", "x": -25, "y": -6, "width": 140, "height": 80, "fill": "#bce6ff" },
+    { "id": "valid", "parentId": "limits", "type": "diamond", "label": "Valid?", "x": 310, "y": -8, "width": 160, "height": 106, "fill": "#c4f2d7" },
+    { "id": "unrelated", "type": "box", "label": "Unrelated", "x": 440, "y": 134, "width": 114, "height": 40, "fill": "#ff0084" }
+  ],
+  "edges": [
+    { "id": "crossing", "from": "gateway", "to": "worker", "fromSide": "right", "toSide": "left", "label": "POST", "route": "straight" },
+    { "id": "internal", "from": "worker", "to": "valid", "fromSide": "right", "toSide": "left", "label": "Check", "route": "straight" }
+  ]
+}
