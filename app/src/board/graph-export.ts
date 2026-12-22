@@ -1,5 +1,6 @@
 import { validateBoard, type Board, type Label } from "./model.ts";
 import { threadColor } from "./yarn.ts";
+import { shapeAsset } from "./shapes.ts";
 import { sectionBounds, subtree } from "./sections.ts";
 
 function byId(a: { id: string }, b: { id: string }) {
@@ -27,12 +28,14 @@ export function readGraph(snapshot: Board, sectionId?: string) {
   const external = new Set<string>();
   const assets = new Set<string>();
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
-    const { id, type, parentId, x, y, width, height, assetId } = node;
+    const { id, type, parentId, x, y, width, height, assetId, symbol } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
     if (assetId) assets.add(assetId);
     return {
       id, type, parentId: parentId ?? null, x, y, width, height,
       ...graphLabel(node, type), ...(assetId && { assetId }),
+      // The name explains the ID without this library. Null means the ID is not in it.
+      ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
     };
   }).sort(byId);
 

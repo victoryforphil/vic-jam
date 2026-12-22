@@ -1,6 +1,6 @@
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent", "yarn"] as const;
 
@@ -41,6 +41,8 @@ export interface BoardNode extends Label {
   parentId?: string;
   fill?: string;
   assetId?: string;
+  /** Library ID of a symbol node. Unknown IDs are kept and drawn as placeholders. */
+  symbol?: string;
   framed?: true;
   preview?: LinkPreview;
 }
@@ -190,7 +192,7 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "framed", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "framed", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -205,6 +207,10 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.assetId !== "string" || !/^[a-f0-9]{64}$/.test(raw.assetId)) throw new Error(`${path} needs an image asset ID`);
     node.assetId = raw.assetId;
   } else if (raw.assetId !== undefined) throw new Error(`${path} cannot reference an image`);
+  if (node.type === "symbol") {
+    if (typeof raw.symbol !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.symbol)) throw new Error(`${path} needs a symbol ID`);
+    node.symbol = raw.symbol;
+  } else if (raw.symbol !== undefined) throw new Error(`${path} cannot name a symbol`);
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
     if (raw.framed) node.framed = true;

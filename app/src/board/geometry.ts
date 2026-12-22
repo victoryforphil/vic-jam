@@ -1,5 +1,6 @@
 import type { BoardNode, BoardEdge, Pin, Side } from "./model.ts";
 import { along, curveData, hang } from "./yarn.ts";
+import { anchorSpot, shapeKind, shapeSize } from "./shapes.ts";
 
 export type Point = { x: number; y: number };
 export const sides: Side[] = ["left", "top", "right", "bottom"];
@@ -23,6 +24,9 @@ export function bounds(node: BoardNode) {
 export function anchor(node: BoardNode, side: Side, gap = 0) {
   const v = vectors[side];
   const { x, y, width, height } = bounds(node);
+  // Library artwork has its own connection points, often inside the box.
+  const spot = anchorSpot(node, side);
+  if (spot) return { x: x + spot.x * width + v.x * gap, y: y + spot.y * height + v.y * gap };
   return {
     x: x + width / 2 + v.x * (width / 2 + gap),
     y: y + height / 2 + v.y * (height / 2 + gap),
@@ -41,8 +45,7 @@ export function edgeEnds(edge: BoardEdge, from: BoardNode, to: BoardNode): [Poin
 }
 
 // Keep the connector gap clear and move to the next free row (or column).
-export function adjacentCenter(nodes: BoardNode[], source: BoardNode, side: Side) {
-  const { width, height } = source;
+export function adjacentCenter(nodes: BoardNode[], source: BoardNode, side: Side, { width, height }: Pick<BoardNode, "width" | "height"> = source) {
   const horizontal = vectors[side].x !== 0;
   const center = anchor(source, side, 96 + (horizontal ? width : height) / 2);
   const axis = horizontal ? "y" : "x";
@@ -110,6 +113,14 @@ export function makeNode(type: BoardNode["type"], center: Point,
     label: type === "section" ? "Section" : "",
     fill: type === "section" ? undefined : "#ffffff",
   };
+}
+
+/** A shape by library ID or native tool name, at its natural size unless told otherwise. */
+export function makeShape(id: string, center: Point, size: Partial<Pick<BoardNode, "width" | "height">> = {}): BoardNode {
+  const natural = shapeSize(id);
+  let { width = natural.width, height = natural.height } = size;
+  if (natural.width === natural.height) width = height = Math.max(width, height);
+  return { ...makeNode("box", center, width, height), ...shapeKind(id) };
 }
 
 export function makeEdge(
