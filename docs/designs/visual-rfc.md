@@ -78,6 +78,7 @@ Initial audit on 2026-12-21: 26 issues, 38 native blocked-by relationships, zero
 | [#23 Export a section image and notes as repo-ready Markdown in one action](https://github.com/victoryforphil/vic-jam/issues/23) | Core visual RFC · stage open | #16, #22 |
 | [#24 Publish stable main and isolated PR previews with reliable cleanup](https://github.com/victoryforphil/vic-jam/issues/24) | Delivery · independent | None |
 | [#25 Save local boards safely and exchange portable files](https://github.com/victoryforphil/vic-jam/issues/25) | Stage 1 · local usability | None |
+| [#46 Reopen earlier local drafts by identity](https://github.com/victoryforphil/vic-jam/issues/46) | Stage 1 · local usability | #3, #25 |
 | [#26 Support full offline editing and later reconciliation](https://github.com/victoryforphil/vic-jam/issues/26) | Later · after shared editing | #11, #25 |
 
 ### Field feedback

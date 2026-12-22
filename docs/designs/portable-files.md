@@ -16,6 +16,14 @@ The adapter in `app/src/board/files.ts` uses the validator supplied by the edito
 
 Local drafts live in the browser or WebView's origin-specific storage on this device. Clearing site data or switching browser profiles, preview hostnames or ports can make drafts unavailable. The desktop and browser stores are separate. Use Save to move a board between clients or keep independent backups. Full offline sync is later work.
 
+### Reopen a local board
+
+[Drafts](https://github.com/victoryforphil/vic-jam/issues/46) beside Open lists saved boards in this profile. Use Tab to choose a row, Enter to open it or Escape to cancel. A stable local number distinguishes duplicate titles. The current board and unreadable records are disabled. Reopening preserves the original board identity, including the ability to revoke an existing review link from the owner profile.
+
+Earlier versions stored boards without a directory. On first use the adapter checks storage **key names** for the exact `vic-jam:board:` prefix and records just those IDs in `vic-jam:drafts:v1`. Subsequent lists use the index. The list reads only current board records and never reads sharing credentials, backups or unrelated values. Draft numbers reflect index order, so legacy numbers do not imply creation dates.
+
+Listing reads validated titles and revisions without changing the tab’s last-seen bytes. Switching waits for the current save, validates the selected record again and updates the last-board pointer before replacing the editor state. A stale tab, damaged target or failed storage write leaves the current board open. Keep a portable backup before reloading after a conflict.
+
 ## Interfaces
 
 Create one `createBoardFiles(validateBoard)` per editor session.
