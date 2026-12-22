@@ -89,17 +89,20 @@ test("shortcut help restores its opener; controls and IME keep their own keys", 
   await press("Escape");
   assert.ok(await focused(help));
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const share = page.getByRole("button", { name: "Share", exact: true });
+  const menu = page.getByRole("button", { name: "File menu" });
+  const share = page.getByRole("menuitem", { name: "Share", exact: true });
   const closeShare = page.getByRole("button", { name: "Close sharing" });
+  await menu.click();
   await share.click();
   assert.ok(await focused(closeShare));
   await press("Escape");
-  assert.ok(await focused(share));
+  assert.ok(await focused(menu));
   await press("v");
   assert.equal(await canvas.getAttribute("data-mode"), "box");
   await press("Enter");
+  await share.click();
   await closeShare.click();
-  assert.ok(await focused(share));
+  assert.ok(await focused(menu));
 
   const title = page.getByLabel("Board title");
   await title.click();
