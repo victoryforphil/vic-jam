@@ -112,7 +112,7 @@ import { creationYarn, styledShape } from "./creation-style";
 import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
-import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy } from "./canvas-clipboard";
+import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy, rememberCanvasCopy, type CanvasCopy } from "./canvas-clipboard";
 import { corners, resized, type Corner } from "./resize";
 import { parseReview, type ImageUpload } from "./sharing";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
@@ -253,7 +253,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
   const createPointer = useRef<Point>(undefined);
-  const clipboardCopy = useRef<{ copy: NonNullable<ReturnType<typeof captureCanvasCopy>>; last?: { at: Point; count: number } }>(undefined);
+  const clipboardCopy = useRef<CanvasCopy>(undefined);
+  const lastCanvasPaste = useRef<{ text: string; boardId: string; at: Point; count: number }>(undefined);
   const [notes, setNotes] = useState("");
   const pendingNotes = useRef<number | undefined>(undefined);
   const focusNotes = useRef(false);
@@ -818,9 +819,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     try {
       const copy = captureCanvasCopy(doc.snapshotForExport(), selection);
       if (!copy) return;
+      const remember = () => {
+        rememberCanvasCopy(copy);
+        if (doc.current.id === copy.boardId) clipboardCopy.current = copy;
+      };
       const written = write(copy.text);
-      if (written) void written.then(() => { clipboardCopy.current = { copy }; }, failed);
-      else clipboardCopy.current = { copy };
+      if (written) void written.then(remember, failed);
+      else remember();
     } catch {
       failed();
     }
@@ -842,21 +847,23 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       });
       return true;
     }
-    const entry = clipboardCopy.current;
-    const copy = readCanvasCopy(text, doc.current.id, entry?.copy);
-    if (copy !== undefined) {
-      if (!copy || !entry) {
-        doc.setError("Copy the canvas objects again in this open board before pasting.");
+    const boardId = doc.current.id;
+    const paste = readCanvasCopy(text, boardId, clipboardCopy.current);
+    if (paste) {
+      if ("error" in paste) {
+        doc.setError(paste.error);
         return true;
       }
-      const last = entry.last;
-      const count = last && Math.hypot(last.at.x - at.x, last.at.y - at.y) < 3 ? last.count + 1 : 1;
+      const last = lastCanvasPaste.current;
+      const repeat = last?.text === text && last.boardId === boardId && Math.hypot(last.at.x - at.x, last.at.y - at.y) < 3;
+      const count = repeat ? last.count + 1 : 1;
       const offset = 24 * count;
-      const { edits, ids } = canvasPasteEdits(copy, local({ x: at.x + offset, y: at.y + offset }, cam));
+      const { edits, ids } = canvasPasteEdits(paste.copy, local({ x: at.x + offset, y: at.y + offset }, cam));
       if (commit(...edits)) {
-        entry.last = { at, count };
+        lastCanvasPaste.current = { text, boardId, at, count };
         choose();
         setSelection(ids);
+        if (paste.skipped) doc.setError(`Pasted eligible objects. Skipped: ${paste.skipped}.`);
       }
       return true;
     }

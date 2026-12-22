@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy } from "./canvas-clipboard.ts";
+import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy, rememberCanvasCopy } from "./canvas-clipboard.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type BoardEdge, type BoardNode } from "./model.ts";
 
 function node(id: string, fields: Partial<BoardNode> = {}): BoardNode {
@@ -98,7 +98,7 @@ test("one validated batch pastes all objects, and one undo and redo removes and 
   assert.deepEqual(board.nodes.map(n => n.id), ["front", "outer", "inner", "image", "outside", "unrelated"]);
 });
 
-test("only the exact same-board clipboard marker resolves, and protected sources are not retained", () => {
+test("only the exact marker resolves, and protected sources are not retained on the same board", () => {
   const source = {
     ...board,
     nodes: [node("section", { type: "section", notion: { ref: "protected section ref" } }),
@@ -106,13 +106,103 @@ test("only the exact same-board clipboard marker resolves, and protected sources
     edges: [],
   };
   const copy = captureCanvasCopy(source, new Set(["section", "card"]))!;
-  assert.equal(readCanvasCopy(copy.text, board.id, copy), copy);
-  assert.equal(readCanvasCopy(copy.text, "another board", copy), null);
-  assert.equal(readCanvasCopy(copy.text, board.id), null);
-  assert.equal(readCanvasCopy(copy.text + "{}", board.id, copy), null);
+  assert.deepEqual(readCanvasCopy(copy.text, board.id, copy), { copy });
+  assert.match((readCanvasCopy(copy.text, board.id) as { error: string }).error, /unavailable/);
+  rememberCanvasCopy(copy);
+  assert.match((readCanvasCopy(copy.text + "{}", board.id, copy) as { error: string }).error, /unavailable/);
+  assert.match((readCanvasCopy(copy.text, "another board", copy) as { skipped: string }).skipped, /Notion/);
   assert.equal(readCanvasCopy("https://example.com/", board.id, copy), undefined);
   assert.equal(readCanvasCopy("new external text", board.id, copy), undefined);
   assert.equal(copy.nodes[0].notion, undefined);
   assert.deepEqual(copy.nodes[1].notion, { mode: "full" });
   assert.equal(captureCanvasCopy(board, new Set(["missing"])), undefined);
+});
+
+test("cross-board paste keeps styled layout, groups, section anchors and only eligible internal edges", () => {
+  const source = validateBoard({ ...board, nodes: [...board.nodes,
+    node("member", { parentId: "inner", groupId: "old-group", x: 50, y: 35 }),
+  ], edges: [...board.edges, edge("anchored", "inner", "member", { route: "yarn", fromPin: { x: 1, y: 0.25 } })] });
+  const original = structuredClone(source);
+  const copy = captureCanvasCopy(source, new Set(["outer", "boundary"]))!;
+  rememberCanvasCopy(copy);
+  const destination = createBoard("Destination", "destination");
+  const transfer = readCanvasCopy(copy.text, destination.id)!;
+  assert.ok("copy" in transfer);
+  assert.match(transfer.skipped!, /images/);
+  assert.match(transfer.skipped!, /section notes/);
+  assert.match(transfer.skipped!, /label link targets/);
+  assert.match(transfer.skipped!, /connectors/);
+  const { edits } = canvasPasteEdits(transfer.copy, { x: 500, y: 600 });
+  const pasted = apply(destination, edits);
+  const [front, outer, inner, member] = pasted.nodes;
+  const [loose, anchored] = pasted.edges;
+  assert.deepEqual(pasted.nodes.map(node => node.label), ["Styled", "outer", "inner", "member"]);
+  assert.equal(outer.notes, undefined);
+  assert.equal(outer.parentId, undefined);
+  assert.equal(inner.parentId, outer.id);
+  assert.equal(front.parentId, inner.id);
+  assert.equal(member.parentId, inner.id);
+  assert.equal(front.groupId, member.groupId);
+  assert.ok(front.groupId && front.groupId !== "old-group");
+  assert.equal(front.fill, "#f2b456");
+  assert.deepEqual(front.runs, [{ text: "Styled", marks: ["Bold"], typeface: "Technical" }]);
+  assert.equal(member.x - front.x, 40);
+  assert.equal(member.y - front.y, 25);
+  assert.deepEqual(loose.to, { x: outer.x + 75, y: outer.y + 60 });
+  assert.equal(anchored.from, inner.id);
+  assert.equal(anchored.to, member.id);
+  assert.equal(anchored.fromSide, "right");
+  assert.deepEqual(anchored.fromPin, { x: 1, y: 0.25 });
+  const sourceIds = new Set([...source.nodes, ...source.edges].map(item => item.id));
+  assert.ok([...pasted.nodes, ...pasted.edges].every(item => !sourceIds.has(item.id)));
+  assert.deepEqual(source, original);
+  assert.deepEqual(undoBatch(pasted, destination), { ...destination, revision: 2 });
+});
+
+test("portable projection omits protected and board-only material even when linked text spans runs", () => {
+  const fakeGrant = "ab".repeat(32);
+  const visibleLink = "https://example.invalid/#view=synthetic." + fakeGrant;
+  const source = {
+    ...board,
+    nodes: [
+      node("section", { type: "section", notion: { ref: "synthetic sealed reference" } }),
+      node("raw-grant", { parentId: "section", label: fakeGrant, runs: [
+        { text: fakeGrant.slice(0, 20), marks: ["Bold"] }, { text: fakeGrant.slice(20) },
+      ] }),
+      node("raw-link", { parentId: "section", label: visibleLink }),
+      node("edit-link", { parentId: "section", label: "/b/00000000-0000-4000-8000-000000000000" }),
+      node("card", { type: "link", label: visibleLink, parentId: "section", preview: { title: "Synthetic preview" } }),
+      node("drawing", { type: "drawing", drawingId: "source-only", parentId: "section" }),
+    ],
+    edges: [],
+  };
+  const copy = captureCanvasCopy(source, new Set(["section"]))!;
+  rememberCanvasCopy(copy);
+  const paste = readCanvasCopy(copy.text, "destination")!;
+  assert.ok("copy" in paste);
+  assert.deepEqual(paste.copy.nodes.map(node => node.label), ["section", "", "", ""]);
+  assert.match(paste.skipped!, /linked Notion notes/);
+  assert.match(paste.skipped!, /custom drawings/);
+  const serialized = JSON.stringify(paste.copy);
+  for (const value of ["synthetic sealed reference", fakeGrant, "example.invalid", "Synthetic preview", "source-only"]) {
+    assert.equal(serialized.includes(value), false);
+  }
+});
+
+test("rejects empty, oversized and invalid portable selections without creating paste edits", () => {
+  const invalid = [
+    [node("image", { type: "image", assetId: imageId })],
+    Array.from({ length: 257 }, (_, i) => node(`n-${i}`)),
+    [node("large", { label: "🟨".repeat(300_000) })],
+    [node("far", { x: 1e100 })],
+  ];
+  const expected = [/nothing/i, /256 objects/, /1 MiB/, /geometry/];
+  for (const [index, nodes] of invalid.entries()) {
+    const copy = captureCanvasCopy({ ...board, nodes, edges: [] }, new Set(nodes.map(node => node.id)))!;
+    rememberCanvasCopy(copy);
+    const paste = readCanvasCopy(copy.text, "destination")!;
+    assert.ok("error" in paste);
+    assert.match(paste.error, expected[index]);
+    assert.deepEqual(readCanvasCopy(copy.text, board.id, copy), { copy });
+  }
 });

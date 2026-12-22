@@ -2,16 +2,20 @@ import { edgeEnd, endpointPoint } from "./geometry.ts";
 import { withGroups } from "./groups.ts";
 import type { Board, BoardEdge, BoardNode, Edit, Point } from "./model.ts";
 import { movingNodes, sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
+import { portableCanvasCopy } from "./canvas-transfer.ts";
 
 const marker = "vicjam:canvas:v1:";
 
-type CanvasCopy = {
-  text: string;
-  boardId: string;
-  nodes: BoardNode[];
-  edges: BoardEdge[];
-  center: Point;
-};
+export type CanvasObjects = Pick<Board, "nodes" | "edges"> & { center: Point };
+export type CanvasCopy = CanvasObjects & { text: string; boardId: string; detached: Set<string>; linkedNotes: boolean };
+export type CanvasPaste = { copy: CanvasObjects; skipped?: string } | { error: string };
+
+// Only the filtered copy outlives the source Editor. Never write a board payload to the OS or disk.
+let portable: { text: string; paste: CanvasPaste } | undefined;
+
+export function rememberCanvasCopy(copy: CanvasCopy) {
+  portable = { text: copy.text, paste: portableCanvasCopy(copy) };
+}
 
 export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>): CanvasCopy | undefined {
   // Expand only directly selected groups. A descendant must not drag outside group members into a copy.
@@ -31,16 +35,19 @@ export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>):
       return ends.every(end => sectionHasEndpoint(section, contents, end));
     });
   }
+  const linkedNotes = sections.some(section => Boolean(section.notion?.ref));
   const nodes = board.nodes.filter(node => ids.has(node.id)).map(({ parentId, notion, ...node }) => ({
     ...node, parentId: parentId && ids.has(parentId) ? parentId : undefined,
     // A protected Notion source belongs to its original object. Keep a card as a relinkable placeholder.
     ...(notion?.mode && { notion: { mode: notion.mode } }),
   }));
+  const detached = new Set<string>();
   const edges = board.edges.filter(edge => selection.has(edge.id) || internal(edge)).map(edge => {
     const copy = { ...edge };
     for (const end of ["from", "to"] as const) {
       const id = copy[end];
       if (typeof id !== "string" || ids.has(id)) continue;
+      detached.add(edge.id);
       copy[end] = endpointPoint(edgeEnd(edge, end, byId));
       delete copy[`${end}Side`];
       delete copy[`${end}Pin`];
@@ -50,19 +57,20 @@ export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>):
   if (!nodes.length && !edges.length) return;
   const { x, y, width, height } = sectionBounds({ ...board, nodes, edges });
   return structuredClone({
-    text: marker + crypto.randomUUID(), boardId: board.id, nodes, edges,
+    text: marker + crypto.randomUUID(), boardId: board.id, nodes, edges, detached, linkedNotes,
     center: { x: x + width / 2, y: y + height / 2 },
   });
 }
 
-// The OS clipboard holds only a versioned marker, never board contents, links or assets.
-// A foreign or malformed marker is rejected; newer external data can never trigger this copy.
-export function readCanvasCopy(text: string, boardId: string, copy?: CanvasCopy) {
-  if (!text.startsWith(marker)) return undefined;
-  return copy?.text === text && copy.boardId === boardId ? copy : null;
+// Always require the marker actually read from the OS, even when pasting in the source editor.
+export function readCanvasCopy(text: string, boardId: string, local?: CanvasCopy): CanvasPaste | undefined {
+  if (!text.startsWith(marker)) return;
+  if (local?.text === text && local.boardId === boardId) return { copy: local };
+  if (portable?.text === text) return portable.paste;
+  return { error: "Canvas copy unavailable. Copy again and switch drawings in this same tab or app window." };
 }
 
-export function canvasPasteEdits(copy: CanvasCopy, at: Point) {
+export function canvasPasteEdits(copy: CanvasObjects, at: Point) {
   const ids = new Map(copy.nodes.map(node => [node.id, crypto.randomUUID()]));
   const groups = new Map<string, string>();
   function groupId(id: string) {
