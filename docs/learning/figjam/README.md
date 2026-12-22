@@ -87,3 +87,7 @@ The middle column gives the evidence level. The right column is the Vic Jam inte
 ### Gaps to revisit
 
 Use consented test identities to check actual viewer access, loss of access while connected and replies after a target moves. Test external clipboard providers and unsupported URLs on each client. Verify macOS and non-US shortcuts, assistive input, touch and performance with large boards. No private board sampling, paid feature trial or performance measurement informed these conclusions.
+
+### Typography reference
+
+[Figma’s text guide](https://help.figma.com/hc/en-us/articles/1500004291281-Create-text-and-links-in-FigJam) documents four choices, Simple, Bookish, Technical and Scribbled, and five preset sizes of 16, 24, 40, 64 and 96 px plus custom sizes. These are documentation findings. The scratch captures show formatting strips but do not establish the entire typeface menu, exact font files or availability on every object. FigJam notes limits on Japanese text. Vic Jam uses redistributable equivalents with local glyph fallback.

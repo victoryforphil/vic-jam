@@ -92,3 +92,4 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 - [#50 Neutral charcoal and gray](https://github.com/victoryforphil/vic-jam/issues/50) refines #34. Check grid visibility across zoom levels and preserve authored colors.
 - [#37 Consistent rich text across canvas elements](https://github.com/victoryforphil/vic-jam/issues/37)
 - [#45 Document settings and personal preferences](https://github.com/victoryforphil/vic-jam/issues/45) uses the shared Instrument UI shell and local appearance preference.
+- [#48 Font families and sizes](https://github.com/victoryforphil/vic-jam/issues/48) follows #32. Apply the same choices to rich runs in #37. See the [source and evidence limits](../learning/figjam/README.md#typography-reference).
