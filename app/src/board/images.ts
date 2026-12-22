@@ -1,4 +1,5 @@
 import { dimensions, imageId, maxImageBytes, pngSize } from "./image-data.ts";
+import { isIcon, shapeAsset } from "./shapes.ts";
 import type { BoardNode } from "./model.ts";
 import { bounds, type Point } from "./geometry.ts";
 
@@ -72,6 +73,10 @@ export const corners = ["nw", "ne", "sw", "se"] as const;
 export type Corner = typeof corners[number];
 
 export function resized(node: BoardNode, delta: Point, corner: Corner = "se") {
+  if (shapeAsset(node)?.resize === "proportional") {
+    const size = Math.max(isIcon(shapeAsset(node)) ? 24 : 44, node.width + Math.max(delta.x, delta.y));
+    return { width: size, height: size };
+  }
   if (!node.assetId) return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
   const { width, height } = node;
   const box = bounds(node), mat = node.x - box.x;

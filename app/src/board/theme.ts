@@ -16,3 +16,8 @@ export function readableInk(fill?: string): string {
   const luminance = 0.2126 * linear(rgb >> 16) + 0.7152 * linear((rgb >> 8) & 255) + 0.0722 * linear(rgb & 255);
   return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000" : "#fff";
 }
+
+/** Lines drawn on top of a filled symbol body. */
+export function detailInk(fill = "#ffffff") {
+  return readableInk(fill) === "#fff" ? "#ffffff" : "#414e5b";
+}

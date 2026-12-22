@@ -70,13 +70,20 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
         "label": { "type": "string" }, "runs": { "$ref": "#/definitions/runs" },
-        "assetId": { "$ref": "#/definitions/assetId" }
+        "assetId": { "$ref": "#/definitions/assetId" },
+        "symbol": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+        "symbolName": { "type": ["string", "null"] }
       },
+      "allOf": [{
+        "if": { "properties": { "type": { "const": "symbol" } } },
+        "then": { "required": ["symbol", "symbolName"] },
+        "else": { "properties": { "symbol": false, "symbolName": false } }
+      }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },
       "else": {
