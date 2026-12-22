@@ -6,14 +6,17 @@ import type { AuthSettings } from "./auth.ts";
 import { httpAgentBatch, submitAgentBatch } from "./agent.ts";
 import { maxBytes, payload, safeBoardId } from "./http.ts";
 import { handleMcp } from "./mcp.ts";
+import { handleNotion } from "./notion.ts";
+import type { NotionSettings } from "./notion-session.ts";
 import type { EditorAccess } from "./room.ts";
+export { NotionReader } from "./notion-session.ts";
 export { BoardRoom } from "./room.ts";
 
 const localClients = new Set([
   "http://127.0.0.1:1420", "http://localhost:1420", "tauri://localhost",
   "http://tauri.localhost", "https://tauri.localhost",
 ]);
-type Bindings = Env & AuthSettings;
+type Bindings = Env & AuthSettings & NotionSettings;
 
 async function route(request: Request, env: Bindings) {
   const url = new URL(request.url);
@@ -135,6 +138,7 @@ export default {
       headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (url.pathname.startsWith("/api/notion/")) return handleNotion(request, env, url, headers);
     try {
       if (url.pathname === "/api/desktop-session" && request.method === "GET") {
         return new Response(null, { status: await hasSiteAccess(request, env) ? 204 : 403, headers });

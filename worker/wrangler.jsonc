@@ -13,9 +13,13 @@
     "not_found_handling": "none"
   },
   "durable_objects": {
-    "bindings": [{ "name": "BOARDS", "class_name": "BoardRoom" }]
+    "bindings": [
+      { "name": "BOARDS", "class_name": "BoardRoom" },
+      { "name": "NOTION_READERS", "class_name": "NotionReader" }
+    ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }
+    { "tag": "v1", "new_sqlite_classes": ["BoardRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["NotionReader"] }
   ]
 }

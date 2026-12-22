@@ -55,7 +55,7 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   const limit = !node ? 206 : below ? 160 : area ? area.width * node.width : node.type === "diamond" ? node.width * 0.72 : node.width - 22;
   const defaultSize = node ? 16 : 14;
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
-  const text = node?.type === "link" ? "[link]" : svgLabel(item.label || (section ? "Section" : ""));
+  const text = node?.type === "link" ? (node.notion ? "[Notion page]" : "[link]") : svgLabel(item.label || (section ? "Section" : ""));
   const runs: LabelRun[] = text === item.label ? labelRuns(item) : [{ ...item, text }];
   const lines: { width: number; size: number; spans: string[] }[] = [];
   let line = { width: 0, size: 0, spans: [] as string[] };

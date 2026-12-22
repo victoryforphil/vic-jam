@@ -4,6 +4,7 @@ import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
 import { libraryAsset, shapeId } from "./shapes.ts";
+import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
 
 const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing"] as const;
 const recentLimit = 20;
@@ -61,6 +62,8 @@ export interface BoardNode extends Label {
   groupId?: string;
   framed?: true;
   preview?: LinkPreview;
+  /** Only a sealed Worker reference, never a Notion URL or content. */
+  notion?: { ref?: string; mode?: NotionMode };
 }
 
 export type Point = { x: number; y: number };
@@ -230,7 +233,7 @@ function readPath(value: unknown, path: string): VectorPath {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -271,7 +274,26 @@ function readNode(value: unknown, index: number): BoardNode {
     const notes = text(raw.notes, path + ".notes");
     if (notes) node.notes = notes;
   }
-  if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);
+  if (raw.notion !== undefined) {
+    const notion = record(raw.notion, `${path}.notion`, ["ref", "mode"]);
+    if (notion.ref !== undefined && (typeof notion.ref !== "string" || !notionRef.test(notion.ref))) {
+      throw new Error(`${path} needs a sealed Notion reference`);
+    }
+    if (node.type === "section" && typeof notion.ref === "string" && notion.mode === undefined && raw.notes === undefined) {
+      node.notion = { ref: notion.ref };
+    } else if (node.type === "link" && node.label === "Notion page" && raw.preview === undefined &&
+        !node.runs && !node.marks && !node.typeface && !node.fontSize) {
+      node.notion = { ref: notion.ref as string | undefined, mode: choice(notion.mode, `${path}.notion.mode`, notionModes) };
+    } else throw new Error(`${path} cannot carry this Notion reference`);
+  } else if (node.type === "link") {
+    const url = website(node.label);
+    if (!url) throw new Error(`${path} needs an HTTP(S) source`);
+    if (isNotionHost(url)) {
+      // Legacy web cards did not have a protected Notion source. Re-link instead of keeping their URL or preview.
+      const { runs, marks, typeface, fontSize, ...layout } = node;
+      return { ...layout, label: "Notion page", notion: { mode: "title" } };
+    }
+  }
   if (raw.preview !== undefined) {
     if (node.type !== "link") throw new Error(`${path} is not a link`);
     const preview = record(raw.preview, path + ".preview", ["title", "description", "image"]);
@@ -554,14 +576,18 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   });
 }
 
-// Canvas undo swaps whole snapshots. Notes have their own undo in the sidebar, so the
-// current text stays with every section that survives. A restored section brings back its own.
+// Section documents are independent of canvas undo. A restored section keeps its own document.
 export function keepNotes(restored: Board, current: Board): Board {
-  const sections = new Map(current.nodes.filter(node => node.type === "section").map(node => [node.id, node.notes]));
+  const sections = new Map(current.nodes.filter(node => node.type === "section").map(({ id, notes, notion }) => [id, { notes, notion }]));
   return {
     ...restored,
-    nodes: restored.nodes.map(node => sections.has(node.id) ? { ...node, notes: sections.get(node.id) } : node),
+    nodes: restored.nodes.map(node => sections.has(node.id) ? { ...node, ...sections.get(node.id) } : node),
   };
+}
+
+export function omitSectionNotes(board: Board, ids: ReadonlySet<string>): Board {
+  if (!board.nodes.some(node => node.notes !== undefined && ids.has(node.id))) return board;
+  return { ...board, nodes: board.nodes.map(node => ids.has(node.id) ? { ...node, notes: undefined } : node) };
 }
 
 export function undoBatch(current: Board, previous: Board): Board {

@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { privateNotesStore } from "./notion-drafts.ts";
+
+const alice = { owner: "a".repeat(64), draftKey: "1".repeat(64) };
+const bob = { owner: "b".repeat(64), draftKey: "2".repeat(64) };
+
+function storage() {
+  const items = new Map<string, string>();
+  return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => { items.set(key, value); } };
+}
+
+test("a dormant draft reopens losslessly for its owner only, outside the board", async () => {
+  const disk = storage();
+  const exact = "# Original\r\n\r\n  Private draft  \r\n\0\ud800";
+  await (await privateNotesStore("board", "outer", alice, disk)).write(exact);
+  assert.equal(await (await privateNotesStore("board", "outer", alice, disk)).read(), exact);
+  assert.equal(await (await privateNotesStore("board", "nested", alice, disk)).read(), undefined);
+  assert.equal(await (await privateNotesStore("board", "outer", bob, disk)).read(), undefined);
+  assert.equal(await (await privateNotesStore("copy", "outer", alice, disk)).read(), undefined);
+  assert.doesNotMatch(JSON.stringify([...disk.items]), /Private draft|Original/);
+  await assert.rejects((await privateNotesStore("board", "outer", { ...alice, draftKey: bob.draftKey }, disk)).read());
+  assert.equal(await (await privateNotesStore("board", "outer", alice, disk)).read(), exact);
+});

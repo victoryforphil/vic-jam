@@ -1,7 +1,7 @@
 export const maxBytes = 1024 * 1024;
 export const safeBoardId = /^[A-Za-z0-9_-]{1,128}$/;
 
-export async function payload(request: Request, limit: number) {
+export async function payload(request: Request | Response, limit: number) {
   if (!request.body || Number(request.headers.get("Content-Length")) > limit) return null;
   const reader = request.body.getReader();
   let bytes = 0;
