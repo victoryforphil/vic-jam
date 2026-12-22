@@ -54,6 +54,12 @@ An agent can read the document, locate an edge by endpoint ID, and propose one c
 
 Use `applyBatch(board, batch)` in a trusted caller. The typed edit union also supports `create` with a node, `connect` with an edge, `updateNode` and `updateEdge` with an ID and patch, `title` with a string, and `delete` with an ID. Deleting a node removes its incident edges. Deleting a section promotes its direct children to the enclosing section or root. Move a section and its descendants with one absolute move per affected node in one batch.
 
+### Section membership
+
+`parentId` names the immediate container. Never infer membership on load. Drawing, dropping or resizing uses the full rectangle, including shared boundaries. A partial overlap is outside. Prefer the deepest enclosing section, then the last in array order at the same depth. A section cannot drop into its own subtree.
+
+Drawing a frame encloses fully covered siblings. Resizing within the same parent captures covered siblings and promotes children that no longer fit. Moving changes only the dragged root's membership, not objects along the path. Descendants retain their offsets and IDs. Logical section bounds include descendants and internal route bends, not crossing edges or camera state.
+
 ## Trade-offs
 
 Every successful batch advances the nonnegative safe integer revision once. The caller keeps the old document until the entire batch passes. A stale retry fails without adding duplicates. Read the latest revision before deciding whether to reapply intent. `undoBatch(current, previous)` restores a trusted immediate predecessor as a new revision, leaving stale writes invalid. For example, grouping a new node and arrow into one batch makes them one undo step.

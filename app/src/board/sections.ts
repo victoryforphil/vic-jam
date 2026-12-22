@@ -1,0 +1,132 @@
+import { anchor, edgePath, type Point } from "./geometry.ts";
+import type { Board, BoardNode, Edit } from "./model.ts";
+
+type Bounds = Point & Pick<BoardNode, "width" | "height">;
+
+function contains(outer: Bounds, inner: Bounds) {
+  return outer.x <= inner.x && outer.y <= inner.y &&
+    outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+}
+
+// Files can list children before parents. Resolve each validated chain once, without recursion.
+export function sectionDepths(nodes: BoardNode[]) {
+  const sections = new Map<string, BoardNode>();
+  for (const node of nodes) if (node.type === "section") sections.set(node.id, node);
+  const depths = new Map<string, number>();
+  for (const section of sections.values()) {
+    let current: BoardNode | undefined = section;
+    const path: string[] = [];
+    while (current && !depths.has(current.id)) {
+      path.push(current.id);
+      current = current.parentId ? sections.get(current.parentId) : undefined;
+    }
+    let depth = current ? depths.get(current.id)! : -1;
+    while (path.length) depths.set(path.pop()!, ++depth);
+  }
+  return depths;
+}
+
+export function subtree(board: Board, root: string) {
+  const children = new Map<string, string[]>();
+  for (const node of board.nodes) {
+    if (!node.parentId) continue;
+    const group = children.get(node.parentId);
+    if (group) group.push(node.id);
+    else children.set(node.parentId, [node.id]);
+  }
+  const ids = new Set([root]);
+  for (const id of ids) children.get(id)?.forEach(child => ids.add(child));
+  return ids;
+}
+
+// A shared boundary counts. At equal depth the last painted sibling wins.
+function parentFor(board: Board, node: BoardNode, exclude?: Set<string>) {
+  const depths = sectionDepths(board.nodes);
+  let parent: string | undefined;
+  let best = -1;
+  for (const candidate of board.nodes) {
+    if (candidate.type !== "section" || exclude?.has(candidate.id) || !contains(candidate, node)) continue;
+    const depth = depths.get(candidate.id)!;
+    if (depth >= best) {
+      parent = candidate.id;
+      best = depth;
+    }
+  }
+  return parent;
+}
+
+function enclose(board: Board, section: BoardNode, edits: Edit[]) {
+  for (const node of board.nodes) {
+    if (node.id !== section.id && node.parentId === section.parentId && contains(section, node)) {
+      edits.push({ type: "updateNode", id: node.id, patch: { parentId: section.id } });
+    }
+  }
+}
+
+export function placementEdits(board: Board, node: BoardNode): Edit[] {
+  const placed = { ...node, parentId: parentFor(board, node) };
+  const edits: Edit[] = [{ type: "create", node: placed }];
+  if (placed.type === "section") enclose(board, placed, edits);
+  return edits;
+}
+
+export function resized(node: BoardNode, delta: Point) {
+  return { width: Math.max(64, node.width + delta.x), height: Math.max(44, node.height + delta.y) };
+}
+
+export function resizeEdits(board: Board, node: BoardNode, delta: Point): Edit[] {
+  const size = resized(node, delta);
+  const next = { ...node, ...size };
+  const parentId = parentFor(board, next, subtree(board, node.id));
+  const edits: Edit[] = [{ type: "updateNode", id: node.id, patch: { ...size, parentId } }];
+  if (node.type === "section") {
+    for (const child of board.nodes) {
+      if (child.parentId === node.id && !contains(next, child)) {
+        edits.push({ type: "updateNode", id: child.id, patch: { parentId: node.parentId } });
+      }
+    }
+    // When growing past an ancestor, don't adopt that ancestor as a child.
+    if (parentId === node.parentId) enclose(board, next, edits);
+  }
+  return edits;
+}
+
+// Only the dragged root changes ownership. Never scoop up objects on the way or on drop.
+export function moveEdits(board: Board, root: BoardNode, ids: Set<string>, delta: Point): Edit[] {
+  const edits: Edit[] = [];
+  for (const node of board.nodes) {
+    if (!ids.has(node.id)) continue;
+    const x = node.x + delta.x, y = node.y + delta.y;
+    edits.push({ type: "move", id: node.id, x, y });
+    if (node.id === root.id) {
+      const parentId = parentFor(board, { ...node, x, y }, ids);
+      if (parentId !== node.parentId) edits.push({ type: "updateNode", id: node.id, patch: { parentId } });
+    }
+  }
+  return edits;
+}
+
+// World geometry, including outlying legacy children and external bends of internal paths.
+export function sectionBounds(board: Board, id: string): Bounds {
+  const ids = subtree(board, id);
+  const nodes = new Map<string, BoardNode>();
+  let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
+  function include(point: Point) {
+    x = Math.min(x, point.x);
+    y = Math.min(y, point.y);
+    right = Math.max(right, point.x);
+    bottom = Math.max(bottom, point.y);
+  }
+  for (const node of board.nodes) {
+    if (!ids.has(node.id)) continue;
+    nodes.set(node.id, node);
+    include(node);
+    include({ x: node.x + node.width, y: node.y + node.height });
+  }
+  if (nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
+  for (const edge of board.edges) {
+    const a = nodes.get(edge.from), b = nodes.get(edge.to);
+    if (a && b) include(edgePath(edge, anchor(a, edge.fromSide), anchor(b, edge.toSide)));
+  }
+  return { x, y, width: right - x, height: bottom - y };
+}

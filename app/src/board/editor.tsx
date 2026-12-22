@@ -2,7 +2,7 @@ import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { useEffect, useRef, useState, type PointerEvent as Pointer } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -11,6 +11,7 @@ import {
   Diamond,
   Download,
   FolderOpen,
+  Frame,
   Hand,
   Maximize,
   Minus,
@@ -39,6 +40,7 @@ import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, 
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
+import { moveEdits, placementEdits, resized, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
@@ -62,14 +64,16 @@ const tools = [
   ["diamond", Diamond, "Decision", "D"],
   ["bent", Workflow, "Bent connector", "X"],
   ["straight", ArrowUpRight, "Straight connector", "L"],
+  ["section", Frame, "Section", "⇧S"],
 ] as const;
 type Tool = (typeof tools)[number][0];
 type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
-  | { kind: "move" | "resize"; start: Point; node: BoardNode; corner?: Corner }
-  | { kind: "create"; start: Point; shape: Shape }
+  | { kind: "move"; start: Point; node: BoardNode; ids: Set<string> }
+  | { kind: "resize"; start: Point; node: BoardNode }
+  | { kind: "create"; start: Point; shape: Shape | "section" }
   | {
       kind: "connect";
       start: Point;
@@ -110,11 +114,11 @@ export function Editor({ review }: { review?: Board }) {
   const canvas = useRef<HTMLDivElement>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
+  const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const nodes = board.nodes.map((n) => {
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
-    if (drag?.kind === "move" && drag.node.id === n.id) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
-    if (drag?.kind === "resize" && drag.node.id === n.id)
-      return { ...n, ...resized(n, delta, drag.corner) };
+    if (drag?.kind === "move" && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
+    if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -162,6 +166,14 @@ export function Editor({ review }: { review?: Board }) {
     });
   }
 
+  function fitSection() {
+    const { x, y, width, height } = sectionBounds(board, selected);
+    const top = 196, bottom = innerWidth <= 980 ? 175 : 122;
+    const zoom = Math.min(2, (innerWidth - 72) / width, Math.max(80, innerHeight - top - bottom) / height);
+    setCam({ zoom, x: (innerWidth - width * zoom) / 2 - x * zoom,
+      y: (innerHeight + top - bottom - height * zoom) / 2 - y * zoom });
+  }
+
   function fit(b: Board = board) {
     if (!b.nodes.length) return setCam(home);
     const x = Math.min(...b.nodes.map((n) => n.x)),
@@ -188,8 +200,9 @@ export function Editor({ review }: { review?: Board }) {
   }, []);
 
   function add(node: BoardNode, connection?: BoardEdge) {
-    if (connection) commit({ type: "create", node }, { type: "connect", edge: connection });
-    else commit({ type: "create", node });
+    const edits = placementEdits(board, node);
+    if (connection) edits.push({ type: "connect", edge: connection });
+    commit(...edits);
     choose();
     select(node.id);
     edit(node.id);
@@ -215,7 +228,7 @@ export function Editor({ review }: { review?: Board }) {
     const p = end ?? anchor(source, side, 96);
     const destination = { x: p.x + (v.x * width) / 2, y: p.y + (v.y * height) / 2 };
     if (!end) {
-      const occupied = (n: BoardNode) => n.id !== source.id &&
+      const occupied = (n: BoardNode) => n.type !== "section" && n.id !== source.id &&
         destination.x >= n.x - 12 && destination.x <= n.x + n.width + 12 &&
         destination.y >= n.y - 12 && destination.y <= n.y + n.height + 12;
       for (let i = 0; i < nodes.length && nodes.some(occupied); i++) {
@@ -243,7 +256,7 @@ export function Editor({ review }: { review?: Board }) {
             } else commit({ type: "label", id: item.id, label: text });
           }
           edit("");
-          if (reason === "extend" && "width" in source) extend(source, "right");
+          if (reason === "extend" && "width" in source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
         }}
       />
@@ -291,7 +304,11 @@ export function Editor({ review }: { review?: Board }) {
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
       run: remove,
     };
-    if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[deleteItem]} />;
+    if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
+      { ...editLabel, label: "Rename section" },
+      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { ...deleteItem, label: "Remove section, keep contents" },
+    ]} />;
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
       editLabel,
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
@@ -429,6 +446,10 @@ export function Editor({ review }: { review?: Board }) {
     const start = local(point(e), cam);
     setPos(start);
     if (review || space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
+    else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
+      select("");
+      setDrag({ kind: "create", start, shape: tool });
+    }
     else if (node) {
       select(reconnect?.id ?? node.id);
       if (side || connecting)
@@ -440,12 +461,9 @@ export function Editor({ review }: { review?: Board }) {
           route: reconnect?.route ?? (connecting ? tool : "bent"),
           reconnect,
         });
-      else setDrag({ kind: corner ? "resize" : "move", start, node, corner });
-    } else {
-      select("");
-      if (tool === "box" || tool === "diamond" || tool === "ellipse")
-        setDrag({ kind: "create", start, shape: tool });
-    }
+      else if (resize) setDrag({ kind: "resize", start, node });
+      else setDrag({ kind: "move", start, node, ids: node.type === "section" ? subtree(board, node.id) : new Set([node.id]) });
+    } else select("");
   }
 
   function move(e: Pointer) {
@@ -470,7 +488,8 @@ export function Editor({ review }: { review?: Board }) {
             Math.max(64, Math.abs(x)),
             Math.max(44, Math.abs(y)),
           )
-        : makeNode(drag.shape, end);
+        : drag.shape === "section" ? makeNode("section", end, 400, 260) : makeNode(drag.shape, end);
+      if (node.type === "section") node.label = "Section";
       add(node);
     }
     if (drag.kind === "connect") {
@@ -496,14 +515,8 @@ export function Editor({ review }: { review?: Board }) {
         else setPicker({ source: node, side, end, route });
       }
     }
-    if (drag.kind === "move" && moved)
-      commit({ type: "move", id: drag.node.id, x: drag.node.x + x, y: drag.node.y + y });
-    if (drag.kind === "resize" && moved)
-      commit({
-        type: "updateNode",
-        id: drag.node.id,
-        patch: resized(drag.node, { x, y }, drag.corner),
-      });
+    if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
+    if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, { x, y }));
   }
 
   const preview = connection
@@ -629,7 +642,7 @@ export function Editor({ review }: { review?: Board }) {
               data-item={node.id}
               role={review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
-              aria-label={node.label || "Empty " + node.type}
+              aria-label={node.type === "section" ? `Section: ${node.label}` : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
@@ -638,8 +651,8 @@ export function Editor({ review }: { review?: Board }) {
               }
               style={{
                 transform: `translate(${node.x}px, ${node.y}px)`,
-                width:node.width, height:node.height,
-                ...node.assetId && { "--image-unit": `${1 / cam.zoom}px` },
+                width: node.width, height: node.height,
+                zIndex: node.type === "section" ? depths.get(node.id)! - depths.size : undefined,
               }}
               onFocus={review ? undefined : (e) => {
                 if (e.target === e.currentTarget) select(node.id);
@@ -683,15 +696,16 @@ export function Editor({ review }: { review?: Board }) {
               </svg>
               <div
                 className="caption"
-                style={{ color: readableInk(node.fill), fontSize: node.fontSize }}
+                style={{ color: readableInk(node.fill), fontSize: node.fontSize,
+                  background: node.type === "section" ? (/^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff") : undefined }}
                 data-typeface={node.typeface}
                 data-format={node.marks?.join(" ")}
               >
-                {label(node)}
+                {label(node) || (node.type === "section" && "Section")}
               </div>
               {selected === node.id && !picker && (
                 <>
-                  {sides.map((side) => (
+                  {node.type !== "section" && sides.map((side) => (
                     <button
                       key={side}
                       className={"port " + side}
