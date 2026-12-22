@@ -95,9 +95,9 @@ export function Editor({ review }: { review?: Board }) {
   const [space, setSpace] = useState(false);
   const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
+  const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
-  const shareButton = useRef<HTMLButtonElement>(null);
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
