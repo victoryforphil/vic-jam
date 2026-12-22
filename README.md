@@ -26,7 +26,9 @@ For read-only review with the [board service](docs/designs/board-service.md#revi
 
 Select a shape or connector to format its whole label, or double-click and select just a few words. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
 
-[Before formatting](docs/verification/labels-before.png) · [Mixed selection](docs/verification/labels-mixed.png) · [After formatting](docs/verification/labels-after.png)
+[Before formatting](docs/verification/labels-before.png) · [After formatting](docs/verification/labels-after.png)
+
+Mixed selection: [desktop light](docs/verification/labels-mixed.png) · [desktop dark](docs/verification/labels-mixed-dark.png) · [narrow light](docs/verification/labels-mixed-narrow.png) · [narrow dark](docs/verification/labels-mixed-narrow-dark.png)
 
 Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
 
