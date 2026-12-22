@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleHelp,
+  ClipboardPaste,
   Copy,
   Download,
   FolderOpen,
@@ -35,6 +36,7 @@ import {
   Shapes,
   Share2,
   Redo2,
+  Scan,
   Search,
   SendToBack,
   SquareSquare,
@@ -110,6 +112,7 @@ import { creationYarn, styledShape } from "./creation-style";
 import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
+import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy } from "./canvas-clipboard";
 import { corners, resized, type Corner } from "./resize";
 import { parseReview, type ImageUpload } from "./sharing";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
@@ -156,6 +159,10 @@ const labelSize = (item: BoardNode | BoardEdge) => "type" in item ? item.type ==
 const openKey = menuShortcut("O");
 const saveKey = menuShortcut("S");
 const mac = /Mac/.test(navigator.platform);
+const clipboardShortcut = (key: string) => ({ shortcut: (mac ? "⌘ " : "Ctrl ") + key, keys: menuShortcut(key).keys });
+const editableTarget = (target: EventTarget | null) => target instanceof Element &&
+  (target.closest("input, textarea, select, [role=textbox], [contenteditable]") ||
+    (target instanceof HTMLElement && target.isContentEditable));
 const fillNames = ["White", "Yellow", "Peach", "Pink", "Purple", "Blue", "Green"];
 const lineNames = ["Red", "Ochre", "Green", "Blue", "Purple", "Charcoal", "Sand"];
 const toolAliases: Partial<Record<Tool, string>> = {
@@ -246,6 +253,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
   const createPointer = useRef<Point>(undefined);
+  const clipboardCopy = useRef<{ copy: NonNullable<ReturnType<typeof captureCanvasCopy>>; last?: { at: Point; count: number } }>(undefined);
   const [notes, setNotes] = useState("");
   const [hoveredSection, setHoveredSection] = useState<string>();
   const pendingNotes = useRef<number | undefined>(undefined);
@@ -686,7 +694,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     pendingNotes.current = undefined;
   }
 
-  useEffect(() => cancelNotesClick, [board.id]);
+  useEffect(() => {
+    clipboardCopy.current = undefined;
+    return cancelNotesClick;
+  }, [board.id]);
 
   function openNotes(id: string, focus = false) {
     cancelNotesClick();
@@ -795,8 +806,109 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ];
   }
 
+  function selectAll() {
+    const current = doc.current;
+    if (review || (!current.nodes.length && !current.edges.length)) return;
+    choose();
+    selectOnly(new Set([...current.nodes, ...current.edges].map(item => item.id)));
+  }
+
+  function copyCanvas(write: (text: string) => void | Promise<void>) {
+    if (review || !selection.size) return;
+    const failed = () => doc.setError(`Couldn’t copy canvas objects. Try ${clipboardShortcut("C").shortcut} with the canvas focused.`);
+    try {
+      const copy = captureCanvasCopy(doc.snapshotForExport(), selection);
+      if (!copy) return;
+      const written = write(copy.text);
+      if (written) void written.then(() => { clipboardCopy.current = { copy }; }, failed);
+      else clipboardCopy.current = { copy };
+    } catch {
+      failed();
+    }
+  }
+
+  function pasteContent(text: string, file: Blob | undefined, at: Point) {
+    if (review) return false;
+    if (file) {
+      const el = canvas.current;
+      void pasteImage(file, local(center(), cam), cam.zoom).then(node => {
+        if (!el || canvas.current !== el || doc.current.id !== board.id || editableTarget(document.activeElement)) return;
+        setContext(undefined);
+        if (commit(...placementEdits(doc.current, node))) {
+          choose();
+          select(node.id);
+        }
+      }).catch(reason => {
+        if (doc.current.id === board.id) doc.setError("Could not paste image. " + reason.message);
+      });
+      return true;
+    }
+    const entry = clipboardCopy.current;
+    const copy = readCanvasCopy(text, doc.current.id, entry?.copy);
+    if (copy !== undefined) {
+      if (!copy || !entry) {
+        doc.setError("Copy the canvas objects again in this open board before pasting.");
+        return true;
+      }
+      const last = entry.last;
+      const count = last && Math.hypot(last.at.x - at.x, last.at.y - at.y) < 3 ? last.count + 1 : 1;
+      const offset = 24 * count;
+      const { edits, ids } = canvasPasteEdits(copy, local({ x: at.x + offset, y: at.y + offset }, cam));
+      if (commit(...edits)) {
+        entry.last = { at, count };
+        choose();
+        setSelection(ids);
+      }
+      return true;
+    }
+    const url = website(text);
+    if (!url) return false;
+    if (isNotionHost(url)) {
+      const page = notionPageId(url.href);
+      if (!page) { doc.setError("Paste an HTTPS Notion page URL."); return true; }
+      const node = makeNode("link", local(at, cam), 300, 144);
+      add({ ...node, label: "Notion page", notion: { mode: "title" } });
+      void linkNotion(notionSource(page), { pending: true, cloud: cloud && board.id }).then(
+        ({ ref }) => doc.attachNotionCard(board.id, node.id, ref),
+      ).catch(() => {
+        if (doc.current.id === board.id) doc.setError("Notion source couldn’t be saved. Use Set source on the card to retry.");
+      });
+    } else {
+      const node = makeNode("link", local(at, cam), 280, linkCardHeight());
+      add({ ...node, label: url.href });
+    }
+    return true;
+  }
+
+  async function pasteFromMenu(at: Point) {
+    const el = canvas.current;
+    if (!el || review) return;
+    el.focus({ preventScroll: true });
+    const onSameBoard = () => canvas.current === el && doc.current.id === board.id;
+    try {
+      const clipboard = navigator.clipboard;
+      let file: Blob | undefined, text = "";
+      if (clipboard.read) {
+        const items = await clipboard.read();
+        for (const item of items) {
+          const type = item.types.find(type => type.startsWith("image/"));
+          if (type) { file = await item.getType(type); break; }
+        }
+        if (!file) {
+          const item = items.find(item => item.types.includes("text/plain"));
+          if (item) text = await (await item.getType("text/plain")).text();
+        }
+      } else text = await clipboard.readText();
+      if (!onSameBoard() || document.activeElement !== el || captured.current !== undefined) return;
+      if (!pasteContent(text, file, at)) doc.setError("No canvas objects, supported image or website URL on the clipboard.");
+    } catch {
+      if (onSameBoard()) doc.setError(`Clipboard access unavailable. Try ${clipboardShortcut("V").shortcut} with the canvas focused.`);
+    }
+  }
+
   /** The actions for what is selected, as the context menu and the command palette offer them. */
   function contextActions(world: Point) {
+    const copy = { label: "Copy", icon: Copy, ...clipboardShortcut("C"), run: () => copyCanvas(text => navigator.clipboard.writeText(text)) };
     const starts = (["straight", "yarn"] as const).map(route => ({
       label: route === "straight" ? "Start arrow here" : "Start yarn here",
       icon: routeActions[route].icon,
@@ -820,12 +932,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const sources = drawingSources(doc.current.nodes, selection);
     const saveDrawing = sources.length ? [{ label: "Save as custom drawing…", icon: BookmarkPlus, run: () => nameDrawing(sources) }] : [];
     if (selection.size > 1) return { label: "Selection actions", actions: [
+      copy,
       ...grouping,
       ...saveDrawing,
       ...(hasLayers ? layers : []),
       { ...deleteItem, separate: hasLayers, label: "Delete selection" },
     ] };
     if (active?.assetId) return { label: "Image actions", actions: [
+      copy,
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
       ...starts,
       ...layers,
@@ -834,6 +948,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (active?.type === "section") {
       const count = subtree(board, active.id).size - 1;
       return { label: "Section actions", create: active, actions: [
+        copy,
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
@@ -850,6 +965,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ] };
     }
     if (active) return { label: active.type === "link" ? "Link actions" : "Shape actions", actions: [
+      copy,
       ...grouping,
       ...(active.type === "link" || active.type === "drawing" ? [] : active.type === "path"
         ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }, ...saveDrawing] : [editLabel]),
@@ -861,6 +977,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       deleteItem,
     ] };
     if (edge) return { label: "Connector actions", actions: [
+      copy,
       editLabel,
       ...otherRoutes.map(route => ({
         label: "Make " + route, icon: routeActions[route].icon, run: () => setRoute(route),
@@ -872,7 +989,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   function contextMenu(state: NonNullable<typeof context>) {
     const { at, keyboard, world } = state;
     const menu = state.createOnly ? undefined : contextActions(world);
-    const actions = menu?.actions ?? (nodes.length || paths.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []);
+    const hasItems = !!(nodes.length || paths.length);
+    const actions = menu?.actions ?? [
+      ...(!state.createOnly ? [
+        { label: "Select All", icon: Scan, ...clipboardShortcut("A"), run: selectAll, disabled: !hasItems },
+        { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) },
+      ] : []),
+      ...(hasItems ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []),
+    ];
     return <ContextMenu at={at} keyboard={keyboard} label={menu?.label ?? "Canvas actions"} close={closeContext} actions={actions}
       create={(!menu || menu.create) ? { items: createItems(state, menu?.create), preview: setGhost } : undefined} />;
   }
@@ -1061,54 +1185,35 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   useEffect(() => {
     if (review) return;
     const el = canvas.current!;
-    function paste(event: ClipboardEvent) {
-      if (event.defaultPrevented || editing || drag || help || (event.target instanceof HTMLElement &&
-          (event.target.isContentEditable || event.target.closest("input, textarea, select, [role=textbox]")))) return;
+    function copy(event: ClipboardEvent) {
       const data = event.clipboardData;
-      if (!data) return;
-      // A copied image may include its source as text. Files take precedence.
-      if (!data.files.length) {
-        if (context || share || (event.target !== el && !(event.target instanceof Element && event.target.matches(".shape, .hit")))) return;
-        const url = website(data.getData("text/plain"));
-        if (!url) return;
+      if (event.defaultPrevented || !data || drag || !canvasShortcuts(event.target)) return;
+      copyCanvas(text => {
+        data.setData("text/plain", text);
         event.preventDefault();
-        if (isNotionHost(url)) {
-          const page = notionPageId(url.href);
-          if (!page) { doc.setError("Paste an HTTPS Notion page URL."); return; }
-          const node = makeNode("link", local(pointer.current ?? center(), cam), 300, 144);
-          add({ ...node, label: "Notion page", notion: { mode: "title" } });
-          void linkNotion(notionSource(page), { pending: true, cloud: cloud && board.id }).then(
-            ({ ref }) => doc.attachNotionCard(board.id, node.id, ref),
-          ).catch(() => {
-            if (doc.current.id === board.id) doc.setError("Notion source couldn’t be saved. Use Set source on the card to retry.");
-          });
-        } else {
-          const node = makeNode("link", local(pointer.current ?? center(), cam), 280, linkCardHeight());
-          add({ ...node, label: url.href });
-        }
-        return;
-      }
-      const file = Array.from(data.files).find(item => item.type.startsWith("image/"));
-      if (!file) return;
-      event.preventDefault();
-      void pasteImage(file, local(center(), cam), cam.zoom).then(node => {
-        if (!canvas.current || doc.current.id !== board.id) return;
-        el.focus({ preventScroll: true });
-        setContext(undefined);
-        choose();
-        commit(...placementEdits(doc.current, node));
-        select(node.id);
-      }).catch(reason => {
-        if (doc.current.id === board.id) doc.setError("Could not paste image. " + reason.message);
       });
+    }
+    function paste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (event.defaultPrevented || !data || drag || editing || editableTarget(event.target) || canvasOverlayOpen()) return;
+      // A copied image may include its source as text. Files take precedence.
+      if (data.files.length) {
+        const file = Array.from(data.files).find(item => item.type.startsWith("image/"));
+        if (file && pasteContent("", file, center())) event.preventDefault();
+      } else if (onBoard(event.target) && pasteContent(data.getData("text/plain"), undefined, pointer.current ?? createPoint(el))) {
+        event.preventDefault();
+      }
     }
     function onBoard(target: EventTarget | null): target is HTMLElement | SVGElement {
       return (target instanceof HTMLElement || target instanceof SVGElement) &&
         (target === el || (el.contains(target) && target.matches(".shape, .hit")));
     }
-    function canUseSpace(target: EventTarget | null) {
-      return onBoard(target) && !editing && !context && !picker && !library && !help && !palette &&
-        !document.querySelector("dialog[open], :popover-open, .jam [role=dialog]:not([popover], dialog), .jam .appearance-menu");
+    function canvasOverlayOpen() {
+      return context || share || picker || library || help || palette || exportAction ||
+        document.querySelector("dialog[open], :popover-open, .jam [role=dialog]:not([popover], dialog), .jam .appearance-menu");
+    }
+    function canvasShortcuts(target: EventTarget | null) {
+      return onBoard(target) && !editing && !editableTarget(target) && !canvasOverlayOpen();
     }
     function inCreateMenu(target: EventTarget | null) {
       return target instanceof Element && !!target.closest(".context-menu[data-create]");
@@ -1127,7 +1232,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
     function down(e: KeyboardEvent) {
       if (e.key === " ") {
-        if (!spaceTap.current.press(e, canUseSpace(e.target), !drag && captured.current === undefined)) return;
+        if (!spaceTap.current.press(e, canvasShortcuts(e.target), !drag && captured.current === undefined)) return;
         e.preventDefault();
         if (!e.repeat) setSpace(true);
         return;
@@ -1162,6 +1267,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && k === "a" && !drag && canvasShortcuts(origin)) {
+        e.preventDefault();
+        if (!e.repeat) selectAll();
+        return;
+      }
       if (k === "?" && (!mod || e.shiftKey)) {
         e.preventDefault();
         if (!e.repeat) setHelp(origin);
@@ -1238,7 +1348,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         if (!e.isComposing && e.keyCode !== 229) e.preventDefault();
         return;
       }
-      if (!spaceTap.current.release(e, canUseSpace(origin) && origin === document.activeElement && !drag) || !onBoard(origin)) return;
+      if (!spaceTap.current.release(e, canvasShortcuts(origin) && origin === document.activeElement && !drag) || !onBoard(origin)) return;
       e.preventDefault();
       cancelNotesClick();
       showContext(undefined, createPoint(el), origin, true, true);
@@ -1257,6 +1367,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       setContext(undefined);
       endDrag();
     }
+    window.addEventListener("copy", copy);
     window.addEventListener("paste", paste);
     window.addEventListener("keydown", captureKey, true);
     window.addEventListener("keydown", down);
@@ -1269,6 +1380,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     window.addEventListener("focusin", focusChanged);
     document.addEventListener("visibilitychange", cancelTap);
     return () => {
+      window.removeEventListener("copy", copy);
       window.removeEventListener("paste", paste);
       window.removeEventListener("keydown", captureKey, true);
       window.removeEventListener("keydown", down);
@@ -1574,7 +1686,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         }}
         onContextMenu={review ? undefined : event => {
           const target = event.target as Element;
-          if (target.closest("textarea, input, [contenteditable]")) return;
+          if (editableTarget(target)) return;
           event.preventDefault();
           rememberCreatePoint(event);
           const id = target.closest("[data-item]")?.getAttribute("data-item") ?? "";
@@ -1584,7 +1696,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         onPointerUpCapture={rememberCreatePoint}
         onPointerDownCapture={event => {
           rememberCreatePoint(event);
-          if (review || (event.target as Element).closest("textarea, input, [contenteditable]")) return;
+          if (review || editableTarget(event.target)) return;
           // macOS sends a primary pointer press before a Control-click context menu.
           if (event.button === 2 || (event.button === 0 && event.ctrlKey && mac)) {
             event.preventDefault();

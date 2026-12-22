@@ -12,6 +12,7 @@ type Action = {
   shortcut?: string;
   keys?: string;
   separate?: boolean;
+  disabled?: boolean;
   run: () => void;
 };
 
@@ -37,7 +38,7 @@ export function ContextMenu({ at, label, actions, create, keyboard, close }: {
       panel.style.top = `${place(at.y, panel.offsetHeight, innerHeight)}px`;
     }
     position();
-    if (!panel.contains(document.activeElement)) panel.querySelector("button")?.focus({ preventScroll: true });
+    if (!panel.contains(document.activeElement)) panel.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     window.addEventListener("resize", position);
     return () => window.removeEventListener("resize", position);
   }, [at, drilled]);
@@ -53,7 +54,7 @@ export function ContextMenu({ at, label, actions, create, keyboard, close }: {
       return;
     }
     // A flyout and the submenu openers are not rows of this menu.
-    const items = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>("button:not(.create-arrow)"))
+    const items = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>("button:not(.create-arrow, :disabled)"))
       .filter(item => item.closest(".context-menu") === currentTarget);
     if (create && runMenuMnemonic(event.nativeEvent, items)) {
       event.preventDefault();
@@ -78,10 +79,10 @@ export function ContextMenu({ at, label, actions, create, keyboard, close }: {
     >
       {create && <CreateMenu create={create} drilled={drilled} setDrilled={setDrilled} close={close} keyDown={keyDown} />}
       {create && !drilled && actions.length > 0 && <div role="separator" />}
-      {!drilled && actions.map(({ label, icon: Icon, shortcut, keys, separate, run }) => (
+      {!drilled && actions.map(({ label, icon: Icon, shortcut, keys, separate, disabled, run }) => (
         <Fragment key={label}>
           {separate && <div role="separator" />}
-          <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<Icon />} aria-keyshortcuts={keys}
+          <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<Icon />} aria-keyshortcuts={keys} disabled={disabled}
             onClick={() => { close(); run(); }}>
             {label}{shortcut && <span aria-hidden="true">{shortcut}</span>}
           </Button>

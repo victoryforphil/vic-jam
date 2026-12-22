@@ -53,11 +53,11 @@ export function ShortcutHelp({ tools, close }: {
             ["Open Create menu", "Tap Space"],
             ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
             ["Section notes", "N"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
-            ["Paste image", mod, "V"], ["Frame image", "F"],
+            ["Copy canvas selection", mod, "C"], ["Paste objects, images or links", mod, "V"], ["Frame image", "F"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
           ])}
           {group("Selection", [
-            ["Toggle item", "Shift", "Click"], ["Add with marquee", "Shift", "Drag"],
+            ["Select all", mod, "A"], ["Toggle item", "Shift", "Click"], ["Add with marquee", "Shift", "Drag"],
             ["Move without snapping", mod, "Drag"],
             ["Group", mod, "G"], ["Ungroup", mod, "Shift", "G"],
             ["Nudge / nudge 10", "Arrows", "Shift + Arrows"],
