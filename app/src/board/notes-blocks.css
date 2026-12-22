@@ -4,9 +4,24 @@
 .notes-blocks-scroll { flex:1; min-height:0; overflow:auto; padding:12px 0 80px; overscroll-behavior:contain }
 .notes-blocks-scroll[data-loading] { visibility:hidden }
 .notes-blocks-bar { position:relative; z-index:1; flex:none }
+/* Raise the table menu over BlockNote's floating row and column handles. */
+.notes-blocks-bar:has(.notes-table-menu) { z-index:11 }
 .jam .notes .notes-blocks-tools { padding:3px 12px; overflow:visible; box-shadow:none }
-.jam .notes-blocks-tools .iu-toolbar-start { flex-direction:column; align-items:flex-start; gap:4px }
-.notes-inline-tools, .notes-block-tools { display:flex; align-items:center; gap:4px; min-height:28px }
+.jam .notes-blocks-tools .iu-toolbar-start { width:100%; flex-direction:column; align-items:flex-start; gap:4px }
+.notes-inline-tools, .notes-block-tools, .notes-insert-tools { display:flex; align-items:center; gap:4px; min-height:28px }
+.notes-block-tools { width:100%; flex-wrap:wrap }
+.notes-insert-tools { flex-wrap:wrap }
+.jam .notes .notes-table-trigger { margin-inline-start:auto; min-height:28px; padding:0 6px }
+.notes-blocks .notes-table-menu {
+  max-width:calc(100vw - 16px); overflow:auto; overscroll-behavior:contain;
+  border-color:var(--jam-divider); background:var(--iu-surface-chrome); color:var(--iu-text-1);
+}
+.notes-table-menu [data-menu-item] { gap:8px; white-space:normal; --menu-item-hover:var(--iu-surface-selected) }
+.notes-table-menu kbd {
+  font:11px var(--iu-font-ui); color:var(--iu-text-2); white-space:normal;
+  background:var(--iu-surface-raised); border-color:var(--jam-divider);
+}
+.notes-blocks .ProseMirror-selectednode:has(> [data-content-type="table"]) { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-blocks-tools .bn-toolbar-button {
   width:28px; min-width:28px; height:28px; min-height:28px; border-radius:4px;
   background:transparent; color:var(--iu-text-1);
