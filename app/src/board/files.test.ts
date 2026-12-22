@@ -82,6 +82,16 @@ test("an unreadable head leaves the previous valid snapshot recoverable", async 
   assert.deepEqual(files.recover(), board);
 });
 
+test("non-browser storage never takes a process-wide navigator lock", async t => {
+  t.mock.getter(globalThis, "navigator", () => {
+    throw new Error("A local storage adapter must not use the Node lock manager.");
+  });
+  const files = createBoardFiles(validate, new Local());
+  await files.save(board);
+  await files.save(edit);
+  assert.deepEqual(files.load(), edit);
+});
+
 test("stale writers cannot clobber another tab even when revisions tie or jump ahead", async () => {
   const store = new Local();
   const a = createBoardFiles(validate, store);

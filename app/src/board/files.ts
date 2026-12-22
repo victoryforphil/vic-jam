@@ -100,7 +100,8 @@ export function createBoardFiles<T extends Document>(
     }
 
     // Web Locks serialize the compare and write across same-origin tabs.
-    if (globalThis.navigator?.locks) await navigator.locks.request(key, commit);
+    const locks = globalThis.window?.navigator.locks;
+    if (locks) await locks.request(key, commit);
     else commit();
   }
 
