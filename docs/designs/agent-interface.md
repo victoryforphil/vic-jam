@@ -45,7 +45,7 @@ Supply headers from trusted client configuration or a secret store **on every re
 
 | Header | Value |
 | --- | --- |
-| `Cookie` | `CF_Authorization=<active Access session for jam.victoryfor.dev>` from an already approved sign-in, if using a user session. If the existing policy already allows your service identity, its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers are the alternative. No new Access policy or MCP OAuth flow. Access supplies the assertion that the Worker verifies; clients should not set `Cf-Access-Jwt-Assertion`. |
+| `Cf-Access-Token` | Application JWT from an already approved `cloudflared` session, injected privately into the HTTPS client. An existing browser session instead uses `CF_Authorization` in `Cookie`. If the site's policy already allows a service identity, use `CF-Access-Client-Id` and `CF-Access-Client-Secret` instead. Access supplies the assertion that the Worker verifies; clients should not set `Cf-Access-Jwt-Assertion`. No MCP OAuth flow is enabled. |
 | `X-Vic-Jam-Board-ID` | ID of one published board. Switch both this value and its grants together to use another board. |
 | `Authorization` | `Bearer <board-grant>` (64 lowercase hex characters): active viewer for read-only, owner for writes. Distinct from Access. |
 | `X-Vic-Jam-Review-Grant` | Active independent viewer grant for the same board (raw 64 lowercase hex characters), needed for preview and commit. Omit for read-only use. |
@@ -72,7 +72,7 @@ npm --prefix worker run check
 (cd worker && node --experimental-strip-types --test --test-reporter=spec test/mcp.test.ts)
 ```
 
-Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. Hosted Access allow/deny and expiry were not exercised: no approved test identity was available for this rehearsal and nothing was deployed.
+Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. For install recipes and the separate hosted probe result, see [MCP client setup](../agent-clients/README.md).
 
 ## Reproduce HTTP offline with synthetic data
 

@@ -107,6 +107,12 @@ The charcoal canvas uses gray dots and connectors. Changing appearance keeps the
 - [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.
 - [Setup record](docs/designs/scaffold.md) covers provenance, verification and limitations.
 
+## Get started with an agent
+
+Run `./cli/vicjam.mts --help` from the checkout (Node ≥22.19, no install). Start with the [board-files skill](.agents/skills/vicjam-board-files/SKILL.md) to inspect, validate, edit and reopen a synthetic `.vicjam.json` without publishing it.
+
+For published boards, load the [board-operations skill](.agents/skills/vicjam-board-operations/SKILL.md). The [MCP client guide](docs/agent-clients/README.md) has copyable configs for OMP, Pi, Codex, Claude Code and OpenCode2, plus a loopback-only rehearsal. Hosted use is a separate opt-in; site Access and board grants serve different purposes.
+
 ## Run it
 
 Use Node.js 24 and Rust 1.95. Install the platform's [Tauri build prerequisites](https://v2.tauri.app/start/prerequisites/) for the desktop build.
@@ -149,4 +155,5 @@ The gateway serves `app/dist` and `/api` at `http://127.0.0.1:8787`. `BRIDGE_BIN
 | `app/src-tauri` | Native shell, Save/Open dialogs and demo bridge |
 | `app/src/bridge.ts` | Transport selection and shared response validation |
 | `app/src/components/instrument` | Shared React source installed by the Instrument UI shadcn registry |
-| `.agent/skills` | Agent workflows for the bridge, desktop, Compose and workspace UI |
+| `.agent/skills` | Contributor workflows for the bridge, desktop, Compose and workspace UI |
+| `.agents/skills` | Reusable product skills for board files and board operations |
