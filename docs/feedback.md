@@ -54,3 +54,7 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 ### 2026-12-21 · F12 compact horizontal toolbar
 
 Offer a compact layout with a crisp horizontal toolbar that fits its controls. Clicking a tool should reveal its options next to it and leave the drawing clear once dismissed. Keep all existing actions, shortcuts and familiar tool positions. Use a synthetic RFC to compare the layouts in Chrome and Tauri. Coordinate shared components with Instrument UI. [#55 Compact toolbar](https://github.com/victoryforphil/vic-jam/issues/55) tracks this request.
+
+### 2026-12-21 · F12 clarification
+
+Choose the compact variant with a React prop, not a user setting. Expand tools vertically above the horizontal dock. Collapse the file bar to Vic Jam, the editable file name and a down arrow for the remaining actions.

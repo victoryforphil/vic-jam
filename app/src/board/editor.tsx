@@ -11,7 +11,7 @@ import {
   FolderOpen,
   Maximize,
   Minus,
-  MousePointer2,
+  Workflow,
   Pencil,
   Share2,
   Redo2,
@@ -42,7 +42,8 @@ import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { readableInk } from "./appearance";
 import { BoardSettings } from "./settings";
-import { DrawingToolbar, colors, defaults, tools, useCompactLayout, type Tool } from "./drawing-toolbar";
+import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
+import { FileActions } from "./file-actions";
 
 type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
@@ -65,11 +66,12 @@ const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
 
-export function Editor({ review }: { review?: Board }) {
+export function Editor({ review, compact = false }: { review?: Board; compact?: boolean }) {
   const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
-  const [compact, toggleLayout] = useCompactLayout();
+  const fileTrigger = useRef<HTMLButtonElement>(null);
+  const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
   const [tool, setTool] = useState<Tool>("select");
   const [selected, select] = useState("");
@@ -469,7 +471,7 @@ export function Editor({ review }: { review?: Board }) {
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const menuPos = active ? screen(anchor(active, "top")) : undefined;
   return (
-    <main className="jam" onPointerDownCapture={event => {
+    <main className="jam" data-layout={compact && !review ? "compact" : "full"} onPointerDownCapture={event => {
       if (!context || (event.target as Element).closest(".context-menu")) return;
       if (canvas.current?.contains(event.target as Node)) {
         event.preventDefault();
@@ -726,12 +728,6 @@ export function Editor({ review }: { review?: Board }) {
           <Waypoints size={21} />
           <span>Vic Jam</span>
         </span>
-        <Button variant="ghost" className="layout-toggle"
-          icon={compact ? <PanelTop /> : <PanelTopClose />}
-          aria-label="Compact toolbar" pressed={compact}
-          title={compact ? "Use full toolbar" : "Use compact toolbar"} onClick={toggleLayout}>
-          <span>Compact</span>
-        </Button>
         <input
           key={board.id + board.title}
           aria-label="Board title"
@@ -745,36 +741,37 @@ export function Editor({ review }: { review?: Board }) {
             if (title !== board.title) commit({ type: "title", title });
           }}
         />
-        <Button variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
-          <Plus /> <span>New</span>
-        </Button>
-        <Button variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
-          <FolderOpen /> <span>Open</span>
-        </Button>
-        <LocalDrafts current={board.id} list={doc.drafts} open={async id => {
-          const next = await doc.openDraft(id);
-          if (next) {
-            choose();
-            fit(next);
-          }
-        }} />
-        <Button variant="primary" title="Save a portable JSON copy" aria-label="Save JSON" onClick={doc.save}>
-          <Download /> <span>Save</span>
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Share"
-          title="Share for review"
-          aria-expanded={share}
-          onClick={() => setShare(!share)}
-        >
-          <Share2 />
-          <span>Share</span>
-        </Button>
-        <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
+        <FileActions compact={compact} trigger={fileTrigger}>
+          <Button role={actionRole} variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
+            <Plus /> <span>{compact ? "New board" : "New"}</span>
+          </Button>
+          <Button role={actionRole} variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
+            <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>
+          </Button>
+          <LocalDrafts compact={compact} current={board.id} list={doc.drafts} open={async id => {
+            const next = await doc.openDraft(id);
+            if (next) {
+              choose();
+              fit(next);
+            }
+          }} />
+          {compact && <div role="separator" />}
+          <Button role={actionRole} variant={compact ? "ghost" : "primary"} title="Save a portable JSON copy" aria-label="Save JSON" onClick={doc.save}>
+            <Download /> <span>{compact ? "Save JSON" : "Save"}</span>
+          </Button>
+          <Button role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
+            aria-expanded={share} onClick={() => setShare(!share)}>
+            <Share2 /> <span>Share</span>
+          </Button>
+          {compact && <div role="separator" />}
+          <BoardSettings compact={compact} board={board} onRename={(title) => commit({ type: "title", title })} />
+        </FileActions>
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} close={() => setShare(false)} save={doc.save} />}
+      {!review && share && <SharePanel key={board.id} board={board} close={() => {
+        setShare(false);
+        fileTrigger.current?.focus();
+      }} save={doc.save} />}
 
       {compact && !review ? (
         <span role="status" className="compact-status">{doc.status}</span>

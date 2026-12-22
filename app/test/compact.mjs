@@ -2,11 +2,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
-import { preview } from "vite";
+import { resolve } from "node:path";
+import { createServer, preview } from "vite";
 
 test("compact tools preserve the board, keyboard flow and single-click drawing", async (t) => {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
   t.after(() => server.close());
+  const full = await createServer({
+    cacheDir: "node_modules/.vite-full",
+    server: { host: "127.0.0.1", port: 0, hmr: false },
+    resolve: { alias: { "/src/main.tsx": resolve("test/full.tsx") } },
+  });
+  await full.listen();
+  t.after(() => full.close());
   const browser = await chromium.launch(process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN }
     : { channel: "chrome" });
@@ -21,19 +29,56 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     const options = page.locator(".compact-tools :popover-open");
     const board = () => page.evaluate(() => JSON.parse(localStorage.getItem("vic-jam:board:" + localStorage.getItem("vic-jam:last-board"))));
     const focused = locator => locator.evaluate(el => el === document.activeElement);
-    await button("Compact toolbar").click();
-    await page.reload();
+    const menu = button("File menu");
+    const item = name => page.getByRole("menuitem", { name, exact: true });
     await page.locator('[data-layout="compact"]').waitFor();
-    for (const name of ["New board", "Open JSON", "Save JSON", "Share", "Undo", "Redo", "Fit board", "Help"]) {
-      assert.ok(await button(name).isVisible(), name);
+    assert.equal(await page.locator(".filebar button:visible").count(), 1);
+    assert.ok(await page.getByText("Vic Jam", { exact: true }).isVisible());
+    const titleInput = page.getByLabel("Board title");
+    await titleInput.fill("Release review");
+    await press("Enter");
+    await menu.focus();
+    await press("ArrowDown");
+    await page.locator(".file-actions button:focus").waitFor();
+    assert.ok(await focused(item("New board")));
+    if (width === 390) {
+      const header = await page.locator(".filebar").boundingBox();
+      const panel = await page.getByRole("menu", { name: "File menu" }).boundingBox();
+      assert.equal(panel.x, header.x);
+      assert.equal(panel.width, header.width);
+      assert.equal(panel.y - header.y - header.height, 8);
     }
-    await button("Settings").click();
-    await page.getByRole("dialog", { name: "Settings" }).waitFor();
+    for (const name of ["New board", "Open JSON", "Save JSON", "Local drafts", "Share", "Settings"]) {
+      assert.ok(await item(name).isVisible(), name);
+    }
+    await press("End");
+    assert.ok(await focused(page.getByRole("menuitemradio", { name: "Dark" })));
     await press("Escape");
-    assert.ok(await focused(button("Settings")));
-    assert.ok(await button("Appearance").isVisible());
-    await button("Share").click();
+    assert.ok(await focused(menu));
+    await menu.click();
+    await item("Settings").click();
+    await page.getByRole("dialog", { name: "Settings" }).waitFor();
+    assert.equal(await page.getByLabel("Board name").inputValue(), "Release review");
+    await press("Escape");
+    assert.ok(await focused(menu));
+    await menu.click();
+    await item("Share").click();
     await button("Close sharing").click();
+    assert.ok(await focused(menu));
+    const alternate = colorScheme === "dark" ? "Light" : "Dark";
+    await menu.click();
+    await page.getByRole("menuitemradio", { name: alternate }).click();
+    assert.equal(await page.locator("html").getAttribute("data-appearance"), alternate.toLowerCase());
+    await menu.click();
+    await page.getByRole("menuitemradio", { name: "System" }).click();
+    assert.equal(await page.locator("html").getAttribute("data-appearance"), colorScheme);
+    await menu.click();
+    await page.mouse.click(50, 520);
+    assert.equal(await page.getByRole("menu", { name: "File menu" }).count(), 0);
+    for (const name of ["Undo", "Redo", "Fit board", "Help"]) assert.ok(await button(name).isVisible(), name);
+    await page.mouse.click(100, 200, { button: "right" });
+    await page.getByRole("menu", { name: "Canvas actions" }).waitFor();
+    await press("Escape");
     await button("Select").focus();
     await press("ArrowRight");
     await press("ArrowRight");
@@ -85,6 +130,12 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     const snapshot = await board();
     const [{ label, width: w, height: h, fill }] = snapshot.nodes;
     assert.deepEqual([label, w, h, fill], ["Route", 224, 128, "#c9e5ff"]);
+    await menu.click();
+    const downloading = page.waitForEvent("download");
+    await item("Save JSON").click();
+    const download = await downloading;
+    assert.equal(download.suggestedFilename(), "Release review.vicjam.json");
+    assert.equal(await download.failure(), null);
     await button("Ellipse").click();
     await button("Close tool options").click();
     assert.ok(await focused(button("Ellipse")));
@@ -103,18 +154,30 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await press("Enter");
     assert.equal(await button("Straight connector").getAttribute("aria-pressed"), "true");
     assert.equal(await options.count(), 0);
-    await button("Compact toolbar").click();
-    await page.locator('[data-layout="full"]').waitFor();
     assert.deepEqual(await board(), snapshot);
     await page.reload();
-    await page.locator('[data-layout="full"]').waitFor();
+    await page.locator('[data-layout="compact"]').waitFor();
     assert.equal(await page.locator(".shape .caption").textContent(), "Route");
     assert.deepEqual(await board(), snapshot);
 
-    for (const [layout, face] of [["full", "Bookish"], ["compact", "Technical"]]) {
-      if (layout === "compact") await button("Compact toolbar").click();
+    for (const [layout, face] of [["compact", "Technical"], ["full", "Bookish"]]) {
+      if (layout === "full") {
+        await page.goto(full.resolvedUrls.local[0]);
+        await page.locator('[data-layout="full"]').waitFor();
+        assert.equal(await menu.count(), 0);
+        await button("Box").click();
+        await page.mouse.click(width / 2, 220);
+        await page.keyboard.type("Route");
+        await press("Enter");
+      }
+      async function fileAction(name) {
+        if (layout === "compact") {
+          await menu.click();
+          await item(name).click();
+        } else await button(name).click();
+      }
       const title = `Route review · ${layout}`;
-      await button("Settings").click();
+      await fileAction("Settings");
       await page.getByLabel("Board name").fill(title);
       await button("Rename").click();
       await page.locator(".shape").last().click();
@@ -136,9 +199,9 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
       assert.equal(saved.nodes.at(-1).typeface, face);
 
       page.once("dialog", dialog => dialog.accept());
-      await button("New board").click();
+      await fileAction("New board");
       await page.locator(".shape").first().waitFor({ state: "hidden" });
-      await button("Local drafts").click();
+      await fileAction("Local drafts");
       await page.getByRole("button", { name: new RegExp(title) }).click();
       await page.locator(`.caption[data-typeface="${face}"]`).waitFor();
       assert.equal(await page.locator(".jam").getAttribute("data-layout"), layout);

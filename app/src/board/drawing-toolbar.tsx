@@ -27,20 +27,6 @@ const sizes = [
 export const defaults = { fill: colors[0], size: sizes[1] };
 const flyoutColors = [...colors].reverse();
 
-export function useCompactLayout() {
-  const key = "vic-jam:toolbar-layout";
-  const [compact, setCompact] = useState(() => {
-    try { return localStorage.getItem(key) === "compact"; }
-    catch { return false; }
-  });
-  function toggle() {
-    setCompact(!compact);
-    try { localStorage.setItem(key, compact ? "full" : "compact"); }
-    catch { /* Keep the layout for this session if local storage is disabled. */ }
-  }
-  return [compact, toggle] as const;
-}
-
 interface Props {
   compact: boolean;
   tool: Tool;
