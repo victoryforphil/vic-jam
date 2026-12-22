@@ -1,0 +1,40 @@
+import { bounds, type Point } from "./geometry.ts";
+import { linkCardHeight } from "./links.ts";
+import type { BoardNode } from "./model.ts";
+import { isIcon, shapeAsset } from "./shapes.ts";
+
+export const corners = ["nw", "ne", "se", "sw"] as const;
+export type Corner = typeof corners[number];
+
+function resizeSize(node: BoardNode, dx: number, dy: number) {
+  if (node.type === "image" || node.type === "drawing") {
+    // Project the pointer onto the painted diagonal, including the mat on a framed image.
+    const box = bounds(node);
+    const distance = dx * box.width + dy * box.height;
+    const minScale = node.type === "drawing" ? 8 / Math.max(node.width, node.height) : 48 / Math.min(node.width, node.height);
+    const scale = Math.max(minScale, 1 + distance / (box.width ** 2 + box.height ** 2));
+    return { width: node.width * scale, height: node.height * scale };
+  }
+  const asset = shapeAsset(node);
+  if (asset?.resize === "proportional") {
+    const size = Math.max(isIcon(asset) ? 24 : 44, node.width + Math.max(dx, dy));
+    return { width: size, height: size };
+  }
+  const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : 64;
+  const minHeight = node.type === "path" ? 1 : node.type === "link" ? linkCardHeight(node.preview) : 44;
+  return { width: Math.max(minWidth, node.width + dx), height: Math.max(minHeight, node.height + dy) };
+}
+
+export function resized(node: BoardNode, delta: Point, corner: Corner) {
+  const { x, y, width, height } = node;
+  if (!delta.x && !delta.y) return { x, y, width, height };
+  const west = corner.endsWith("w"), north = corner.startsWith("n");
+  const size = resizeSize(node, west ? -delta.x : delta.x, north ? -delta.y : delta.y);
+  const before = bounds(node), after = bounds({ ...node, ...size });
+  const matChange = before.x - after.x;
+  return {
+    ...size,
+    x: x + matChange + (west ? before.width - after.width : 0),
+    y: y + matChange + (north ? before.height - after.height : 0),
+  };
+}

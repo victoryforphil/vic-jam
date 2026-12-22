@@ -54,6 +54,12 @@
   position:absolute; left:20px; bottom:66px; color:var(--muted-ink);
   font-size:12px; pointer-events:none;
 }
+.jam .cloud-warning {
+  left:20px; bottom:90px; z-index:6; display:block;
+  width:min(350px,calc(100vw - 40px)); padding:9px 12px;
+}
+.cloud-warning p { margin:0 0 6px; font-size:13px; line-height:1.45 }
+.jam .cloud-warning .iu-button { min-height:30px }
 .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:15px }
 .jam[data-layout="compact"] .help { bottom:74px }
 .jam[data-layout="compact"] .formatting { top:68px }
@@ -116,6 +122,7 @@
 @media(max-width:840px) {
   .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:73px }
   .jam[data-layout="compact"] .compact-status { bottom:123px; left:12px }
+  .jam .cloud-warning { bottom:147px; left:12px }
   .jam[data-layout="compact"] .help { bottom:125px }
   .jam[data-layout="compact"]:has(.compact-tools :popover-open) :is(.zoom,.undo) { bottom:auto; top:72px }
   .jam .compact-tools .iu-toolbar-popover { max-height:calc(100dvh - 198px) !important }

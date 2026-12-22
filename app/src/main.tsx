@@ -4,16 +4,32 @@ import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
 import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-sans/latin-700.css";
+import { isTauri } from "@tauri-apps/api/core";
 import { createRoot } from "react-dom/client";
 import { Editor } from "./board/editor";
 import { Review } from "./board/review";
 import { Desktop } from "./board/desktop";
+import { resumeWebBoard, WebBoard, webNavigation } from "./board/web-board";
+import { webBoardRoute } from "./board/web-board-path";
 
 const root = createRoot(document.getElementById("root")!);
 let navigation = 0;
+function navigate(path: string, key?: string, replace = false) {
+  if (replace) history.replaceState({ webJournal: key }, "", path);
+  else history.pushState({ webJournal: key }, "", path);
+  renderRoute();
+}
 function renderRoute() {
+  const route = webBoardRoute(location.pathname, location.hash);
   if (location.pathname === "/desktop") root.render(<Desktop />);
-  else root.render(location.hash.startsWith("#view") ? <Review key={++navigation} /> : <Editor compact />);
+  else if (route.kind === "review") root.render(<Review key={++navigation} />);
+  else if (isTauri()) root.render(<Editor compact />);
+  else if (route.kind === "cloud") root.render(<WebBoard key={++navigation} id={route.id}
+    journalKey={history.state?.webJournal} navigate={navigate} />);
+  else if (location.pathname !== "/" || location.search || !resumeWebBoard(navigate)) {
+    root.render(<Editor key={++navigation} compact web={webNavigation(navigate)} />);
+  }
 }
 window.addEventListener("hashchange", renderRoute);
+window.addEventListener("popstate", renderRoute);
 renderRoute();

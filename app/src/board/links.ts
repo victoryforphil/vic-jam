@@ -4,6 +4,10 @@ export interface LinkPreview {
   image?: string;
 }
 
+export function linkCardHeight(preview?: LinkPreview) {
+  return 68 + (preview?.image ? 120 : 0) + (preview?.title ? 18 : 0) + (preview?.description ? 36 : 0);
+}
+
 export function website(text: string): URL | undefined {
   const source = text.trim();
   if (!/^https?:\/\/[^/\\?#]/i.test(source) || /[\s\\\p{Cc}\p{Cf}]/u.test(source)) return;

@@ -58,6 +58,9 @@ import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type L
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
+import { CloudShare } from "./cloud-share";
+import type { CloudSync } from "./cloud-sync";
+import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
 import { connectorPreview, endpointAt, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
@@ -73,7 +76,7 @@ import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
-import { website } from "./links";
+import { linkCardHeight, website } from "./links";
 import { ContextMenu } from "./context-menu";
 import type { CreateCategory, CreateEntry } from "./create-menu";
 import { rememberCreated } from "./create-preference";
@@ -87,7 +90,8 @@ import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { readableInk } from "./appearance";
 import { BoardImage } from "./board-image";
-import { corners, pasteImage, resized, type Corner } from "./images";
+import { pasteImage } from "./images";
+import { corners, resized, type Corner } from "./resize";
 import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
@@ -135,8 +139,10 @@ const mac = /Mac/.test(navigator.platform);
 const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
-export function Editor({ review, section, compact = false }: { review?: Board; section?: string; compact?: boolean }) {
-  const doc = useDocument(review);
+export function Editor({ review, section, compact = false, cloud, web }: {
+  review?: Board; section?: string; compact?: boolean; cloud?: CloudSync; web?: WebNavigation;
+}) {
+  const doc = useDocument(review, cloud);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
   const fileTrigger = useRef<HTMLButtonElement>(null);
@@ -197,7 +203,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
-    if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta, drag.corner) };
+    if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resized(drag.node, delta, drag.corner) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -371,12 +377,40 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     );
   }
 
+  function canLeave() {
+    doc.flush();
+    return (!cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
+      window.confirm("Recovery couldn't be saved in this profile. Leave without saving a JSON copy?");
+  }
+
   async function open(blank = false) {
+    if (web && (blank || cloud)) {
+      if (!canLeave()) return;
+      if (blank) {
+        try { web.newBoard(); } catch { doc.setError("Couldn’t store recovery data for a new cloud board in this profile."); }
+      } else if (await doc.open()) web.local();
+      return;
+    }
     const next = await doc.open(blank);
     if (next) {
       choose();
       fit(next);
     }
+  }
+
+  async function keepLocal() {
+    try {
+      await doc.keepLocal();
+      web?.local();
+    } catch {
+      doc.setError("Couldn’t keep a local draft. Save JSON before leaving.");
+    }
+  }
+
+  function closeShare() {
+    setShare(undefined);
+    const target = share?.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
+    target?.focus({ preventScroll: true });
   }
 
   function addPath(points: PathPoint[], closed: boolean) {
@@ -666,7 +700,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
-        { label: "Copy section review link", icon: Link2, run: () => setShare({ sectionId: active.id, copyNow: true }) },
+        ...(!cloud ? [{ label: "Copy section review link", icon: Link2,
+          run: () => setShare({ sectionId: active.id, copyNow: true }) }] : []),
         { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
@@ -714,7 +749,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         const url = website(data.getData("text/plain"));
         if (!url) return;
         event.preventDefault();
-        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, 68);
+        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, linkCardHeight());
         add({ ...node, label: url.href });
         return;
       }
@@ -874,8 +909,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     const reconnect = handle && "edge" in handle ? handle : undefined;
     const quickDrop = connection?.quick && !space && e.button === 0;
     const title = (e.target as Element).closest(".section .caption");
-    // Quick placement and reconnect can hide the item under the pointer.
-    (reconnect || quickDrop ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
+    // Capture on the canvas for controls that can disappear mid-gesture.
+    (reconnect || quickDrop || (handle && "corner" in handle) ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
     captured.current = e.pointerId;
     didDrag.current = false;
     if (quickDrop) {
@@ -983,7 +1018,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         pendingNotes.current = window.setTimeout(() => openNotes(noteSection), 500);
       }
     }
-    if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
+    if (drag.kind === "resize" && moved) {
+      const next = resized(drag.node, { x, y }, drag.corner);
+      const current = doc.current;
+      const node = current.nodes.find(node => node.id === drag.node.id);
+      if (node && (next.width !== node.width || next.height !== node.height || next.x !== node.x || next.y !== node.y)) {
+        commit(...resizeEdits(current, node, next));
+      }
+    }
   }
 
   function finishConnection({ fixed, route, grip, quick, reconnect, done }: Connection, end: Point, moved: boolean) {
@@ -1058,6 +1100,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
+  const resizeBox = active && !review && tool === "select" && !space && !editing && !pathBeingEdited &&
+    !marquee && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
@@ -1234,9 +1278,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             >
               {node.assetId ? <>
                 <div className="image-frame" />
-                <BoardImage asset={node.assetId} reviewId={review?.id} upload={share ? upload : undefined} />
-                {!marquee && selected === node.id && corners.map(corner => <span key={corner}
-                  className={"image-corner " + corner} onPointerDown={event => begin(event, node, { corner })} />)}
+                <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
+                  upload={share ? upload : undefined} />
               </> : <>
               {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
               {drawing ? <DrawingArt drawing={drawing} /> : node.path ? <svg className="path-art" width="100%" height="100%">
@@ -1294,7 +1337,6 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                       <Plus width={13} height={13} />
                     </button>
                   ))}
-                  {node.type !== "link" && <span className="resize" onPointerDown={e => begin(e, node, { corner: "se" })} />}
                 </>
               )}
               </>}
@@ -1366,6 +1408,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             />
           )}
         </div>
+        {resizeBox && <div className="resize-handles" data-item={resizeBox.node.id} aria-hidden="true" style={{
+          ...screen({ x: resizeBox.x + resizeBox.width / 2, y: resizeBox.y + resizeBox.height / 2 }),
+          width: resizeBox.width * cam.zoom, height: resizeBox.height * cam.zoom,
+        }}>
+          {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
+            onPointerDown={event => begin(event, resizeBox.node, { corner })} />)}
+        </div>}
         {groupBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(groupBounds)} />}
         {!review && (tool === "pen" || pathBeingEdited?.path) && (
           <PenLayer key={pathBeingEdited ? JSON.stringify([pathBeingEdited.id, bounds(pathBeingEdited), pathBeingEdited.path]) : "new"}
@@ -1420,20 +1469,27 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             aria-keyshortcuts={compact ? openKey.keys : undefined}>
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
-          <LocalDrafts compact={compact} current={board.id} list={doc.drafts} open={async id => {
-            const next = await doc.openDraft(id);
-            if (next) {
-              choose();
-              fit(next);
-            }
-          }} />
+          <LocalDrafts compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
+            list={web?.list ?? (async () => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })))}
+            open={async choice => {
+              if (choice.kind !== "local" || cloud) {
+                if (canLeave()) await web?.open(choice);
+              } else {
+                const next = await doc.openDraft(choice.id);
+                if (next) {
+                  choose();
+                  fit(next);
+                }
+              }
+            }} />
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
           <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" aria-haspopup="dialog"
-            aria-expanded={!!share} onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
+            title={cloud ? "Share edit link" : undefined} aria-expanded={!!share}
+            onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -1441,12 +1497,23 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </FileActions>
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
-        section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow} close={() => {
-        setShare(undefined);
-        const target = share.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
-        target?.focus({ preventScroll: true });
-      }} save={doc.save} />}
+      {!review && share && (cloud ? <CloudShare id={board.id} close={closeShare} /> :
+        <SharePanel key={board.id} board={board} progress={setUpload}
+          section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
+          close={closeShare} save={doc.save} />)}
+      {cloud && doc.sync?.message && (
+        <section className="surface cloud-warning" aria-label="Cloud save recovery">
+          <p>{doc.sync.message}</p>
+          <div className="share-actions">
+            {doc.sync.status === "Conflict" ?
+              <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
+              <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
+            <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
+              {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {noted && (
         <NotesPanel key={board.id} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}
@@ -1495,11 +1562,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? (
             <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
-              apply={patch => {
+              setPreview={preview => {
                 const current = doc.current;
                 const node = current.nodes.find(item => item.id === active.id);
                 if (current.id !== board.id || node?.type !== "link" || node.label !== active.label) return;
-                commit(...resizeEdits(current, node, { width: node.width, ...patch }));
+                const extra = Math.max(0, node.height - linkCardHeight(node.preview));
+                commit(...resizeEdits(current, node, { width: node.width, height: linkCardHeight(preview) + extra }),
+                  { type: "updateNode", id: node.id, patch: { preview } });
               }} />
           ) : <>
             {active.path ? <>

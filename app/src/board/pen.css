@@ -12,7 +12,7 @@
 .pen-layer[data-editing] .pen-hit { pointer-events:all; cursor:move }
 /* Only the line takes the pointer, not the empty box around it. */
 .jam .shape.path { pointer-events:none }
-.shape.path > :is(button, .resize) { pointer-events:auto }
+.shape.path > button { pointer-events:auto }
 .path-art { overflow:visible; stroke-linecap:round; stroke-linejoin:round }
 .path-art .path-hit { fill:none; stroke:transparent; pointer-events:stroke; cursor:move }
 .path-art .path-hit[data-closed] { pointer-events:all }
