@@ -12,6 +12,8 @@ Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U*
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the hue slider and color field, or enter six hex digits. Preview on the canvas before saving. **Apply** changes the fill in one undo step. [Desktop example](docs/verification/native-fill.png).
 
+Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
+
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
 <details>
