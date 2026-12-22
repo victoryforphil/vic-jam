@@ -17,6 +17,7 @@ import {
   Workflow,
   Pencil,
   Pin as Pushpin,
+  Shapes,
   Share2,
   Redo2,
   SquareSquare,
@@ -33,6 +34,7 @@ import {
   frameWidth,
   makeEdge,
   makeNode,
+  makeShape,
   opposite,
   sides,
   vectors,
@@ -68,15 +70,16 @@ import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
+import { ShapeLibrary, SymbolArt, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
+import { isIcon, replacement, shapeAsset, shapeId, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
 
-type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "move"; start: Point; node: BoardNode; ids: Set<string> }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
-  | { kind: "create"; start: Point; shape: Shape | "section" }
+  | { kind: "create"; start: Point; shape: string }
   | {
       kind: "connect";
       start: Point;
@@ -109,6 +112,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const fileTrigger = useRef<HTMLButtonElement>(null);
   const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
+  const [library, setLibrary] = useState<LibraryMode>();
+  // The library shape waiting to be placed.
+  const [armed, arm] = useState<string>();
   const [tool, setTool] = useState<Tool>("select");
   const [selected, select] = useState("");
   const [editing, edit] = useState("");
@@ -173,6 +179,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
     if (focus === "canvas") canvas.current?.focus({ preventScroll: true });
     setTool(next);
+    setLibrary(next === "symbol" ? "place" : undefined);
+    arm(undefined);
     setPicker(undefined);
     setDrag(undefined);
     setHelp(undefined);
@@ -225,10 +233,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }, []);
 
   // Compact presets apply to shapes; sections keep their own size and translucent fill.
-  function placeShape(type: Shape | "section", at: Point, size?: Pick<BoardNode, "width" | "height">) {
+  function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
     const presets = compact && type !== "section";
-    size ??= presets ? shape.size : undefined;
-    const node = makeNode(type, at, size?.width, size?.height);
+    // Library shapes have natural sizes of their own.
+    if (presets && ["box", "ellipse", "diamond"].includes(type)) size ??= shape.size;
+    const node = type === "section" ? makeNode(type, at, size?.width, size?.height) : makeShape(type, at, size);
     if (presets) node.fill = shape.fill;
     add(node);
   }
@@ -257,16 +266,16 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     source: BoardNode,
     side: Side,
     end?: Point,
-    type: Shape = "box",
+    type = "box",
     route: BoardEdge["route"] = "bent",
     fromPin?: Pin,
   ) {
-    const { width, height } = source;
+    const { width, height } = shapeSize(type, source);
     const v = vectors[side];
     const destination = end
       ? { x: end.x + v.x * width / 2, y: end.y + v.y * height / 2 }
-      : adjacentCenter(nodes, source, side);
-    const node = { ...makeNode(type, destination, width, height), fill: source.fill };
+      : adjacentCenter(nodes, source, side, { width, height });
+    const node = { ...makeShape(type, destination, { width, height }), fill: source.fill };
     add(node, { ...makeEdge(source.id, side, node.id, opposite[side], route), fromPin });
   }
 
@@ -304,6 +313,30 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     if (active?.type !== "section") return;
     commit({ type: "delete", id: active.id, withContents: true });
     choose();
+  }
+
+  function pickShape(id: string) {
+    if (library === "connect" && picker) {
+      extend(picker.source, picker.side, picker.end, id, picker.route, picker.pin);
+      return;
+    }
+    canvas.current?.focus({ preventScroll: true });
+    if (library === "place") {
+      arm(id);
+      return;
+    }
+    setLibrary(undefined);
+    const node = board.nodes.find(item => item.id === selected);
+    if (!node || shapeId(node) === id) return;
+    const { kind, box } = replacement(node, id);
+    commit(...resizeEdits(board, node, { ...box, ...spaceForLabel({ ...node, ...box, ...kind }) }),
+      { type: "updateNode", id: node.id, patch: kind });
+  }
+
+  function closeLibrary() {
+    if (library === "place") return choose();
+    setLibrary(undefined);
+    canvas.current?.focus({ preventScroll: true });
   }
 
   function toggleFrame() {
@@ -371,6 +404,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
+      ...(active.type === "link" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
       deleteItem,
     ]} />;
     if (edge) return <ContextMenu at={at} label="Connector actions" close={closeContext} actions={[
@@ -382,7 +416,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     ]} />;
     return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
       ...tools.slice(2, 5).map(([kind, icon, name]) => ({
-        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind as Shape, local(at, cam)),
+        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind, local(at, cam)),
       })),
       ...(nodes.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
     ]} />;
@@ -454,6 +488,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           placeShape(tool, local(center(), cam));
+        else if (!mod && armed) placeShape(armed, local(center(), cam));
         return;
       }
       if (mod) {
@@ -526,11 +561,16 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setPicker(undefined);
     setHelp(undefined);
     setShare(false);
+    if (tool === "symbol" ? !armed : library) choose();
     const start = local(point(e), cam);
     setPos(start);
     // Only a section's title takes the pointer. Its open surface can still hold a pin.
     if (tool === "yarn" && !node) node = snapTarget(nodes, "", start, cam.zoom, true);
     if (review || space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
+    else if (armed) {
+      select("");
+      setDrag({ kind: "create", start, shape: armed });
+    }
     else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
       select("");
       setDrag({ kind: "create", start, shape: tool });
@@ -749,11 +789,12 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               data-item={node.id}
               role={node.type === "link" ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
-              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.label || "Empty " + node.type}
+              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.symbol ? symbolName(node) : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
                 (node.framed ? " framed" : "") +
+                (isIcon(shapeAsset(node)) ? " icon" : "") +
                 (node.id === selected ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
                 (linked?.id === node.id ? " linked" : "")
@@ -780,7 +821,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   className={"image-corner " + corner} onPointerDown={event => begin(event, node, undefined, corner)} />)}
               </> : <>
               {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
-              <svg
+              {node.symbol ? <SymbolArt node={node} fill={fill} /> : <svg
                 width="100%"
                 height="100%"
                 className="outline"
@@ -806,15 +847,15 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                 ) : (
                   <rect width="100%" height="100%" rx="8" />
                 )}
-              </svg>
+              </svg>}
               <div
                 className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill),
+                style={{ color: section && !fill ? undefined : readableInk(fill), ...node.symbol && symbolCaption(node, fill),
                   fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
                 data-typeface={editing === node.id ? undefined : node.typeface}
                 data-format={editing === node.id ? undefined : node.marks?.join(" ")}
               >
-                {label(node) || (node.type === "section" && "Section")}
+                {label(node) || (section ? "Section" : node.symbol && !shapeAsset(node) && node.symbol)}
               </div>
               </>}
               {selected === node.id && !picker && (
@@ -1039,6 +1080,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
             apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })}
           />
+          <span className="change-shape">{active.type !== "section" && <Button variant="ghost" title="Change shape" aria-label="Change shape"
+            aria-haspopup="dialog" onClick={() => setLibrary(library === "replace" ? undefined : "replace")}><Shapes /></Button>}</span>
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
@@ -1086,11 +1129,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           </Button>
         </div>
       )}
+      {!review && library && !editing && (library !== "replace" || active) && (library !== "connect" || picker) && (
+        <ShapeLibrary mode={library} current={library === "replace" ? shapeId(active!) : armed} pick={pickShape} close={closeLibrary} />
+      )}
       {picker && (
         <div
           className="surface picker"
           style={{
-            left: Math.min(innerWidth - 155, Math.max(5, screen(picker.end).left - 70)),
+            left: Math.min(innerWidth - 190, Math.max(5, screen(picker.end).left - 70)),
             top: Math.min(innerHeight - 65, Math.max(5, screen(picker.end).top + 8)),
           }}
         >
@@ -1100,11 +1146,15 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               key={kind}
               title={name}
               aria-label={"Add " + name}
-              onClick={() => extend(picker.source, picker.side, picker.end, kind as Shape, picker.route, picker.pin)}
+              onClick={() => extend(picker.source, picker.side, picker.end, kind, picker.route, picker.pin)}
             >
               <Icon />
             </Button>
           ))}
+          <Button variant="ghost" title="More shapes" aria-label="More shapes" aria-pressed={library === "connect"}
+            onClick={() => setLibrary("connect")}>
+            <Shapes />
+          </Button>
         </div>
       )}
       {doc.error && (

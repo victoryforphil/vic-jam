@@ -1,0 +1,42 @@
+.jam .shape-library {
+  top:72px; left:14px; z-index:6; width:300px; height:min(620px,calc(100dvh - 150px));
+  display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:10px;
+}
+.shape-library header { display:flex; align-items:center; justify-content:space-between; padding-left:4px }
+.shape-library strong { font-size:15px; font-weight:600 }
+.jam .shape-library .iu-input, .jam .shape-library .iu-input-control { border-radius:6px }
+.library-count { position:absolute; right:56px; top:20px; color:var(--iu-text-2); font-size:12px }
+.library-list { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.library-list h3 { margin:10px 4px 4px; color:var(--iu-text-2); font-size:12px; font-weight:500 }
+.library-list > div:first-child h3 { margin-top:2px }
+.library-list p { margin:24px 12px; color:var(--iu-text-2); text-align:center; line-height:1.5 }
+.library-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:2px }
+.library-item {
+  display:grid; place-items:center; height:44px; padding:0; border:0; border-radius:7px;
+  color:var(--iu-text-1); background:none; cursor:pointer; scroll-margin:26px;
+}
+.library-item:hover { background:var(--iu-surface-selected) }
+.library-item[aria-pressed=true] { background:var(--jam-selected); color:var(--jam-on-selected) }
+.jam .library-item:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
+.library-item svg { width:30px; height:17px; overflow:visible; fill:transparent; stroke:currentColor; stroke-width:1.4 }
+.library-item[data-family=proportional] svg { width:24px; height:24px }
+.library-item[data-family=icon] svg { width:30px; height:30px; stroke-width:2 }
+.shape-library footer {
+  padding:8px 4px 2px; border-top:1px solid var(--jam-divider); color:var(--iu-text-2); font-size:12px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.shape-library footer b { color:var(--iu-text-1); font-weight:600; margin-right:4px }
+
+.jam .shape.symbol .outline { stroke-width:2 }
+.jam .outline.unknown { stroke-dasharray:6 5 }
+/* An icon's label hangs below it and never changes its size. */
+.symbol.icon .caption {
+  position:absolute; top:calc(100% + 2px); left:50%; transform:translateX(-50%);
+  width:max-content; max-width:160px; height:auto; overflow:visible; padding:2px 6px; line-height:1.35;
+}
+.symbol.icon .caption:has(.label-editor) { min-width:120px }
+.colors .change-shape { display:contents }
+.jam .colors .change-shape .iu-button { width:28px; height:26px; padding:0; color:var(--iu-text-1) }
+@media(max-width:620px) {
+  .jam .shape-library { inset:auto 8px 128px; width:auto; height:min(400px,48dvh) }
+}

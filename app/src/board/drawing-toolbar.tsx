@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import {
   ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
-  RotateCcw, Square, Workflow, X,
+  RotateCcw, Shapes, Square, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarGroup, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
@@ -14,6 +14,7 @@ export const tools = [
   ["box", Square, "Box", "R"],
   ["ellipse", Circle, "Ellipse", "O"],
   ["diamond", Diamond, "Decision", "D"],
+  ["symbol", Shapes, "More shapes", "/"],
   ["bent", Workflow, "Bent connector", "X"],
   ["straight", ArrowUpRight, "Straight connector", "L"],
   ["yarn", Pin, "Yarn connector", "Y"],
@@ -74,8 +75,8 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       </Button>
     );
 
-    // A section has no presets: it frames whatever you drag around.
-    if (value === "section") return (
+    // A section has no presets: it frames whatever you drag around. More shapes opens its own panel.
+    if (value === "section" || value === "symbol") return (
       <Button key={value} variant="ghost" aria-label={label} title={`${label} (${keyLabel(shortcut)})`}
         aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}
         icon={<span className="tool-glyph"><Glyph /></span>} iconOnly />
@@ -101,7 +102,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
           </div>
         ) : connector ? (
           <div className="tool-routes">
-            {tools.slice(5, 8).map(([route, RouteIcon, name]) => (
+            {tools.slice(6, 9).map(([route, RouteIcon, name]) => (
               <Button key={route} variant="ghost" pressed={route === tool}
                 icon={<RouteIcon />} onClick={event => { choose(route); dismiss(event); }}>
                 {name.replace(" connector", "")}
@@ -171,11 +172,11 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       }}>
       <ToolbarGroup label="Navigation">{tools.slice(0, 2).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Shapes">{tools.slice(2, 5).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Shapes">{tools.slice(2, 6).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Connectors">{tools.slice(5, 8).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Connectors">{tools.slice(6, 9).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Sections">{tools.slice(8).map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Sections">{tools.slice(9).map(drawButton)}</ToolbarGroup>
     </Toolbar>
   );
 }
