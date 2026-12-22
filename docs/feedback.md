@@ -1,0 +1,25 @@
+# Product feedback
+
+This record stays with Vic Jam across generations, renderer changes and even a greenfield reimplementation. Read it alongside [Human Requests](human-requests.md) before design, issue selection and acceptance review. An issue closing marks delivery in that generation. Retain the original intent and recheck it against future builds.
+
+Append dated entries with stable IDs, the observed context, user intent and tracking links. Record corrections as dated follow-ups. Keep proposed controls, defaults and test criteria in the issues so they can evolve without rewriting what the user asked for.
+
+## 2026-12-21 · First local board
+
+| ID | User intent | Implementation and proposed checks |
+| --- | --- | --- |
+| F01 | Choose arbitrary custom colors while keeping the fast preset choices. | [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31) |
+| F02 | Investigate the fit of Instrument UI, use it more broadly wherever it fits and explain gaps. | [#32 Instrument UI](https://github.com/victoryforphil/vic-jam/issues/32) |
+| F03 | Give right-click useful actions for the current canvas context. Keep normal text editing where appropriate. | [#33 Context menus](https://github.com/victoryforphil/vic-jam/issues/33) |
+| F04 | Support dark mode. | [#34 Dark appearance](https://github.com/victoryforphil/vic-jam/issues/34) |
+| F05 | “make sure all text elements get the similar rich formatting.” Include standalone text, shapes, cards, section titles and connector labels. Align with section notes where appropriate. | [#37 Rich formatting](https://github.com/victoryforphil/vic-jam/issues/37) |
+
+### 2026-12-21 · F02 decision after trying the comparison
+
+The user chose Instrument UI going forward. This supersedes the exploratory wording in F02. Finish the in-flight batch and land the current board baseline. Pause unrelated pickups for [one coordinated migration](https://github.com/victoryforphil/vic-jam/issues/32), then resume the queue after review, testing and merge. Keep existing boards usable throughout. Formatting must travel with the JSON.
+
+The approved reference has dark controls, a light dotted canvas, a top file bar, shared shape and connector formatting, floating drawing and zoom tools, and a bottom status bar. See the F04 follow-up below for the night appearance.
+
+### 2026-12-21 · F04 grid and full dark mode
+
+FigJam’s grid in dark mode is a specific pain point. Include [#34](https://github.com/victoryforphil/vic-jam/issues/34) in the [Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32). Keep the grid visible but quiet as the board pans and zooms. Day and night should feel coherent across the canvas, labels, connectors, controls, menus, sidebars, focus and dialogs. Preserve user colors and content. Verify both appearances on web and Tauri with screenshots.

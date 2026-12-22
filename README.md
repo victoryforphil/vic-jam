@@ -5,6 +5,7 @@ Personal drawing / story boarding tool for planning and reviewing visual request
 This checkout runs the **Signal Deck demo** under the Vic Jam app identity. Its synthetic telemetry exercises the same React build through Tauri IPC and a local Rust HTTP gateway. The board, cloud service and editing features are planned.
 
 - [Human Requests](docs/human-requests.md) records the product scope and priority order.
+- [Product feedback](docs/feedback.md) carries field feedback across generations.
 - [Implementation plan and GitHub issues](docs/designs/visual-rfc.md) gives the delivery sequence and acceptance checks.
 - [FigJam field notes and screenshots](docs/learning/figjam/README.md) document the interactions behind the plan.
 - [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.

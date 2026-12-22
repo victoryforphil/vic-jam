@@ -79,3 +79,13 @@ Initial audit on 2026-12-21: 26 issues, 38 native blocked-by relationships, zero
 | [#24 Publish stable main and isolated PR previews with reliable cleanup](https://github.com/victoryforphil/vic-jam/issues/24) | Delivery · independent | None |
 | [#25 Save local boards safely and exchange portable files](https://github.com/victoryforphil/vic-jam/issues/25) | Stage 1 · local usability | None |
 | [#26 Support full offline editing and later reconciliation](https://github.com/victoryforphil/vic-jam/issues/26) | Later · after shared editing | #11, #25 |
+
+### Field feedback
+
+Consult [Product feedback](../feedback.md) before each generation. After the current batch and #3, prioritize a single Instrument UI migration before resuming unrelated issues. Use Instrument Button, Toolbar, StatusBar, typography and theme tokens throughout the shell. Reserve custom controls for canvas hit targets and geometry. Include #34 in the same migration. Verify the grid during pan and zoom in both appearances. Keep the working board and storage keys intact. Persist formatting in the board model, including on connector labels. Each issue separates the request from proposed verification.
+
+- [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31)
+- [#32 Approved Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32)
+- [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
+- [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
+- [#37 Consistent rich text across canvas elements](https://github.com/victoryforphil/vic-jam/issues/37)
