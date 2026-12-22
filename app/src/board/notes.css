@@ -142,20 +142,20 @@
 .notes-doc[data-raw] :is(.tok-literal, .tok-string) { color:var(--iu-text-2) }
 
 .section-title {
-  display:flex; align-items:center; gap:calc(8 * var(--note-unit)); width:max-content; max-width:100%; max-height:100%;
+  /* Adjacent hit areas keep hover continuous without making the section body interactive. */
+  display:flex; align-items:center; width:max-content; max-width:100%; max-height:100%;
 }
 .section-title .caption { min-width:0 }
 .jam .section .note-tab.iu-button {
-  --iu-button-height:calc(28 * var(--note-unit));
+  --iu-button-height:calc(29 * var(--note-unit));
   --iu-button-icon-size:calc(16 * var(--note-unit));
-  width:calc(92 * var(--note-unit)); min-width:var(--iu-button-height); height:var(--iu-button-height); justify-content:flex-start;
-  padding-inline:calc(8 * var(--note-unit)); gap:calc(6 * var(--note-unit));
-  border:0; border-radius:calc(6 * var(--note-unit)); font-size:calc(13 * var(--note-unit));
+  position:relative; flex:none; width:var(--iu-button-height); min-width:var(--iu-button-height); height:var(--iu-button-height);
+  padding:0; border:0; border-radius:calc(6 * var(--note-unit));
   pointer-events:auto; color:var(--muted-ink); background:transparent;
 }
-.jam .section .note-tab[data-icon-only] { width:var(--iu-button-height); padding:0; justify-content:center }
 .jam .note-tab::before { display:none }
-.section:not(:hover, :focus-within, .selected, [data-hovered]) .note-tab:not([data-filled], [aria-expanded=true]) { visibility:hidden }
+.note-tab:not([data-filled], [aria-expanded=true]) { visibility:hidden }
+.section:is(.selected, :focus) .note-tab, .section-title:focus-within .note-tab { visibility:visible }
 .jam .section .note-tab[data-filled] { color:var(--ink); background:color-mix(in srgb, var(--ink) 6%, transparent) }
 .jam .section .note-tab.iu-button:enabled:hover { color:var(--ink); background:color-mix(in srgb, var(--ink) 12%, transparent) }
 .jam .section .note-tab[aria-expanded=true], .jam .section .note-tab[aria-expanded=true]:enabled:hover {
@@ -163,6 +163,18 @@
 }
 .jam .section .note-tab:focus-visible {
   outline:solid calc(2 * var(--note-unit)) var(--accent); outline-offset:calc(2 * var(--note-unit));
+}
+.note-tab::after {
+  content:"Notes" / ""; visibility:hidden; pointer-events:none;
+  position:absolute; z-index:1; inset:auto auto calc(100% + 5 * var(--note-unit)) 50%; transform:translateX(-50%);
+  padding:calc(4 * var(--note-unit)) calc(7 * var(--note-unit)); border-radius:calc(5 * var(--note-unit));
+  border:solid var(--note-unit) var(--jam-divider); background:var(--iu-surface-chrome); color:var(--ink);
+  font:500 calc(12 * var(--note-unit))/1.2 var(--iu-font-ui);
+}
+.note-tab:focus-visible::after { visibility:visible }
+@media (any-hover:hover) {
+  .section .section-title:hover .note-tab { visibility:visible }
+  .note-tab:hover::after { visibility:visible }
 }
 
 @media (min-width:861px) and (max-width:1480px) {
