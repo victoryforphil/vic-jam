@@ -278,6 +278,12 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     choose();
   }
 
+  function deleteSectionWithContent() {
+    if (active?.type !== "section") return;
+    commit({ type: "delete", id: active.id, withContents: true });
+    choose();
+  }
+
   function toggleFrame() {
     if (active?.assetId) commit({ type: "updateNode", id: active.id, patch: { framed: active.framed ? undefined : true } });
   }
@@ -324,7 +330,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   async function sectionPng(section: BoardNode, action: "copy" | "save") {
     if (doc.error === copyFallback) doc.setError("");
     try {
-      const png = exportSvg(board, section.id).then(rasterizePng);
+      const png = exportSvg(board, section.id).then(svg => rasterizePng(svg, section));
       if (action === "copy") await copyPng(png);
       else await downloadFile(fileName(svgLabel(section.label) || "Section", ".png"), await png);
     } catch (reason) {
@@ -342,15 +348,20 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
       deleteItem,
     ]} />;
-    if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
-      { ...editLabel, label: "Rename section" },
-      { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
-      { label: "Copy as PNG", icon: Copy, separate: true, run: () => sectionPng(active, "copy") },
-      { label: "Save as PNG", icon: Download, run: () => sectionPng(active, "save") },
-      { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
-      { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
-      { ...deleteItem, label: "Remove section, keep contents" },
-    ]} />;
+    if (active?.type === "section") {
+      const count = subtree(board, active.id).size - 1;
+      return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
+        { ...editLabel, label: "Rename section" },
+        { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+        { label: "Copy as PNG", icon: Copy, separate: true, run: () => sectionPng(active, "copy") },
+        { label: "Save as PNG", icon: Download, run: () => sectionPng(active, "save") },
+        { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
+        { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
+        { ...deleteItem, label: "Delete Section Only" },
+        { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
+          run: deleteSectionWithContent },
+      ]} />;
+    }
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
       editLabel,
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",

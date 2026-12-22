@@ -56,11 +56,37 @@ export async function checkSectionPng() {
     await run("Save as PNG");
     await until(() => results.length === 3);
     if (results[2].source !== "Validation.png" || results.some(r =>
-      r.width !== 556 || r.height !== 216 || r.type !== "image/png" || r.hash !== results[0].hash
+      r.width !== 540 || r.height !== 200 || r.type !== "image/png" || r.hash !== results[0].hash
     )) throw new Error(JSON.stringify(results));
+    await checkCrop();
     return results;
   } finally {
     delete navigator.clipboard;
     HTMLAnchorElement.prototype.click = click;
+  }
+}
+
+async function checkCrop() {
+  const { rasterizePng } = await import("../src/board/png-export.ts");
+  const { exportSvg } = await import("../src/board/svg-export.ts");
+  const board = await (await fetch("/test/section-png.json")).json();
+  const frame = board.nodes.find(n => n.id === "validation");
+  // An outlying descendant expands the standalone SVG far beyond the PNG allocation limit.
+  board.nodes.push({ ...board.nodes.find(n => n.id === "worker"), id: "overflow", x: -50000 });
+  const svg = await exportSvg(board, frame.id);
+  for (const padding of [0, 12]) {
+    const blob = await rasterizePng(svg, frame, { padding, transparent: true });
+    const image = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    const worker = ctx.getImageData(60 + padding, 80 + padding, 1, 1).data;
+    if (canvas.width !== frame.width + 2 * padding || canvas.height !== frame.height + 2 * padding ||
+        worker.join() !== "188,230,255,255" || (padding && ctx.getImageData(0, 0, 1, 1).data[3] !== 0)) {
+      throw new Error("PNG frame, padding, alpha or world position changed");
+    }
   }
 }

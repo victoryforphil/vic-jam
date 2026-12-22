@@ -32,6 +32,18 @@ test("three levels move once in reverse file order; save, undo and promote prese
   assert.deepEqual(removed.edges, board.edges);
 });
 
+test("delete with content removes the whole subtree and incident arrows in one undo step", () => {
+  const unrelated = { ...box, id: "Overlap", parentId: outer.id };
+  const keep = { ...board.edges[1], id: "keep", from: unrelated.id };
+  const before = validateBoard({ ...board, nodes: [...board.nodes, unrelated], edges: [...board.edges, keep] });
+  const after = run(before, [{ type: "delete", id: inner.id, withContents: true }]);
+  assert.deepEqual(after.nodes.map(n => n.id), [outer.id, "Other", unrelated.id]);
+  assert.deepEqual(after.edges, [keep]);
+  const restored = undoBatch(after, before);
+  assert.deepEqual(restored.nodes, before.nodes);
+  assert.deepEqual(restored.edges, before.edges);
+});
+
 test("independent reparent keeps internal offsets, leaves ancestors and crossing edge alone", () => {
   const moved = run(board, moveEdits(board, child, subtree(board, child.id), { x: 600, y: 0 }));
   assert.deepEqual(moved.nodes[1], { ...child, x: 750, parentId: "Other" });
