@@ -97,7 +97,7 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code", "text"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },

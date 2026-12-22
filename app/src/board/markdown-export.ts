@@ -7,7 +7,7 @@ import { gfm } from "micromark-extension-gfm";
 import type { Nodes } from "mdast";
 import { safeLink, type Board, type BoardNode } from "./model.ts";
 import { fitsPng, rasterizePng, sectionPicture } from "./png-export.ts";
-import { exportSvg, svgLabel } from "./svg-export.ts";
+import { exportSvg, sectionExportFrame, svgLabel } from "./svg-export.ts";
 import { languageNames } from "./code.ts";
 import { subtree } from "./sections.ts";
 
@@ -134,9 +134,10 @@ export async function sectionMarkdownBundle(board: Board, sectionId: string) {
     board.nodes.filter(node => node.type === "code" && members.has(node.id)));
   const markdown = encoder.encode(sectionMarkdown(stem, section.label, source));
   if (markdown.length > 16 * 1024 * 1024) throw new Error("The Markdown is too large to export.");
-  const width = Math.ceil(section.width), height = Math.ceil(section.height);
+  const frame = sectionExportFrame(board, section);
+  const width = Math.ceil(frame.width), height = Math.ceil(frame.height);
   if (!fitsPng(width, height)) throw new Error("This section is too large for a PNG. Resize the section before exporting.");
-  const picture = sectionPicture(await exportSvg(board, sectionId), section, 0, false);
+  const picture = sectionPicture(await exportSvg(board, sectionId), frame, 0, false);
   const url = URL.createObjectURL(new Blob([picture.svg], { type: "image/svg+xml" }));
   try {
     const png = await rasterizePng(url, width, height).catch(() => {

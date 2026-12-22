@@ -11,10 +11,11 @@ import "prosemirror-view/style/prosemirror.css";
 
 type Finish = "blur" | "commit" | "cancel" | "extend";
 
-export function LabelEditor({ value, defaultSize, onFinish }: {
+export function LabelEditor({ value, defaultSize, multiline = false, onFinish }: {
   value: Label;
   defaultSize: number;
-  onFinish: (patch: Label | undefined, reason: Finish) => void;
+  multiline?: boolean;
+  onFinish: (patch: Label | undefined, reason: Finish) => void | boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -33,7 +34,8 @@ export function LabelEditor({ value, defaultSize, onFinish }: {
   useLayoutEffect(() => {
     const editor = new EditorView(host.current!, {
       state: initial,
-      attributes: { role: "textbox", "aria-label": "Edit label", "aria-multiline": "true", "aria-keyshortcuts": "Alt+F10" },
+      attributes: { role: "textbox", "aria-label": multiline ? "Edit canvas text" : "Edit label", "aria-multiline": "true",
+        "aria-keyshortcuts": multiline ? "Alt+F10 Control+Enter Meta+Enter" : "Alt+F10" },
       dispatchTransaction(transaction) {
         const next = editor.state.apply(transaction);
         editor.updateState(next);
@@ -57,14 +59,17 @@ export function LabelEditor({ value, defaultSize, onFinish }: {
     setSurface(host.current!.closest(".jam"));
     editor.focus();
     return () => { editor.destroy(); view.current = null; };
-  }, [initial]);
+  }, [initial, multiline]);
 
   function finish(reason: Finish) {
     const editor = view.current;
     if (!editor || done.current) return;
     done.current = true;
     const changed = !editor.state.doc.eq(initial.doc);
-    onFinish(reason !== "cancel" && changed ? finishLabel(editor.state) : undefined, reason);
+    if (onFinish(reason !== "cancel" && changed ? finishLabel(editor.state) : undefined, reason) === false) {
+      done.current = false;
+      editor.focus();
+    }
   }
 
   function resume() {
@@ -107,8 +112,8 @@ export function LabelEditor({ value, defaultSize, onFinish }: {
       event.preventDefault();
       if (event.repeat) return;
       if (key === "escape") finish("cancel");
-      else if (event.shiftKey) editor.dispatch(editor.state.tr.insertText("\n"));
-      else finish(mod ? "extend" : "commit");
+      else if (multiline ? !mod : event.shiftKey) editor.dispatch(editor.state.tr.insertText("\n"));
+      else finish(mod && !multiline ? "extend" : "commit");
     }
   }
 
@@ -121,7 +126,9 @@ export function LabelEditor({ value, defaultSize, onFinish }: {
     <div ref={host}
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
     {surface && createPortal(
-      <div ref={toolbar} className="inline-tools" onKeyDown={event => {
+      <div ref={toolbar} className="inline-tools" onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !host.current?.contains(event.relatedTarget)) finish("blur");
+      }} onKeyDown={event => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); resume(); }
       }}>
         <FormatToolbar key={String(link)} styles={styles} defaultSize={defaultSize} onFormat={format}

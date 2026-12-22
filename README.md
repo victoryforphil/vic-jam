@@ -2,6 +2,8 @@
 
 Personal drawing / story boarding tool for planning and reviewing visual requests for comments (RFCs).
 
+Press **T** for standalone text, then click to type or drag to set a wrapping width. You can also choose **Text** in Create, or press **T**, **Enter** for keyboard placement. **Enter** adds a line, **Ctrl/⌘ + Enter** finishes, and **Esc** discards the edit. Empty placements leave nothing behind. Text boxes start with no background or frame, and share the rich formatting tools used by shape labels.
+
 Press **R**, click and type. For keyboard-only placement, press **R**, **O** or **D**, then **Enter** to place a shape at the center of the view. Use **Ctrl/⌘ + Enter** to add a connected shape and keep typing. Click a **+** to extend in that direction, or drag it to an existing shape or open space. **Esc** during the new label cancels that step. After **Enter**, one undo removes the [label, shape and connector](docs/verification/rapid-chain.gif) together. Double-click a connector to label it. **Shift + 1** fits the diagram; **Shift + 2** fits the selected shape.
 
 With the canvas focused, press **?** for [keyboard shortcuts](docs/verification/shortcuts.png), or use the question mark beside Zoom. **Esc** closes the reference and returns focus to its opener. [Narrow layout](docs/verification/shortcuts-narrow.png)
@@ -79,6 +81,8 @@ Select a shape or connector to format its whole label, or double-click and selec
 Mixed selection: [desktop light](docs/verification/labels-mixed.png) · [desktop dark](docs/verification/labels-mixed-dark.png) · [narrow light](docs/verification/labels-mixed-narrow.png) · [narrow dark](docs/verification/labels-mixed-narrow-dark.png)
 
 Edit the name directly or choose **File menu → Settings**. Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name. Under **Preferences**, choose System, Light or Dark. The same choices appear under **Appearance** in the file menu. Appearance changes immediately on this device and stays out of shared files and undo history.
+
+Select one or more shapes or text boxes and open **Appearance**. Adjust **Object opacity** to fade the object and its label, **Background** for none, solid or hatch, and **Frame** for an independently colored solid, dashed or dotted outline. Changes preview until you choose **Apply**, which records one undo step. **Esc** or **Cancel** restores the prior appearance. Open Pen paths have no background; icons and placed custom drawings still support object opacity.
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. Recently applied colors appear first and stay in your local profile. New shapes in Dark use muted fills; changing appearance doesn’t recolor existing shapes. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 

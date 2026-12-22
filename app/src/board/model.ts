@@ -6,8 +6,10 @@ import { previewText, storedImage, website, type LinkPreview } from "./links.ts"
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
 import { libraryAsset, shapeId } from "./shapes.ts";
 import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
+import { backgrounds, canStyle, frames, hexColor, maxFrameWidth, type ShapeAppearance } from "./shape-appearance.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text"] as const;
+export const maxTextLength = 16_384;
 const recentLimit = 20;
 const drawingLimit = 128;
 const sides = ["top", "bottom", "left", "right"] as const;
@@ -49,6 +51,7 @@ export interface BoardNode extends Label {
   height: number;
   parentId?: string;
   fill?: string;
+  appearance?: ShapeAppearance;
   assetId?: string;
   /** Library ID of a symbol node. Unknown IDs are kept and drawn as placeholders. */
   symbol?: string;
@@ -235,9 +238,34 @@ function readPath(value: unknown, path: string): VectorPath {
   return { points, ...(raw.closed && { closed: true as const }) };
 }
 
+function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], path: string): ShapeAppearance | undefined {
+  if (value === undefined) return;
+  if (!canStyle(node, "opacity")) throw new Error(`${path} is only for drawable shapes and text`);
+  const raw = record(value, path, ["opacity", "background", "backgroundColor", "backgroundAlpha", "frame", "frameColor", "frameWidth"]);
+  const a: ShapeAppearance = {};
+  for (const key of ["opacity", "background", "backgroundColor", "backgroundAlpha", "frame", "frameColor", "frameWidth"] as const) {
+    if (raw[key] === undefined) continue;
+    const at = `${path}.${key}`;
+    if (!canStyle(node, key)) throw new Error(`${at} is incompatible with this geometry`);
+    if (key === "background") a.background = choice(raw[key], at, backgrounds);
+    else if (key === "frame") a.frame = choice(raw[key], at, frames);
+    else if (key === "backgroundColor" || key === "frameColor") {
+      const color = text(raw[key], at);
+      if (!hexColor.test(color)) throw new Error(`${at} must be a six-digit hex color`);
+      a[key] = color;
+    } else {
+      const n = coordinate(raw[key], at);
+      const min = key === "frameWidth" ? 1 : 0, max = key === "frameWidth" ? maxFrameWidth : 100;
+      if ((key !== "frameWidth" && !Number.isInteger(n)) || n < min || n > max) throw new Error(`${at} must be from ${min} to ${max}`);
+      a[key] = n;
+    }
+  }
+  return Object.keys(a).length ? a : undefined;
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "appearance", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -283,7 +311,16 @@ function readNode(value: unknown, index: number): BoardNode {
     if (raw.framed) node.framed = true;
   }
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
-  if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  if (node.type === "text" && (!node.label.trim() || node.label.length > maxTextLength ||
+      /[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]/u.test(node.label))) {
+    throw new Error(`${path} needs text of at most ${maxTextLength} characters`);
+  }
+  if (raw.fill !== undefined) {
+    if (node.type === "text") throw new Error(`${path} sets text background through appearance`);
+    node.fill = text(raw.fill, path + ".fill");
+  }
+  const appearance = readAppearance(raw.appearance, node, `${path}.appearance`);
+  if (appearance) node.appearance = appearance;
   if (raw.notes !== undefined) {
     if (node.type !== "section") throw new Error(`${path} cannot carry notes. Only sections do.`);
     // Never trim or normalize. Line endings and trailing spaces belong to the author.
@@ -405,7 +442,7 @@ function readDrawing(value: unknown, index: number): CustomDrawing {
   let points = 0;
   const parts = Array.from(raw.parts, (value, i): DrawingPart => {
     const path = `${at}.parts[${i}]`;
-    const data = record(value, path, ["type", "x", "y", "width", "height", "label", "path", "fill", "stroke", "symbol"]);
+    const data = record(value, path, ["type", "x", "y", "width", "height", "label", "path", "fill", "stroke", "symbol", "appearance"]);
     const type = choice(data.type, `${path}.type`, drawingTypes);
     const x = drawingNumber(data.x, `${path}.x`), y = drawingNumber(data.y, `${path}.y`);
     const w = drawingNumber(data.width, `${path}.width`), h = drawingNumber(data.height, `${path}.height`);
@@ -436,6 +473,8 @@ function readDrawing(value: unknown, index: number): CustomDrawing {
       if (!libraryAsset(symbol)) throw new Error(`${path} needs a bundled symbol`);
       part.symbol = symbol;
     } else if (data.symbol !== undefined) throw new Error(`${path} is not a symbol`);
+    const appearance = readAppearance(data.appearance, part, `${path}.appearance`);
+    if (appearance) part.appearance = appearance;
     return part;
   });
   const geometry = { width, height, parts };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Pencil, Star, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { TextInput } from "../components/instrument/fields";
@@ -17,9 +17,15 @@ export function ShapeArt({ asset, className, style }: { asset: ShapeAsset; class
     dangerouslySetInnerHTML={{ __html: asset.art }} />;
 }
 
-export function SymbolArt({ node, fill }: { node: BoardNode; fill?: string }) {
+export function SymbolArt({ node, fill, ink, paint, defs }: {
+  node: BoardNode; fill?: string; ink?: string; paint?: CSSProperties; defs?: ReactNode;
+}) {
   const asset = shapeAsset(node);
-  if (asset) return <ShapeArt asset={asset} className="outline" style={{ fill: fill ?? "#fff", color: detailInk(fill) }} />;
+  if (asset) return <svg className="outline" width="100%" height="100%" aria-hidden="true"
+    viewBox={asset.frame.join(" ")} preserveAspectRatio="none" strokeLinecap="round" strokeLinejoin="round"
+    style={{ fill: fill ?? "#fff", color: ink ?? detailInk(fill), ...paint }}>
+    {defs}<g dangerouslySetInnerHTML={{ __html: asset.art }} />
+  </svg>;
   return <svg className="outline unknown" width="100%" height="100%" fill={fill ?? "#fff"} aria-hidden="true">
     <rect width="100%" height="100%" rx="8" />
   </svg>;
@@ -32,13 +38,13 @@ export function symbolName(node: BoardNode) {
 }
 
 /** Text goes in the clear part of the artwork, or under an icon. */
-export function symbolCaption(node: BoardNode, fill?: string): CSSProperties {
+export function symbolCaption(node: BoardNode, fill?: string, ink = readableInk(fill)): CSSProperties {
   const asset = shapeAsset(node), area = labelArea(node);
   if (isIcon(asset)) return { color: "var(--ink)" };
-  if (!area) return { color: readableInk(fill) };
+  if (!area) return { color: ink };
   const percent = (value: number) => `${value * 100}%`;
   return {
-    color: area.canvas ? "var(--ink)" : readableInk(fill), position: "absolute", padding: 0,
+    color: area.canvas ? "var(--ink)" : ink, position: "absolute", padding: 0,
     left: percent(area.x), top: percent(area.y), width: percent(area.width), height: percent(area.height),
     alignItems: area.top ? "start" : undefined,
   };

@@ -35,6 +35,8 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H24 | Deploy the working board at [jam.victoryfor.dev](https://jam.victoryfor.dev) and each eligible PR at `jam-pr-<number>.victoryfor.dev`. Keep the URLs protected and automate cleanup on closure or merge. | [#42](https://github.com/victoryforphil/vic-jam/issues/42) |
 | H25 | Offer at least the same font choices as FigJam across editable text, with portable family and size choices. | [#48](https://github.com/victoryforphil/vic-jam/issues/48) [#37](https://github.com/victoryforphil/vic-jam/issues/37) |
 | H26 | Add a resizable, scrollable code editor panel to the canvas that is comfortable to type in. | [#170](https://github.com/victoryforphil/vic-jam/issues/170) |
+| H27 | Add independent opacity, background and outline options for shapes in the selection toolbar. | [#171](https://github.com/victoryforphil/vic-jam/issues/171) |
+| H28 | Add standalone canvas text. A normal multiline text box using the existing rich formatting is sufficient; Markdown rendering is not required. | [#172](https://github.com/victoryforphil/vic-jam/issues/172) |
 
 ## Under consideration
 

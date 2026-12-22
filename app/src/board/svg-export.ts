@@ -10,6 +10,8 @@ import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
 import { labelRuns } from "./runs.ts";
 import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sections.ts";
 import { detailInk, readableInk } from "./theme.ts";
+import { appearanceFor, appearanceInk, frameOutset, paintMarkup, shapePaint } from "./shape-appearance.ts";
+import { textInset, textLineHeight } from "./text-box.ts";
 
 const wire = "#414e5b";
 const fonts = {
@@ -49,11 +51,12 @@ async function embeddedPng(asset: string) {
 }
 
 function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D | null,
-  x: number, y: number, fill?: string) {
+  x: number, y: number, fill?: string, ink = readableInk(fill)) {
   const node = "type" in item ? item : undefined;
-  const section = node?.type === "section";
+  const section = node?.type === "section", standalone = node?.type === "text";
+  const start = section || standalone;
   const area = node && labelArea(node), below = !!node && isIcon(shapeAsset(node));
-  const limit = !node ? 206 : below ? 160 : area ? area.width * node.width : node.type === "diamond" ? node.width * 0.72 : node.width - 22;
+  const limit = !node ? 206 : below ? 160 : area ? area.width * node.width : node.type === "diamond" ? node.width * 0.72 : node.width - 2 * textInset.x;
   const defaultSize = node ? 16 : 14;
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
   const text = node?.type === "link" ? (node.notion ? "[Notion page]" : "[link]") : svgLabel(item.label || (section ? "Section" : ""));
@@ -108,10 +111,10 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   }
   newline();
 
-  const spacing = node ? 1.35 : 1.3;
-  const width = lines.reduce((max, row) => Math.max(max, row.width), 0) + (node ? 22 : 14);
-  const height = lines.reduce((sum, row) => sum + (row.size || defaultSize) * spacing, 0) + (node ? 12 : 6);
-  const left = section ? x : x - width / 2, top = section || below || area?.top ? y : y - height / 2;
+  const spacing = node ? textLineHeight : 1.3;
+  const width = lines.reduce((max, row) => Math.max(max, row.width), 0) + (node ? 2 * textInset.x : 14);
+  const height = lines.reduce((sum, row) => sum + (row.size || defaultSize) * spacing, 0) + (node ? 2 * textInset.y : 6);
+  const left = start ? x : x - width / 2, top = start || below || area?.top ? y : y - height / 2;
   const background = section ? fill ?? "#dde0e3" : !node || below ? "#f6f8fa" : undefined;
   const tab = background ? `<rect x="${left}" y="${top}" width="${width}" height="${height}" rx="5" fill="${background}"/>` : "";
   let cursor = top + (node ? 6 : 3);
@@ -119,30 +122,36 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     const size = row.size || defaultSize;
     const baseline = cursor + size * (spacing / 2 + 0.34);
     cursor += size * spacing;
-    return `<tspan x="${section ? x + 11 : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
+    return `<tspan x="${start ? x + textInset.x : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
   });
-  const svg = `${tab}<text xml:space="preserve" text-anchor="${section ? "start" : "middle"}" fill="${readableInk(fill)}">${spans.join("")}</text>`;
+  const svg = `${tab}<text xml:space="preserve" text-anchor="${start ? "start" : "middle"}" fill="${ink}">${spans.join("")}</text>`;
   return { svg, left, top, width, height };
 }
 
 function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   const { x, y, width, height } = node;
   const cx = x + width / 2, cy = y + height / 2;
-  const paint = depth === undefined ? `fill="${fill ?? "#fff"}" stroke="${wire}" stroke-width="2"`
-    : `fill="${fill ?? "#222833"}" fill-opacity="${0.05 / (1 + depth * 0.5)}" stroke="#8d969f" stroke-width="1.25"`;
+  const id = `hatch-${stableId(node.id)}`;
+  const authored = node.appearance || node.type === "text" ? paintMarkup(shapePaint(node, id, wire), id) : undefined;
+  const paint = authored?.attrs ?? (depth === undefined ? `fill="${fill ?? "#fff"}" stroke="${wire}" stroke-width="2"`
+    : `fill="${fill ?? "#222833"}" fill-opacity="${0.05 / (1 + depth * 0.5)}" stroke="#8d969f" stroke-width="1.25"`);
+  const defs = authored?.defs ?? "";
   switch (node.type) {
-    case "path": return `<path d="${pathMarkup(node)}" fill="${node.path!.closed && fill || "none"}" stroke="${node.stroke ?? wire}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    case "path": {
+      const pathPaint = authored?.attrs ?? `fill="${node.path!.closed && fill || "none"}" stroke="${node.stroke ?? wire}" stroke-width="2.5"`;
+      return `${defs}<path d="${pathMarkup(node)}" ${pathPaint} stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
     case "symbol": {
       const asset = shapeAsset(node);
       // Keep a newer library's symbol visible, with its label or ID inside.
       if (!asset) return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" ${paint} stroke-dasharray="6 5"/>`;
-      return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${asset.frame.join(" ")}" preserveAspectRatio="none" overflow="visible" ${paint} color="${detailInk(fill)}" stroke-linecap="round">${asset.art}</svg>`;
+      const ink = authored ? appearanceInk(node, "#ffffff") === "#fff" ? "#ffffff" : "#414e5b" : detailInk(fill);
+      return `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${asset.frame.join(" ")}" preserveAspectRatio="none" overflow="visible" ${paint} color="${ink}" stroke-linecap="round">${defs}${asset.art}</svg>`;
     }
-    case "ellipse": return `<ellipse cx="${cx}" cy="${cy}" rx="${width / 2}" ry="${height / 2}" ${paint}/>`;
-    case "diamond": return `<polygon points="${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}" ${paint}/>`;
-    case "link":
-    case "section":
-    case "box": return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" ${paint}/>`;
+    case "ellipse": return `${defs}<ellipse cx="${cx}" cy="${cy}" rx="${width / 2}" ry="${height / 2}" ${paint} stroke-linecap="round"/>`;
+    case "diamond": return `${defs}<polygon points="${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}" ${paint} stroke-linecap="round"/>`;
+    case "link": case "section": case "box": case "text":
+      return `${defs}<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${node.type === "text" ? 4 : 8}" ${paint} stroke-linecap="round"/>`;
     default: throw new Error("Unsupported shape in SVG export.");
   }
 }
@@ -188,6 +197,22 @@ function picture(node: BoardNode, href: string) {
     box(node, 0.2 * mat, 'fill="none" stroke="#222833" stroke-opacity="0.12"');
 }
 
+// Keep section export's authored crop, except where it would slice the outline of
+// a contained shape touching the edge. Explicit padding is applied after this.
+export function sectionExportFrame(board: Board, section: BoardNode) {
+  const { x, y, width, height } = section;
+  const ids = subtree(board, section.id);
+  let left = x, top = y, right = x + width, bottom = y + height;
+  for (const node of board.nodes) {
+    if (!ids.has(node.id)) continue;
+    const outset = frameOutset(node);
+    if (!outset || node.x < x || node.y < y || node.x + node.width > x + width || node.y + node.height > y + height) continue;
+    left = Math.min(left, node.x - outset); top = Math.min(top, node.y - outset);
+    right = Math.max(right, node.x + node.width + outset); bottom = Math.max(bottom, node.y + node.height + outset);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 export async function exportSvg(board: Board, sectionId?: string): Promise<string> {
   const ids = sectionId === undefined ? undefined : subtree(board, sectionId);
   const bounds = sectionBounds(board, sectionId, ids);
@@ -198,8 +223,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing]));
   const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let left = bounds.x, top = bounds.y, right = left + bounds.width, bottom = top + bounds.height;
-  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string) {
-    const box = caption(item, context, x, y, fill);
+  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string, ink?: string) {
+    const box = caption(item, context, x, y, fill, ink);
     left = Math.min(left, box.left);
     top = Math.min(top, box.top);
     right = Math.max(right, box.left + box.width);
@@ -207,18 +232,20 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     return box.svg;
   }
 
-  function symbolLabel(node: BoardNode, fill?: string) {
+  function symbolLabel(node: BoardNode, fill?: string, ink?: string) {
     const { x, y, width, height } = node;
     const asset = shapeAsset(node), area = labelArea(node);
     if (!node.label && asset) return "";
     if (isIcon(asset)) {
       // Above the lines, like a connector's label.
-      labels.push(`<g id="label-${stableId(node.id)}">${label(node, x + width / 2, y + height - 2)}</g>`);
+      const caption = label(node, x + width / 2, y + height - 2);
+      if (appearanceFor(node).opacity !== 100) return caption;
+      labels.push(`<g id="label-${stableId(node.id)}">${caption}</g>`);
       return "";
     }
     if (area) return label(node, x + (area.x + area.width / 2) * width,
-      y + (area.y + (area.top ? 0 : area.height / 2)) * height, area.canvas ? undefined : fill);
-    return label(node.label ? node : { ...node, label: node.symbol! }, x + width / 2, y + height / 2, fill);
+      y + (area.y + (area.top ? 0 : area.height / 2)) * height, area.canvas ? undefined : fill, area.canvas ? undefined : ink);
+    return label(node.label ? node : { ...node, label: node.symbol! }, x + width / 2, y + height / 2, fill, ink);
   }
 
   const sections: { depth: number; svg: string }[] = [];
@@ -227,6 +254,9 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   for (const node of nodes) {
     const { x, y, width, height, assetId } = node;
     const depth = depths.get(node.id);
+    const outset = frameOutset(node);
+    left = Math.min(left, x - outset); top = Math.min(top, y - outset);
+    right = Math.max(right, x + width + outset); bottom = Math.max(bottom, y + height + outset);
     let content: string;
     if (node.type === "image" && assetId) {
       if (!images.has(assetId)) images.set(assetId, await embeddedPng(assetId));
@@ -236,15 +266,18 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     } else if (node.type === "drawing") {
       const drawing = drawings.get(node.drawingId!);
       if (!drawing) throw new Error("Missing custom drawing for SVG export.");
-      content = `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${drawing.width} ${drawing.height}" stroke-linecap="round">${drawingMarkup(drawing, svgLabel)}</svg>`;
+      content = `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${drawing.width} ${drawing.height}" stroke-linecap="round">${drawingMarkup(drawing, svgLabel, `drawing-${stableId(node.id)}`)}</svg>`;
     } else {
       const fill = /^#[a-f\d]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
+      const ink = node.appearance || node.type === "text" ? appearanceInk(node, "#ffffff") : undefined;
       content = outline(node, fill, depth);
       if (depth !== undefined) content += label(node, x, y, fill);
-      else if (node.type === "symbol") content += symbolLabel(node, fill);
-      else if (node.label) content += label(node, x + width / 2, y + height / 2, fill);
+      else if (node.type === "symbol") content += symbolLabel(node, fill, ink);
+      else if (node.type === "text") content += label(node, x, y, fill, ink);
+      else if (node.label) content += label(node, x + width / 2, y + height / 2, fill, ink);
     }
-    const svg = `<g id="node-${stableId(node.id)}">${content}</g>`;
+    const opacity = appearanceFor(node).opacity;
+    const svg = `<g id="node-${stableId(node.id)}"${opacity === 100 ? "" : ` opacity="${opacity / 100}"`}>${content}</g>`;
     if (depth === undefined) shapes.push(svg);
     else sections.push({ depth, svg });
   }
