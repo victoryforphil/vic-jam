@@ -13,14 +13,14 @@ export function useFillPosition(canvas: RefObject<HTMLDivElement | null>) {
     const place = () => {
       const node = shape.getBoundingClientRect();
       const { width, height } = palette.getBoundingClientRect();
-      const edge = width / 2 + 6;
-      const center = Math.max(edge, Math.min(innerWidth - edge, node.left + node.width / 2));
+      const edge = width / 2 + 6, across = board.clientWidth;
+      const center = Math.max(edge, Math.min(across - edge, node.left + node.width / 2));
       const min = 112, max = undo.getBoundingClientRect().top - height - 8;
       const candidates = [
         { x: center, y: node.top - height - 36 },
         { x: center, y: node.bottom + 36 },
-        { x: innerWidth / 2, y: min },
-        { x: innerWidth / 2, y: max },
+        { x: across / 2, y: min },
+        { x: across / 2, y: max },
       ];
       const boxes = Array.from(labels, label => label.getBoundingClientRect());
       let best = candidates[2], least = Infinity;

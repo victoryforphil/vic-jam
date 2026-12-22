@@ -2,7 +2,7 @@ import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { useEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -16,6 +16,7 @@ import {
   Maximize,
   Minus,
   MousePointer2,
+  NotebookPen,
   Pencil,
   Share2,
   Redo2,
@@ -36,7 +37,9 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
+import { formatter, labelRuns, packLabel, type Format } from "./runs";
+import { RichLabel } from "./rich-label";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { connectorPreview, snapTarget } from "./connectors";
@@ -47,6 +50,7 @@ import { LabelEditor } from "./label-editor";
 import { ContextMenu } from "./context-menu";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
+import { NotesPanel, NoteTab, besideCanvas } from "./notes";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { readableInk } from "./appearance";
@@ -85,7 +89,6 @@ type Drag =
 const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const zero = { x: 0, y: 0 };
 const home = { ...zero, zoom: 1 };
-const center = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
@@ -112,6 +115,11 @@ export function Editor({ review }: { review?: Board }) {
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
+  const [notes, setNotes] = useState("");
+  const focusNotes = useRef(false);
+  // The notes panel narrows the canvas, so measure it rather than the window.
+  const canvasWidth = () => canvas.current?.clientWidth ?? innerWidth;
+  const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
@@ -125,22 +133,21 @@ export function Editor({ review }: { review?: Board }) {
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
+  const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
   const formatTarget = active?.assetId ? undefined : active ?? edge;
-  function changeTypography(patch: Typography) {
-    if (active) {
-      const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
-      const bounds = spaceForLabel({ ...active, ...patch }, draft);
-      commit({ type: "updateNode", id: active.id, patch: { ...patch, ...bounds } });
+  function applyLabel(item: BoardNode | BoardEdge, label: Label) {
+    if ("width" in item) {
+      const patch = { ...label, ...spaceForLabel({ ...item, ...label }) };
+      commit({ type: "updateNode", id: item.id, patch });
+      return { ...item, ...patch };
     }
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch });
+    commit({ type: "updateEdge", id: item.id, patch: label });
   }
 
-  function toggleFormat(mark: LabelMark) {
+  function formatLabel(change: Format) {
     if (!formatTarget) return;
-    const before = formatTarget.marks ?? [];
-    const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
-    if (active) commit({ type: "updateNode", id: active.id, patch: { marks, ...spaceForLabel({ ...active, marks }) } });
-    else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
+    const runs = labelRuns(formatTarget);
+    applyLabel(formatTarget, packLabel(runs.map(formatter(runs, change))));
   }
 
   const connecting = tool === "straight" || tool === "bent";
@@ -169,8 +176,9 @@ export function Editor({ review }: { review?: Board }) {
   function fitSection() {
     const { x, y, width, height } = sectionBounds(board, selected);
     const top = 196, bottom = innerWidth <= 980 ? 175 : 122;
-    const zoom = Math.min(2, (innerWidth - 72) / width, Math.max(80, innerHeight - top - bottom) / height);
-    setCam({ zoom, x: (innerWidth - width * zoom) / 2 - x * zoom,
+    const across = canvasWidth();
+    const zoom = Math.min(2, (across - 72) / width, Math.max(80, innerHeight - top - bottom) / height);
+    setCam({ zoom, x: (across - width * zoom) / 2 - x * zoom,
       y: (innerHeight + top - bottom - height * zoom) / 2 - y * zoom });
   }
 
@@ -180,8 +188,8 @@ export function Editor({ review }: { review?: Board }) {
       y = Math.min(...b.nodes.map((n) => n.y));
     const w = Math.max(...b.nodes.map((n) => n.x + n.width)) - x;
     const h = Math.max(...b.nodes.map((n) => n.y + n.height)) - y;
-    const zoom = Math.max(0.05, Math.min(1.4, (innerWidth - 96) / w, (innerHeight - 210) / h));
-    setCam({ zoom, x: innerWidth / 2 - (x + w / 2) * zoom, y: innerHeight / 2 - (y + h / 2) * zoom });
+    const zoom = Math.max(0.05, Math.min(1.4, (canvasWidth() - 96) / w, (innerHeight - 210) / h));
+    setCam({ zoom, x: canvasWidth() / 2 - (x + w / 2) * zoom, y: innerHeight / 2 - (y + h / 2) * zoom });
   }
 
   useEffect(() => {
@@ -210,7 +218,7 @@ export function Editor({ review }: { review?: Board }) {
     const bottom = cam.y + (node.y + node.height) * cam.zoom;
     const left = cam.x + node.x * cam.zoom,
       top = cam.y + node.y * cam.zoom;
-    const dx = Math.max(0, right - innerWidth + 55) + Math.min(0, left - 55);
+    const dx = Math.max(0, right - canvasWidth() + 55) + Math.min(0, left - 55);
     const dy = Math.max(0, bottom - innerHeight + 118) + Math.min(0, top - 110);
     if (dx || dy) setCam((c) => ({ ...c, x: c.x - dx, y: c.y - dy }));
   }
@@ -241,20 +249,14 @@ export function Editor({ review }: { review?: Board }) {
   }
 
   function label(item: BoardNode | BoardEdge) {
-    if (editing !== item.id) return item.label;
+    if (editing !== item.id) return item.runs ? <RichLabel runs={item.runs} /> : item.label;
     return (
       <LabelEditor
         key={item.id}
-        value={item.label}
-        onFinish={(text, reason) => {
-          let source = item;
-          if (text !== item.label) {
-            if ("width" in item) {
-              const patch = { label: text, ...spaceForLabel(item, text) };
-              commit({ type: "updateNode", id: item.id, patch });
-              if (reason === "extend") source = { ...item, ...patch };
-            } else commit({ type: "label", id: item.id, label: text });
-          }
+        value={item}
+        defaultSize={"width" in item ? 16 : 14}
+        onFinish={(patch, reason) => {
+          const source = patch ? applyLabel(item, patch) ?? item : item;
           edit("");
           if (reason === "extend" && "width" in source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
@@ -293,6 +295,37 @@ export function Editor({ review }: { review?: Board }) {
     setContext({ at, origin });
   }
 
+  function openNotes(id: string, focus = false) {
+    doc.flush();
+    focusNotes.current = focus;
+    setNotes(id);
+    if (!review) select(id);
+  }
+
+  function leaveNotes(close = false) {
+    doc.flush();
+    if (close) setNotes("");
+    canvas.current?.focus({ preventScroll: true });
+  }
+
+  // An open panel follows the selected section once a drag ends. Anything else keeps the
+  // current notes in place, so the author can still work on the diagram beside them.
+  useEffect(() => {
+    if (!noted || drag || notes === selected || active?.type !== "section") return;
+    doc.flush();
+    setNotes(selected);
+  }, [selected, drag, noted, active]);
+
+  // Keep the title in view when the panel would cover it.
+  useLayoutEffect(() => {
+    if (!noted) return;
+    const x = cam.x + noted.x * cam.zoom, y = cam.y + noted.y * cam.zoom;
+    const right = canvasWidth() - 180, bottom = besideCanvas() ? Infinity : innerHeight * 0.38 - 64;
+    if ((x > right && x < innerWidth) || (y > bottom && y < innerHeight)) {
+      setCam(c => ({ ...c, x: c.x - Math.max(0, x - right), y: c.y - Math.max(0, y - bottom) }));
+    }
+  }, [noted?.id]);
+
   function closeContext() {
     setContext(undefined);
     if (context) (context.origin.isConnected ? context.origin : canvas.current)?.focus({ preventScroll: true });
@@ -307,8 +340,9 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[deleteItem]} />;
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
+      { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
-      { ...deleteItem, label: "Remove section, keep contents" },
+      { ...deleteItem, label: active.notes ? "Remove section and notes, keep contents" : "Remove section, keep contents" },
     ]} />;
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
       editLabel,
@@ -355,8 +389,8 @@ export function Editor({ review }: { review?: Board }) {
       const origin = e.target;
       if (!(origin instanceof HTMLElement || origin instanceof SVGElement) || !el.contains(origin)) return;
       const onBoard = origin === el || origin.matches(".shape, .hit");
-      if (!onBoard && !(origin instanceof HTMLTextAreaElement && editing)) return;
-      if (onBoard && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+      if (!onBoard) return;
+      if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
@@ -364,12 +398,11 @@ export function Editor({ review }: { review?: Board }) {
         return;
       }
       const mark = markShortcut(e);
-      if (mark && formatTarget) {
+      if (mark && mark !== "Code" && formatTarget) {
         e.preventDefault();
-        if (!e.repeat) toggleFormat(mark);
+        if (!e.repeat) formatLabel(mark);
         return;
       }
-      if (!onBoard) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (k === "?" && (!mod || e.shiftKey)) {
@@ -412,6 +445,11 @@ export function Editor({ review }: { review?: Board }) {
       if (k === " ") {
         e.preventDefault();
         setSpace(true);
+        return;
+      }
+      if (k === "n" && (noted || active?.type === "section")) {
+        e.preventDefault();
+        if (!e.repeat) openNotes(active?.type === "section" ? active.id : notes, true);
         return;
       }
       const match = tools.find((t) => t[3].toLowerCase() === k);
@@ -522,6 +560,7 @@ export function Editor({ review }: { review?: Board }) {
         else setPicker({ source: node, side, end, route });
       }
     }
+    if (drag.kind === "move" && !moved && drag.node.type === "section" && besideCanvas()) openNotes(drag.node.id);
     if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
     if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }
@@ -541,7 +580,7 @@ export function Editor({ review }: { review?: Board }) {
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
   return (
-    <main className="jam" onPointerDownCapture={event => {
+    <main className="jam" data-notes={noted ? "" : undefined} onPointerDownCapture={event => {
       if (!context || (event.target as Element).closest(".context-menu")) return;
       if (canvas.current?.contains(event.target as Node)) {
         event.preventDefault();
@@ -649,7 +688,7 @@ export function Editor({ review }: { review?: Board }) {
             return <div
               key={node.id}
               data-item={node.id}
-              role={review ? "img" : "button"}
+              role={!review ? "button" : node.notes ? "group" : "img"}
               tabIndex={review ? undefined : 0}
               aria-label={node.type === "section" ? `Section: ${node.label}` : node.label || "Empty " + node.type}
               className={
@@ -707,13 +746,16 @@ export function Editor({ review }: { review?: Board }) {
               </svg>
               <div
                 className="caption"
-                style={{ color: section && !fill ? undefined : readableInk(fill), fontSize: node.fontSize,
-                  background: section ? fill : undefined }}
-                data-typeface={node.typeface}
-                data-format={node.marks?.join(" ")}
+                style={{ color: section && !fill ? undefined : readableInk(fill),
+                  fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
+                data-typeface={editing === node.id ? undefined : node.typeface}
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
               >
                 {label(node) || (node.type === "section" && "Section")}
               </div>
+              {section && editing !== node.id && (node.notes || (!review && (selected === node.id || notes === node.id))) && (
+                <NoteTab filled={!!node.notes} open={noted?.id === node.id} label={node.label} onOpen={() => openNotes(node.id, true)} />
+              )}
               {selected === node.id && !picker && (
                 <>
                   {node.type !== "section" && sides.map((side) => (
@@ -744,9 +786,9 @@ export function Editor({ review }: { review?: Board }) {
                   key={e.id}
                   className="edge-label"
                   data-item={e.id}
-                  data-format={e.marks?.join(" ")}
-                  style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
-                  data-typeface={e.typeface}
+                  data-format={editing === e.id ? undefined : e.marks?.join(" ")}
+                  style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
+                  data-typeface={editing === e.id ? undefined : e.typeface}
                   onPointerDown={review ? undefined : (ev) => {
                     ev.stopPropagation();
                     select(e.id);
@@ -852,6 +894,10 @@ export function Editor({ review }: { review?: Board }) {
         shareButton.current?.focus();
       }} save={doc.save} />}
 
+      {noted && (
+        <NotesPanel key={board.id} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}
+          onSelect={id => openNotes(id)} onLeave={leaveNotes} />
+      )}
       <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
         <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
         <StatusBarSegment label="Shapes" numeric>
@@ -878,14 +924,12 @@ export function Editor({ review }: { review?: Board }) {
           </Button>
         </div>
       )}
-      {formatTarget && !drag && !picker && (
+      {formatTarget && !editing && !drag && !picker && (
         <FormatToolbar
           key={formatTarget.id}
-          marks={formatTarget.marks}
-          onToggle={toggleFormat}
-          typeface={formatTarget.typeface}
-          fontSize={formatTarget.fontSize ?? (active ? 16 : 14)}
-          onTypography={changeTypography}
+          styles={labelRuns(formatTarget)}
+          defaultSize={active ? 16 : 14}
+          onFormat={formatLabel}
         />
       )}
       {active && !active.assetId && !editing && !drag && !picker && (
@@ -931,7 +975,7 @@ export function Editor({ review }: { review?: Board }) {
         <div
           className="surface picker"
           style={{
-            left: Math.min(innerWidth - 155, Math.max(5, screen(picker.end).left - 70)),
+            left: Math.min(canvasWidth() - 155, Math.max(5, screen(picker.end).left - 70)),
             top: Math.min(innerHeight - 65, Math.max(5, screen(picker.end).top + 8)),
           }}
         >
@@ -948,7 +992,7 @@ export function Editor({ review }: { review?: Board }) {
           ))}
         </div>
       )}
-      {doc.error && (
+      {doc.error && !(noted && doc.conflict) && (
         <div role="alert" className="surface error">
           {doc.error}
           <Button variant="ghost" aria-label="Dismiss" onClick={() => doc.setError("")}>

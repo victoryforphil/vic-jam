@@ -3,6 +3,7 @@ import { defineLanguageFacet, ensureSyntaxTree, Language, languageDataProp, synt
 import { EditorSelection, EditorState, type ChangeSpec, type StateCommand, type Transaction } from "@codemirror/state";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { GFM, parser } from "@lezer/markdown";
+import { safeLink } from "./model.ts";
 
 // The Markdown source is the document. Commands insert or remove characters and nothing
 // reserializes, so everything the author didn't touch keeps its exact bytes.
@@ -18,9 +19,7 @@ export function lineBreak(source: string) {
 
 /** Only plain web links open. Everything else stays in the source untouched. */
 export function webLink(value: string): string | undefined {
-  if (!/^https?:\/\/[^/\\?#\s]/i.test(value) || /[\s\\\p{Cc}\p{Cf}]/u.test(value) || !URL.canParse(value)) return;
-  const url = new URL(value);
-  return url.username || url.password ? undefined : url.href;
+  if (safeLink(value) && !/[\p{Cc}\p{Cf}]/u.test(value)) return new URL(value).href;
 }
 
 function treeOf(state: EditorState): Tree {
@@ -223,7 +222,7 @@ export const newline: StateCommand = target => {
   if (state.selection.ranges.length > 1 || !continues || enclosing(state, main.from, isCode)) return insertNewlineKeepIndent(target);
   if (main.empty && !line.text.slice(all.length).trim()) {
     // Step out one level at a time: the marker first, then the innermost quote.
-    const kept = marker ? lead.replace(/[ \t]+$/, space => lead.includes(">") ? " " : "") : lead.replace(/>[ \t]*$/, "");
+    const kept = marker ? lead.replace(/[ \t]+$/, lead.includes(">") ? " " : "") : lead.replace(/>[ \t]*$/, "");
     return apply(state, { from: line.from, to: line.to, insert: kept }, dispatch, "delete");
   }
   if (!marker) {
