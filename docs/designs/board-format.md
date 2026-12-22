@@ -61,3 +61,9 @@ Every successful batch advances the nonnegative safe integer revision once. The 
 ## Current status
 
 Version 1 validates documents and applies typed local edits. Storage and user interface work are separate. Any future network or MCP adapter must authorize the board and validate incoming commands before calling the model. The service must compare revisions and persist atomically. No public agent endpoint is introduced here.
+
+### Canvas typography
+
+Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) and `Scribbled` (Caveat). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. Other renderers should map these names explicitly and keep the stored values unchanged. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
+
+Larger labels can grow a shape around its center in the same edit. Endpoints remain attached. The editor leaves neighbor placement alone, so inspect spacing when using display sizes. Font settings currently apply to entire labels. Partial runs and richer content are tracked in [#37](https://github.com/victoryforphil/vic-jam/issues/37).

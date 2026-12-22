@@ -21,8 +21,9 @@ function initial() {
   }
 }
 
-export function useDocument() {
-  const [start] = useState(initial);
+export function useDocument(review?: Board) {
+  // A reviewer must never load, replace or autosave the local editor draft.
+  const [start] = useState(() => review ? { board: review, error: "" } : initial());
   const [board, setBoard] = useState(start.board);
   const current = useRef(board);
   const past = useRef<Board[]>([]),
@@ -31,6 +32,7 @@ export function useDocument() {
   const [status, setStatus] = useState("Local draft");
 
   useEffect(() => {
+    if (review) return;
     if (board === start.board && !board.revision && !board.nodes.length) return;
     let active = true;
     setStatus("Saving…");
@@ -48,9 +50,10 @@ export function useDocument() {
     return () => {
       active = false;
     };
-  }, [board, start]);
+  }, [board, start, review]);
 
   function replace(next: Board) {
+    if (review) return;
     current.current = next;
     setBoard(next);
   }
@@ -75,6 +78,7 @@ export function useDocument() {
   }
 
   async function save() {
+    if (review) return;
     try {
       await files.download(current.current);
     } catch (reason) {
@@ -83,6 +87,7 @@ export function useDocument() {
   }
 
   async function open(blank = false) {
+    if (review) return;
     if (
       (current.current.nodes.length || status === "Unsaved") &&
       !window.confirm("Switch boards? Save a JSON copy first if you need to come back to this board.")

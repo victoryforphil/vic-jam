@@ -34,12 +34,16 @@ import {
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
+import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
+import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
+import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
-import { AppearanceButton, readableInk } from "./appearance";
+import { readableInk } from "./appearance";
+import { BoardSettings } from "./settings";
 
 const tools = [
   ["select", MousePointer2, "Select", "V"],
@@ -73,8 +77,8 @@ const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
 const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y - cam.y) / cam.zoom });
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
 
-export function Editor() {
-  const doc = useDocument();
+export function Editor({ review }: { review?: Board }) {
+  const doc = useDocument(review);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
   const [tool, setTool] = useState<Tool>("select");
@@ -89,11 +93,13 @@ export function Editor() {
     route: BoardEdge["route"];
   }>();
   const [space, setSpace] = useState(false);
+  const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
   const [help, setHelp] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   const delta = drag ? difference(pos, drag.start) : zero;
   const nodes = board.nodes.map((n) => {
+    if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
     if (drag?.kind === "move" && drag.node.id === n.id) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (drag?.kind === "resize" && drag.node.id === n.id)
       return { ...n, width: Math.max(64, n.width + delta.x), height: Math.max(44, n.height + delta.y) };
@@ -101,13 +107,23 @@ export function Editor() {
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = byId.get(selected);
+  const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const formatTarget = active ?? edge;
+  function changeTypography(patch: Typography) {
+    if (active) {
+      const draft = canvas.current?.querySelector<HTMLTextAreaElement>(".caption textarea")?.value;
+      const bounds = spaceForLabel({ ...active, ...patch }, draft);
+      commit({ type: "updateNode", id: active.id, patch: { ...patch, ...bounds } });
+    }
+    else if (edge) commit({ type: "updateEdge", id: edge.id, patch });
+  }
+
   function toggleFormat(mark: LabelMark) {
     if (!formatTarget) return;
     const before = formatTarget.marks ?? [];
     const marks = before.includes(mark) ? before.filter((item) => item !== mark) : [...before, mark];
-    if (active) commit({ type: "updateNode", id: active.id, patch: { marks } });
+    if (active) commit({ type: "updateNode", id: active.id, patch: { marks, ...spaceForLabel({ ...active, marks }) } });
     else if (edge) commit({ type: "updateEdge", id: edge.id, patch: { marks } });
   }
 
@@ -210,9 +226,16 @@ export function Editor() {
         key={item.id}
         value={item.label}
         onFinish={(text, reason) => {
-          if (text !== item.label) commit({ type: "label", id: item.id, label: text });
+          let source = item;
+          if (text !== item.label) {
+            if ("width" in item) {
+              const patch = { label: text, ...spaceForLabel(item, text) };
+              commit({ type: "updateNode", id: item.id, patch });
+              if (reason === "extend") source = { ...item, ...patch };
+            } else commit({ type: "label", id: item.id, label: text });
+          }
           edit("");
-          if (reason === "extend" && "width" in item) extend(item, "right");
+          if (reason === "extend" && "width" in source) extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
         }}
       />
@@ -233,6 +256,7 @@ export function Editor() {
   }
 
   useEffect(() => {
+    if (review) return;
     function down(e: KeyboardEvent) {
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       const mark = markShortcut(e);
@@ -308,7 +332,7 @@ export function Editor() {
     setShare(false);
     const start = local(point(e), cam);
     setPos(start);
-    if (space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
+    if (review || space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
     else if (node) {
       select(reconnect?.id ?? node.id);
       if (side || connecting)
@@ -397,7 +421,7 @@ export function Editor() {
         className="canvas"
         tabIndex={0}
         aria-label="Drawing canvas"
-        data-mode={space ? "hand" : tool}
+        data-mode={review || space ? "hand" : tool}
         style={{
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
           backgroundSize: grid + "px " + grid + "px",
@@ -407,11 +431,12 @@ export function Editor() {
         onPointerUp={finish}
         onPointerCancel={() => setDrag(undefined)}
         onDoubleClick={(e) => {
-          if (e.target === canvas.current && tool === "select") add(makeNode("box", local(point(e), cam)));
+          if (!review && e.target === canvas.current && tool === "select") add(makeNode("box", local(point(e), cam)));
         }}
       >
         <div
           className="world"
+          data-review={review ? "" : undefined}
           style={{ transform: "translate(" + cam.x + "px," + cam.y + "px) scale(" + cam.zoom + ")" }}
         >
           <svg className="wires" width="1" height="1">
@@ -443,7 +468,7 @@ export function Editor() {
               return (
                 <g key={link.id} className={chosen ? "chosen" : ""}>
                   <path d={path.d} className="line" markerEnd="url(#arrow)" />
-                  <path
+                  {!review && <path
                     aria-label={"Connector " + link.label}
                     className="hit"
                     d={path.d}
@@ -456,7 +481,7 @@ export function Editor() {
                       e.stopPropagation();
                       edit(link.id);
                     }}
-                  />
+                  />}
                   {chosen &&
                     !editing &&
                     [a, b].map((p, i) => (
@@ -500,8 +525,8 @@ export function Editor() {
           {nodes.map((node) => (
             <div
               key={node.id}
-              role="button"
-              tabIndex={0}
+              role={review ? "img" : "button"}
+              tabIndex={review ? undefined : 0}
               aria-label={node.label || "Empty " + node.type}
               className={
                 "shape " +
@@ -513,11 +538,11 @@ export function Editor() {
                 transform: `translate(${node.x}px, ${node.y}px)`,
                 width:node.width, height:node.height,
               }}
-              onFocus={(e) => {
+              onFocus={review ? undefined : (e) => {
                 if (e.target === e.currentTarget) select(node.id);
               }}
-              onPointerDown={(e) => begin(e, node)}
-              onDoubleClick={(e) => {
+              onPointerDown={review ? undefined : (e) => begin(e, node)}
+              onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
                 edit(node.id);
               }}
@@ -550,7 +575,8 @@ export function Editor() {
               </svg>
               <div
                 className="caption"
-                style={{ color: readableInk(node.fill) }}
+                style={{ color: readableInk(node.fill), fontSize: node.fontSize }}
+                data-typeface={node.typeface}
                 data-format={node.marks?.join(" ")}
               >
                 {label(node)}
@@ -589,12 +615,13 @@ export function Editor() {
                   key={e.id}
                   className="edge-label"
                   data-format={e.marks?.join(" ")}
-                  style={{ left: p.x, top: p.y }}
-                  onPointerDown={(ev) => {
+                  style={{ left: p.x, top: p.y, fontSize: e.fontSize }}
+                  data-typeface={e.typeface}
+                  onPointerDown={review ? undefined : (ev) => {
                     ev.stopPropagation();
                     select(e.id);
                   }}
-                  onDoubleClick={() => edit(e.id)}
+                  onDoubleClick={review ? undefined : () => edit(e.id)}
                 >
                   {label(e)}
                 </div>
@@ -613,6 +640,7 @@ export function Editor() {
           )}
         </div>
       </div>
+      {review ? <ReviewBar board={board} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
           <Waypoints size={21} />
@@ -642,37 +670,21 @@ export function Editor() {
         </Button>
         <Button
           variant="ghost"
-          aria-label="Share a copy"
-          title="Share a copy"
+          aria-label="Share"
+          title="Share for review"
           aria-expanded={share}
           onClick={() => setShare(!share)}
         >
           <Share2 />
           <span>Share</span>
         </Button>
-        <AppearanceButton />
+        <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
       </header>
-      {share && (
-        <aside className="surface share">
-          <strong>Share an editable file</strong>
-          <p>
-            Send the saved JSON file to a reviewer. They can use Open to edit their own copy. Changes won’t
-            sync.
-          </p>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setShare(false);
-              void doc.save();
-            }}
-          >
-            Save a copy
-          </Button>
-        </aside>
       )}
+      {!review && share && <SharePanel key={board.id} board={board} close={() => setShare(false)} save={doc.save} />}
 
-      <StatusBar end={<StatusBarSegment live>{doc.status}</StatusBarSegment>}>
-        <StatusBarSegment label="Tool">{tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
+      <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
+        <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
         <StatusBarSegment label="Shapes" numeric>
           {nodes.length}
         </StatusBarSegment>
@@ -680,7 +692,7 @@ export function Editor() {
           {board.edges.length}
         </StatusBarSegment>
       </StatusBar>
-      {!nodes.length && !drag && tool === "select" && (
+      {!review && !nodes.length && !drag && tool === "select" && (
         <div className="welcome">
           <div className="sample">
             <span />
@@ -698,13 +710,20 @@ export function Editor() {
         </div>
       )}
       {formatTarget && !drag && !picker && (
-        <FormatToolbar marks={formatTarget.marks} onToggle={toggleFormat} />
+        <FormatToolbar
+          key={formatTarget.id}
+          marks={formatTarget.marks}
+          onToggle={toggleFormat}
+          typeface={formatTarget.typeface}
+          fontSize={formatTarget.fontSize ?? (active ? 16 : 14)}
+          onTypography={changeTypography}
+        />
       )}
       {active && menuPos && !editing && !drag && !picker && (
         <div
           className="surface colors"
           style={{
-            left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
+            left: Math.max(152, Math.min(innerWidth - 152, menuPos.left)),
             top: menuPos.top < 192
               ? Math.min(innerHeight - 170, menuPos.top + active.height * cam.zoom + 40)
               : menuPos.top - 82,
@@ -718,9 +737,16 @@ export function Editor() {
               style={{ background: fill }}
               onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
             >
-              {fill === active.fill && <Check size={12} />}
+              {fill === (active.fill ?? "#ffffff").toLowerCase() && <Check size={12} />}
             </Button>
           ))}
+          <CustomFill
+            key={active.id}
+            fill={originalFill}
+            preview={setFillPreview}
+            custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
+            apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })}
+          />
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
@@ -777,6 +803,7 @@ export function Editor() {
           </Button>
         </div>
       )}
+      {!review && <>
       <Toolbar label="Undo" className="surface undo">
         <Button
           variant="ghost"
@@ -818,6 +845,7 @@ export function Editor() {
           </Button>
         ))}
       </Toolbar>
+      </>}
       <Toolbar label="Zoom" className="surface zoom">
         <Button variant="ghost" aria-label="Zoom out" onClick={() => zoom(0.8)}>
           <Minus />
@@ -831,9 +859,9 @@ export function Editor() {
         <Button variant="ghost" aria-label="Fit board" title="Fit board" onClick={() => fit()}>
           <Maximize />
         </Button>
-        <Button variant="ghost" aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
+        {!review && <Button variant="ghost" aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
           <CircleHelp />
-        </Button>
+        </Button>}
       </Toolbar>
       {help && (
         <aside className="surface help">

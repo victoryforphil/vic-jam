@@ -19,7 +19,7 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .caption { position:relative; display:grid; align-items:center; width:100%; height:100%; overflow:hidden; padding:7px 11px; white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none }
 .diamond .caption { padding:14% }
 textarea { pointer-events:auto; resize:none; width:100%; height:100%; field-sizing:content; padding:0; min-height:1.4em; background:transparent; border:none; outline:none; text-align:center; align-content:center }
-.port { position:absolute; z-index:3; border:2px solid var(--paper); box-shadow:0 1px 4px #30217d30; width:20px; height:20px; min-width:0; padding:0; border-radius:50%; cursor:crosshair }
+.port { position:absolute; z-index:3; border:2px solid var(--paper); box-shadow:0 1px 4px #0003; width:20px; height:20px; min-width:0; padding:0; border-radius:50%; cursor:crosshair }
 .port:hover { box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent) }
 .port.left { left:-25px; top:calc(50% - 10px) }
 .port.right { right:-25px; top:calc(50% - 10px) }
@@ -53,7 +53,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .sample span { display:block; width:56px; height:39px; border:2px solid #7557db; border-radius:8px; background:#ede8ff; transform:rotate(-7deg) translateY(8px); box-shadow:0 3px #dacfff }
 .sample span:last-child { transform:rotate(6deg) translateY(-8px); border-color:#257c6f; background:#d2f5e9; box-shadow:0 3px #ade6d5 }
 .colors,.edge-menu,.error { transform:translateX(-50%); gap:6px; padding:5px 9px }
-.colors button:not(:last-child) { width:23px; height:23px; min-width:0; border-radius:50%; border:1px solid #23243526; padding:2px }
+.colors > button:not(:last-child) { width:23px; height:23px; min-width:0; border-radius:50%; border:1px solid #23243526; padding:2px }
 .edge-menu,.error { left:50%; top:85px }
 .error { background:#fff2e8; z-index:10; max-width:92vw }
 .help { display:block; bottom:90px; right:18px; padding:18px; width:min(320px,93vw) }
@@ -68,10 +68,10 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
   .zoom { right:8px }
   .undo { left:8px }
 }
-.jam .surface { background:var(--iu-surface-chrome); color:var(--iu-text-1); border:1px solid var(--iu-line-control); border-radius:11px; box-shadow:0 1px 3px #10182820, 0 6px 20px #10182818; height:auto; width:max-content; padding:5px }
+.jam .surface { background:var(--iu-surface-chrome); color:var(--iu-text-1); border:1px solid var(--jam-divider); border-radius:11px; box-shadow:0 1px 3px #0002, 0 6px 20px #0001; height:auto; width:max-content; padding:5px }
 .jam .filebar { inset:0 0 auto; width:100%; border:0; border-radius:0; padding:8px 14px; gap:4px; box-shadow:0 1px 0 #0002,0 2px 6px #0001 }
 .filebar input { flex:1; border-color:var(--iu-line-control); font-size:14px; padding:6px 14px; height:30px }
-.brand svg { color:#9ad5ff }
+.brand svg { color:var(--jam-focus) }
 .jam .iu-button { border-radius:6px; height:32px; font-size:13px; --iu-button-icon-size:16px }
 .jam .iu-button-label { display:flex; align-items:center; gap:6px }
 .jam .tools button { height:44px; border-radius:7px }
@@ -90,7 +90,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 }
 .formatting { top:62px; left:50%; transform:translateX(-50%) }
 .jam .edge-menu { top:115px }
-.jam .colors button:not(:last-child) { height:23px; color:#151515; border-radius:50% }
+.jam .colors > button:not(:last-child) { height:23px; color:#151515; border-radius:50% }
 [data-format~="Bold"] { font-weight:700 }
 [data-format~="Italic"] { font-style:italic }
 [data-format~="Underline"] { text-decoration:underline }
@@ -98,7 +98,8 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 [data-format~="Underline"][data-format~="Strikethrough"] { text-decoration:underline line-through }
 [data-format~="Uppercase"] { text-transform:uppercase }
 [data-format] textarea { text-transform:inherit; text-decoration:inherit }
-.jam .iu-button[aria-pressed=true] { background:#b6dcff; color:#142b42; border-color:transparent }
+/* Keep the selected icon and shortcut legible over Instrument’s ghost button hover. */
+.jam .iu-button:enabled[aria-pressed=true]:not([data-loading]) { background:var(--jam-selected); color:var(--jam-on-selected); border-color:transparent }
 .jam .help p:last-child { color:var(--iu-text-2) }
 .jam .share { display:block; top:56px; right:12px; z-index:9; width:min(285px,90vw); padding:16px }
 .jam .filebar input { min-width:30px }
@@ -107,7 +108,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .jam .formatting { z-index:2 }
 .jam .picker { z-index:3 }
 .jam .colors { z-index:1 }
-.jam .iu-button:focus-visible, .jam .filebar input:focus-visible { outline:2px solid #9ad5ff; outline-offset:1px }
+.jam .iu-button:focus-visible, .jam .filebar input:focus-visible { outline:2px solid var(--jam-focus); outline-offset:1px }
 @media(max-width:560px) {
   .jam .filebar .iu-button { min-width:29px; padding:0 6px }
   .jam .filebar input { width:42px; padding:4px }
@@ -123,17 +124,17 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .jam .tools .iu-button-label { padding:0 3px 3px 0 }
 .jam .tools { padding:6px }
 .jam .colors { gap:7px; padding:6px 8px 6px 12px }
-.jam .colors button:not(:last-child) { width:21px; height:21px; box-shadow:inset 0 0 0 1px #0001 }
-.jam .colors button:not(:last-child):hover { outline:1px solid var(--iu-text-1); outline-offset:2px }
-.jam .colors button:last-child, .jam .zoom button:nth-child(4) { margin-left:8px }
-.jam :is(.tools button:nth-child(3), .tools button:nth-child(6), .zoom button:nth-child(4), .colors button:last-child)::before {
-  content:""; position:absolute; left:-9px; height:19px; width:1px; background:var(--iu-line-control); pointer-events:none
+.jam .colors > button:not(:last-child) { width:21px; height:21px; box-shadow:inset 0 0 0 1px #0001 }
+.jam .colors > button:not(:last-child):hover { outline:1px solid var(--iu-text-1); outline-offset:2px }
+.jam .colors > button:last-child, .jam .zoom button:nth-child(4) { margin-left:8px }
+.jam :is(.tools button:nth-child(3), .tools button:nth-child(6), .zoom button:nth-child(4), .colors > button:last-child)::before {
+  content:""; position:absolute; left:-9px; height:19px; width:1px; background:var(--jam-divider); pointer-events:none
 }
 .jam .filebar .iu-button { padding-inline:10px }
 .jam .filebar .appearance-control > button { padding:0 }
 .jam .filebar input:focus-visible { border-color:transparent; border-radius:5px; background:var(--iu-surface-selected) }
 .jam .iu-button-ghost:not(:disabled):not([aria-pressed=true]):hover { background-color:var(--iu-surface-selected); color:var(--iu-text-1) }
-.jam .colors button:not(:last-child):hover { color:#151515 }
+.jam .colors > .iu-button-ghost:enabled:not(:last-child):hover { color:#151515 }
 .jam .shape:not(.selected):hover .outline { stroke:var(--accent) }
 .jam .wires g:has(.hit:hover) .line { stroke:var(--accent) }
 .jam .edge-label { border-radius:5px; line-height:1.3 }

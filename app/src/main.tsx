@@ -6,4 +6,12 @@ import "@fontsource/ibm-plex-sans/latin-600.css";
 import "@fontsource/ibm-plex-sans/latin-700.css";
 import { createRoot } from "react-dom/client";
 import { Editor } from "./board/editor";
-createRoot(document.getElementById("root")!).render(<Editor />);
+import { Review } from "./board/review";
+
+const root = createRoot(document.getElementById("root")!);
+let navigation = 0;
+function renderRoute() {
+  root.render(location.hash.startsWith("#view") ? <Review key={++navigation} /> : <Editor />);
+}
+window.addEventListener("hashchange", renderRoute);
+renderRoute();

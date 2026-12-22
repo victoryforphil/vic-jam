@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { Button } from "../components/instrument/button";
+import { typefaces, type Typography } from "./model";
+import sans from "@fontsource/ibm-plex-sans/LICENSE?raw";
+import serif from "@fontsource/ibm-plex-serif/LICENSE?raw";
+import mono from "@fontsource/ibm-plex-mono/LICENSE?raw";
+import caveat from "@fontsource/caveat/LICENSE?raw";
+import "./font-menu.css";
+
+const sizes = [["Small", 16], ["Medium", 24], ["Large", 40], ["Extra large", 64], ["Huge", 96]] as const;
+
+export function FontMenu({ typeface = "Simple", fontSize = 16, onTypography }: Typography & {
+  onTypography: (patch: Typography) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      setOpen(false);
+      if (panel.current?.contains(document.activeElement)) trigger.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+
+  function apply(patch: Typography) {
+    if ((patch.typeface && patch.typeface !== typeface) || (patch.fontSize && patch.fontSize !== fontSize)) {
+      onTypography(patch);
+    }
+    if (panel.current?.contains(document.activeElement)) trigger.current?.focus();
+    setOpen(false);
+  }
+
+  return (
+    <div ref={root} className="font-control">
+      <Button
+        ref={trigger} variant="ghost" aria-label="Font and size" title="Font and size"
+        aria-expanded={open} aria-haspopup="dialog"
+        onClick={event => {
+          setOpen(!open);
+          if (!open && !event.detail) requestAnimationFrame(() => panel.current?.querySelector("button")?.focus());
+        }}
+      >
+        <span data-typeface={typeface}>{typeface}</span>
+        <span className="font-value">{fontSize}</span>
+        <ChevronDown />
+      </Button>
+      {open && (
+        <div className="font-options" ref={panel} role="dialog" aria-label="Font and size"
+          onKeyDown={event => {
+            event.stopPropagation();
+            if (!(event.target instanceof HTMLButtonElement)) return;
+            const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+            const index = buttons.indexOf(event.target);
+            let next: number;
+            switch (event.key) {
+              case "ArrowDown": case "ArrowRight": next = (index + 1) % buttons.length; break;
+              case "ArrowUp": case "ArrowLeft": next = (index + buttons.length - 1) % buttons.length; break;
+              case "Home": next = 0; break;
+              case "End": next = buttons.length - 1; break;
+              default: return;
+            }
+            event.preventDefault();
+            buttons[next]?.focus();
+          }}>
+          <div>
+            <strong>Typeface</strong>
+            {typefaces.map(face => (
+              <Button variant="ghost" key={face} pressed={face === typeface} onClick={() => apply({ typeface: face })}>
+                <span data-typeface={face}>{face}</span>{face === typeface && <Check />}
+              </Button>
+            ))}
+          </div>
+          <div>
+            <strong>Size</strong>
+            {sizes.map(([name, size]) => (
+              <Button variant="ghost" key={size} pressed={size === fontSize} onClick={() => apply({ fontSize: size })}>
+                {name}<span className="font-value">{size}</span>
+              </Button>
+            ))}
+          </div>
+          <form onSubmit={event => {
+            event.preventDefault();
+            apply({ fontSize: Number(new FormData(event.currentTarget).get("size")) });
+          }}>
+            <label>Custom size
+              <input type="number" name="size" min={8} max={256} required defaultValue={fontSize}
+                onPointerDown={event => event.stopPropagation()} onFocus={event => event.target.select()} />
+              px
+            </label>
+            <Button type="submit">Apply</Button>
+          </form>
+          <details className="font-licenses">
+            <summary>Font licenses</summary>
+            <pre>{[sans, serif, mono, caveat].join("\n\n")}</pre>
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
