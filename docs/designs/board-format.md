@@ -61,6 +61,10 @@ Use `applyBatch(board, batch)` in a trusted caller. The typed edit union also su
 
 Drawing a frame encloses fully covered siblings. Resizing within the same parent captures covered siblings and promotes children that no longer fit. Moving changes only the dragged root's membership, not objects along the path. Descendants retain their offsets and IDs. Logical section bounds include descendants and internal route bends, not crossing edges or camera state.
 
+### Section notes
+
+A `section` may carry `notes`, a nonempty Markdown string. Preserve it byte for byte, including CRLF and trailing spaces. Writers omit the field when notes are empty. Edit with `updateNode` and a `notes` patch, or an empty string to clear. Other node types reject the field. Treat the content as untrusted: never render its HTML or fetch its images without asking. Older strict readers reject files with notes. See [Section notes](section-notes.md).
+
 ## Trade-offs
 
 Every successful batch advances the nonnegative safe integer revision once. The caller keeps the old document until the entire batch passes. A stale retry fails without adding duplicates. Read the latest revision before deciding whether to reapply intent. `undoBatch(current, previous)` restores a trusted immediate predecessor as a new revision, leaving stale writes invalid. For example, grouping a new node and arrow into one batch makes them one undo step.

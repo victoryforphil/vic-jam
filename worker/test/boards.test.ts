@@ -270,6 +270,24 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     await assert.rejects(client.readImage(id, stranger, assetId), status(403));
   });
 
+  await t.test("section notes keep exact source, stay owner-written and reject concurrent edits", async () => {
+    const source = "Title\r\n===\r\n\r\n* item  \r\n\r\n| a \\| b |\r\n| :-: |\r\n<script>alert(1)</script>";
+    const node = { id: "validation", type: "section" as const, x: 0, y: 0, width: 400, height: 300, label: "Validation", notes: source };
+    const board = applyBatch(createBoard("Notes"), { baseRevision: 0, edits: [{ type: "create", node }] });
+    const write = (notes: string) => applyBatch(board, { baseRevision: 1, edits: [{ type: "updateNode", id: node.id, patch: { notes } }] });
+    await client.create(board, owner);
+    await client.allowViewer(board.id, owner, viewer);
+    assert.equal((await client.view(board.id, viewer)).nodes[0].notes, source);
+    await assert.rejects(client.save(write("Viewer"), viewer, 1, "viewer-notes"), status(403));
+    const outcomes = await Promise.allSettled(["A", "B"].map(name => client.save(write(name), owner, 1, "notes-" + name)));
+    const winner = outcomes.find(result => result.status === "fulfilled");
+    const loser = outcomes.find(result => result.status === "rejected");
+    assert.ok(winner && loser && status(409)(loser.reason));
+    assert.deepEqual(await client.view(board.id, viewer), winner.value);
+    await client.revokeViewer(board.id, owner);
+    await assert.rejects(client.view(board.id, viewer), status(403));
+  });
+
   await t.test("invalid, oversized and mismatched payloads preserve the saved revision", async () => {
     for (const board of [{ ...next, id: "wrong" }, { ...next, formatVersion: 55 }, { ...next, edges: [{}] }]) {
       const body = JSON.stringify({ board, baseRevision: 0, requestId: "bad" });

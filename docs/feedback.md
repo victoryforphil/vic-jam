@@ -75,6 +75,10 @@ The user wants the feel of a detective board: red yarn held by pushpins that can
 
 After seeing the first version the user asked for it to be a little less shiny and cartoonish. Keep pins and thread matte: no highlights, heavy outlines or candy colors.
 
-### 2026-12-21 · F16 shape library
+### 2026-12-21 · F16 controls follow the appearance
+
+While trying section notes in a narrow Orca pane, the user saw no editor and found light and dark colors in conflict, both there and across the other controls. A section click should open its notes at any width. In light mode, menus, toolbars, dialogs and the notes panel are light too. This supersedes the dark controls in the F02 reference. Dark mode is unchanged. Track with [#22](https://github.com/victoryforphil/vic-jam/issues/22).
+
+### 2026-12-21 · F17 shape library
 
 The user wants shape search to feel like FigJam: familiar tools keep their places and shortcuts, and a searchable library sits beside them. It should be polished and cohesive, use only original artwork, and produce readable SVG, PNG and graph data. [#13 Shape library](https://github.com/victoryforphil/vic-jam/issues/13)

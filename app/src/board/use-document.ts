@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef } from "react";
-import { createBoardFiles } from "./files";
-import { applyBatch, createBoard, validateBoard, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { createBoardFiles, DraftConflict } from "./files";
+import { applyBatch, createBoard, keepNotes, validateBoard, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
 const files = createBoardFiles(validateBoard);
+const NOTE_DELAY = 400;
+
 function initial() {
   try {
     return { board: files.load() ?? createBoard(), error: "" };
@@ -30,6 +32,10 @@ export function useDocument(review?: Board) {
     future = useRef<Board[]>([]);
   const [error, setError] = useState(start.error);
   const [status, setStatus] = useState("Local draft");
+  const [conflict, setConflict] = useState(false);
+  // Typing reaches the board in short bursts, so each keystroke doesn't validate and store it.
+  const typing = useRef<{ id: string; notes: string; timer: number }>(undefined);
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     if (review) return;
@@ -39,11 +45,14 @@ export function useDocument(review?: Board) {
     files
       .save(board)
       .then(() => {
-        if (active) setStatus("Saved locally");
+        if (!active) return;
+        setStatus("Saved locally");
+        setConflict(false);
       })
       .catch((reason) => {
         if (active) {
           setStatus("Unsaved");
+          setConflict(reason instanceof DraftConflict);
           setError(String(reason));
         }
       });
@@ -52,10 +61,63 @@ export function useDocument(review?: Board) {
     };
   }, [board, start, review]);
 
+  useEffect(() => {
+    if (review) return;
+    function leave(event: BeforeUnloadEvent) {
+      const unfinished = !!typing.current || status === "Unsaved" || status === "Saving…";
+      flush();
+      if (unfinished) event.preventDefault();
+    }
+    function hide() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    window.addEventListener("beforeunload", leave);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("beforeunload", leave);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [review, status]);
+
   function replace(next: Board) {
     if (review) return;
     current.current = next;
     setBoard(next);
+  }
+
+  // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
+  function flush() {
+    const edit = typing.current;
+    if (!edit) return;
+    clearTimeout(edit.timer);
+    typing.current = undefined;
+    setWriting(false);
+    const board = current.current;
+    const node = board.nodes.find(item => item.id === edit.id);
+    if (!node || (node.notes ?? "") === edit.notes) return;
+    try {
+      replace(applyBatch(board, { baseRevision: board.revision, edits: [
+        { type: "updateNode", id: edit.id, patch: { notes: edit.notes } },
+      ] }));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  }
+
+  function write(id: string, notes: string) {
+    if (review) return;
+    if (typing.current && typing.current.id !== id) flush();
+    // Keep the first timer. Steady typing still saves every burst.
+    typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
+    setWriting(true);
+  }
+
+  // Keep both sides of a conflict. The other tab's version stays under its original draft.
+  function fork() {
+    flush();
+    const { current: mine } = current;
+    replace({ ...mine, id: crypto.randomUUID(), title: `${mine.title} (my copy)` });
+    setError("");
   }
 
   // Only the uninterrupted first label belongs to the connected shape's undo step.
@@ -67,6 +129,7 @@ export function useDocument(review?: Board) {
   } | undefined>(undefined);
 
   function apply(edits: Edit[], amend = false) {
+    flush();
     const previous = current.current;
     try {
       const next = applyBatch(previous, { baseRevision: previous.revision, edits });
@@ -80,11 +143,18 @@ export function useDocument(review?: Board) {
     }
   }
 
+  // A copy made after a conflict keeps its new identity when undo reaches older snapshots.
+  function restore(snapshot: Board) {
+    const { id, revision } = current.current;
+    replace({ ...keepNotes(snapshot, current.current), id, revision: revision + 1 });
+  }
+
   function commit(...edits: Edit[]) {
     apply(edits);
   }
 
   function createConnected(placement: Edit[], edge: BoardEdge) {
+    flush();
     const before = { edge, board: current.current, past: past.current, future: future.current };
     if (apply([...placement, { type: "connect", edge }])) extension.current = before;
   }
@@ -94,24 +164,27 @@ export function useDocument(review?: Board) {
     extension.current = undefined;
     const initial = pending?.edge.to === id;
     if (initial && cancel) {
+      flush();
       past.current = pending.past;
       future.current = pending.future;
-      replace({ ...pending.board, revision: current.current.revision + 1 });
+      restore(pending.board);
       return pending.edge.from;
     }
     if (patch) apply([{ type: "updateNode", id, patch }], initial);
   }
 
   function history(redo = false) {
+    flush();
     extension.current = undefined;
     const next = (redo ? future : past).current.pop();
     if (!next) return;
     (redo ? past : future).current.push(current.current);
-    replace({ ...next, revision: current.current.revision + 1 });
+    restore(next);
   }
 
   async function save() {
     if (review) return;
+    flush();
     try {
       await files.download(current.current);
     } catch (reason) {
@@ -130,6 +203,7 @@ export function useDocument(review?: Board) {
 
   async function openDraft(id: string) {
     if (review) return;
+    flush();
     const previous = current.current;
     if (previous.id === id) return;
     if (previous !== start.board || previous.revision || previous.nodes.length) {
@@ -149,6 +223,7 @@ export function useDocument(review?: Board) {
 
   async function open(blank = false) {
     if (review) return;
+    flush();
     if (
       (current.current.nodes.length || status === "Unsaved") &&
       !window.confirm(status === "Unsaved"
@@ -176,7 +251,11 @@ export function useDocument(review?: Board) {
     get current() { return current.current; },
     drafts: files.drafts,
     openDraft,
-    status,
+    write,
+    flush,
+    fork,
+    conflict,
+    status: writing && status !== "Unsaved" ? "Saving…" : status,
     error,
     setError,
     canUndo: !!past.current.length,
