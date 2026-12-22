@@ -16,6 +16,8 @@ Select a shape and choose the multicolor swatch beside the presets to [pick a cu
 
 Choose **Compact** beside the board title for a floating [compact toolbar](docs/verification/compact-toolbar.md). Pick a shape, choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. Use the layout button again to restore the full bars.
 
+Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
+
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
 <details>
