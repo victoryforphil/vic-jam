@@ -79,3 +79,12 @@ Initial audit on 2026-12-21: 26 issues, 38 native blocked-by relationships, zero
 | [#24 Publish stable main and isolated PR previews with reliable cleanup](https://github.com/victoryforphil/vic-jam/issues/24) | Delivery · independent | None |
 | [#25 Save local boards safely and exchange portable files](https://github.com/victoryforphil/vic-jam/issues/25) | Stage 1 · local usability | None |
 | [#26 Support full offline editing and later reconciliation](https://github.com/victoryforphil/vic-jam/issues/26) | Later · after shared editing | #11, #25 |
+
+### Field feedback
+
+Consult [Product feedback](../feedback.md) before each generation. The first local trial added four independent editor follow-ups after #3. Each issue separates the request from proposed verification.
+
+- [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31)
+- [#32 Instrument UI fit and adoption](https://github.com/victoryforphil/vic-jam/issues/32)
+- [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
+- [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)

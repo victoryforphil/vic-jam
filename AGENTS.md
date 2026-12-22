@@ -12,7 +12,7 @@ Open the skill whose boundary you are changing.
 
 A bridge response change must cover both transports. CI builds the browser image and macOS app. Keep both lockfiles current.
 
-Use [Human Requests](docs/human-requests.md) for product scope and the
+Read [Product feedback](docs/feedback.md) across generations. Use [Human Requests](docs/human-requests.md) for product scope and the
 [visual RFC plan](docs/designs/visual-rfc.md) for issue dependencies.
 The Signal Deck demo exercises the bridge. FigJam
 interaction evidence lives in [field notes](docs/learning/figjam/README.md).

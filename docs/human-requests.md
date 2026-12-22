@@ -1,5 +1,7 @@
 # Human Requests
 
+See also [Product feedback](feedback.md) for durable requests from hands-on use across generations.
+
 This is the authoritative product baseline from the brief and clarifications through 2026-12-21. Keep IDs stable. Append new requests and update the affected issues when priorities change. Use the [implementation plan](designs/visual-rfc.md) for proposed defaults and the [field notes](learning/figjam/README.md) for evidence.
 
 **Delivery order** — A simple, shareable diagram comes first. Real-time editing follows. Threads come third. A core request can remain unscheduled until the authoring workflow needs it.
