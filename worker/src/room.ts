@@ -39,6 +39,27 @@ export class BoardRoom extends DurableObject {
     return { status: 200, board: JSON.parse(current.document) };
   }
 
+  // A separate table works for rooms created before review links existed.
+  setViewer(owner: string, viewer: string | null): Result {
+    const current = this.snapshot();
+    if (!current || !matchesGrant(current.owner, owner)) return denied;
+
+    const sql = this.ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS viewer (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL)");
+    if (viewer) sql.exec("INSERT OR REPLACE INTO viewer VALUES (1, ?)", viewer);
+    else sql.exec("DELETE FROM viewer");
+    return { status: 200, board: JSON.parse(current.document) };
+  }
+
+  view(grant: string): Result {
+    const sql = this.ctx.storage.sql;
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'viewer'").toArray().length) return denied;
+    const viewer = sql.exec<{ hash: string }>("SELECT hash FROM viewer WHERE id = 1").toArray()[0];
+    if (!viewer || !matchesGrant(viewer.hash, grant)) return denied;
+    const current = this.snapshot();
+    return current ? { status: 200, board: JSON.parse(current.document) } : denied;
+  }
+
   save(grant: string, board: Board, baseRevision: number, requestId: string, fingerprint: string): Result {
     const current = this.snapshot();
     if (!current || !matchesGrant(current.owner, grant)) return denied;

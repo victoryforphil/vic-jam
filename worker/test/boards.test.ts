@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { start } from "./runtime.ts";
 import { boardService, BoardServiceError, newOwnerToken } from "../../app/src/board/cloud.ts";
+import { parseReview, sharing } from "../../app/src/board/sharing.ts";
 import { applyBatch, createBoard } from "../../app/src/board/model.ts";
 
 
@@ -68,6 +69,73 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     assert.deepEqual(await read.json(), { board: original });
   });
 
+  const viewer = newOwnerToken();
+  await t.test("review links are restricted by default, board-specific and read-only", async () => {
+    const id = original.id;
+    await assert.rejects(client.view(id, viewer), status(403));
+    await assert.rejects(client.allowViewer(id, owner, owner), status(400));
+    await assert.rejects(client.allowViewer(id, owner, "malformed"), status(400));
+    await assert.rejects(client.view(id, "malformed"), status(401));
+    await assert.rejects(client.allowViewer(id, stranger, viewer), status(403));
+    await client.allowViewer(id, owner, viewer);
+    const other = createBoard("Private");
+    await client.create(other, stranger);
+    await client.allowViewer(other.id, stranger, newOwnerToken());
+    await assert.rejects(client.view(other.id, viewer), status(403));
+    await assert.rejects(client.read(id, viewer), status(403));
+    await assert.rejects(client.create(original, viewer), status(403));
+    await assert.rejects(client.save(next, viewer, 0, "viewer-save"), status(403));
+    await assert.rejects(client.allowViewer(id, viewer, stranger), status(403));
+    await assert.rejects(client.revokeViewer(id, viewer), status(403));
+    assert.deepEqual(await client.view(id, viewer), original);
+    const denied = await fetch(endpoint + "/viewer", { headers });
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { error: "Board access denied." });
+  });
+
+  await t.test("Share keeps secrets out of JSON, recovers a lost response and guards stale tabs", async () => {
+    const draft = createBoard("Routing");
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    };
+    const panel = sharing(draft.id, client, storage);
+    assert.equal(await panel.active(), null);
+    assert.equal(store.size, 0);
+    const lost = sharing(draft.id, {
+      ...client,
+      async allowViewer(id, owner, viewer) {
+        await client.allowViewer(id, owner, viewer);
+        throw new Error("Lost response");
+      },
+    }, storage);
+    await assert.rejects(lost.publish(draft, null), /Lost response/);
+    const first = await panel.active();
+    assert.ok(first);
+    const link = new URL(first.url);
+    assert.equal(link.origin, url);
+    assert.equal(link.search, "");
+    const grant = parseReview(link.hash);
+    assert.ok(grant);
+    assert.ok(!first.url.includes(JSON.parse([...store.values()][0]).owner));
+    const reviewed = await client.view(grant.id, grant.token);
+    assert.deepEqual(reviewed, draft);
+    assert.ok(!/[a-f0-9]{64}/.test(JSON.stringify(reviewed)));
+    const update = { ...draft, revision: 1, title: "Routing update" };
+    const second = await panel.publish(update, first);
+    assert.ok(second.url === first.url);
+    assert.deepEqual(await client.view(grant.id, grant.token), update);
+    await assert.rejects(panel.publish({ ...update, revision: 2 }, first), /link changed/);
+    await panel.revoke();
+    assert.equal(await panel.active(), null);
+    const replacement = await panel.publish(update, null);
+    assert.ok(replacement.url !== first.url);
+    await assert.rejects(client.view(grant.id, grant.token), status(403));
+    assert.equal(parseReview(link.hash + "&origin=https://invalid.example"), null);
+    assert.equal(parseReview("#view=bad.token"), null);
+  });
+
   await t.test("invalid, oversized and mismatched payloads preserve the saved revision", async () => {
     for (const board of [{ ...next, id: "wrong" }, { ...next, formatVersion: 55 }, { ...next, edges: [{}] }]) {
       const body = JSON.stringify({ board, baseRevision: 0, requestId: "bad" });
@@ -93,6 +161,21 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     assert.deepEqual(await server.client.read(original.id, owner), next);
     assert.deepEqual(await server.client.save(next, owner, 0, "save-1"), next);
     await assert.rejects(server.client.read(original.id, stranger), status(403));
+  });
+
+  await t.test("refresh reads the latest save after restart, replacement and revocation deny old grants", async () => {
+    const id = original.id;
+    const second = newOwnerToken();
+    assert.deepEqual(await server.client.view(id, viewer), next);
+    await server.client.allowViewer(id, owner, second);
+    await assert.rejects(server.client.view(id, viewer), status(403));
+    assert.deepEqual(await server.client.view(id, second), next);
+    await server.client.revokeViewer(id, owner);
+    await server.client.revokeViewer(id, owner);
+    await server.stop();
+    server = await start(dir);
+    await assert.rejects(server.client.view(id, second), status(403));
+    assert.deepEqual(await server.client.read(id, owner), next);
   });
 
   await t.test("only one concurrent writer advances a given base revision", async () => {
