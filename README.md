@@ -4,11 +4,17 @@ Personal drawing / story boarding tool for planning and reviewing visual request
 
 Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or drag a **+** to an existing shape or open space. Double-click a connector to label it. **Shift + 1** fits the diagram.
 
+Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
+
 Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
 
 Open the **File menu** with the down arrow beside the board name. **Save JSON** writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
+
+**Desktop sharing (macOS and Linux):** Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
+
+**Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 
 Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file.
 

@@ -29,7 +29,11 @@ textarea { pointer-events:auto; resize:none; width:100%; height:100%; field-sizi
 .line { fill:none; stroke-width:2; stroke-linejoin:round }
 .hit { stroke:transparent; stroke-width:16; fill:none; pointer-events:stroke; cursor:pointer }
 .chosen .line,.preview { stroke:var(--accent) }
-.end { fill:white; stroke:var(--accent); stroke-width:2; pointer-events:all; cursor:crosshair }
+.end,.snap { vector-effect:non-scaling-stroke; stroke-width:2 }
+.end-hit { fill:transparent; pointer-events:all; cursor:crosshair }
+.snap-halo { fill:var(--accent); opacity:.22 }
+.previous-route { fill:none; stroke:var(--wire); stroke-width:2; stroke-dasharray:4 4; opacity:.3 }
+.snap { fill:var(--accent); stroke:var(--paper) }
 .edge-label { width:max-content; background:#fafafc; position:absolute; transform:translate(-50%,-50%); padding:3px 7px; cursor:text; max-width:220px; white-space:pre-wrap; overflow-wrap:anywhere; text-align:center }
 .edge-label textarea { width:132px; height:32px; display:block; outline:2px solid var(--accent); background:white }
 .ghost { position:absolute; border:2px dashed var(--accent); background:#7148fa12; border-radius:6px }

@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-sans/latin-700.css";
 import { createRoot } from "react-dom/client";
 import { Editor } from "./board/editor";
 import { Review } from "./board/review";
+import { Desktop } from "./board/desktop";
 
 const root = createRoot(document.getElementById("root")!);
 let navigation = 0;

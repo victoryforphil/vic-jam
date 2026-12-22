@@ -26,7 +26,7 @@ export function nearest(node: BoardNode, point: Point) {
   return sides.reduce((a, b) => (distance(a) < distance(b) ? a : b));
 }
 
-export function edgePath(edge: BoardEdge, a: Point, b: Point) {
+export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">, a: Point, b: Point) {
   const x = (a.x + b.x) / 2,
     y = (a.y + b.y) / 2;
   const start = "M " + a.x + " " + a.y;
@@ -42,6 +42,15 @@ export function edgePath(edge: BoardEdge, a: Point, b: Point) {
       x: long ? x : corner.x,
       y: long ? corner.y : y,
     };
+  }
+  // Two ports on the same side need the bend outside both shapes.
+  if (edge.fromSide === edge.toSide) {
+    const v = vectors[edge.fromSide];
+    const outside = fromX ? x + v.x * (Math.abs(a.x - b.x) / 2 + 32)
+      : y + v.y * (Math.abs(a.y - b.y) / 2 + 32);
+    return fromX
+      ? { d: start + " H " + outside + " V " + b.y + end, x: outside, y }
+      : { d: start + " V " + outside + " H " + b.x + end, x, y: outside };
   }
   const bend = fromX ? " H " + x + " V " + b.y : " V " + y + " H " + b.x;
   return { d: start + bend + end, x, y };
