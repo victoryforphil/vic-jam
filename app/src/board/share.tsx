@@ -1,9 +1,10 @@
-import { Copy, Eye, Frame, Link2Off, RefreshCw, Waypoints, X } from "lucide-react";
+import { Copy, Eye, Frame, Link2Off, RefreshCw, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
 import { linkCopier } from "./copy-link";
 import { localOrigin, mainOrigin } from "./desktop-request";
+import { AppMark } from "../components/app-mark";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, type AppearanceSettings } from "./appearance";
 import { sectionLink, sharing, type Published, type ImageUpload } from "./sharing";
@@ -13,7 +14,7 @@ import "./share.css";
 export function ReviewBar({ board, appearance }: { board: Board; appearance: AppearanceSettings }) {
   return (
     <header className="surface filebar">
-      <span className="brand"><Waypoints size={21} /> Vic Jam</span>
+      <span className="brand"><AppMark surface={appearance.resolved} /> Vic Jam</span>
       <strong className="review-title">{board.title}</strong>
       <Eye size={16} /> View only
       <Button variant="ghost" aria-label="Refresh shared board" onClick={() => location.reload()}>

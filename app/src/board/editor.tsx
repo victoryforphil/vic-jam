@@ -44,6 +44,7 @@ import {
   Undo2,
   Waypoints,
 } from "lucide-react";
+import { AppMark } from "../components/app-mark";
 import {
   adjacentCenter,
   anchor,
@@ -1996,7 +1997,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       {review ? <ReviewBar board={board} appearance={appearance} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
-          <Waypoints size={21} />
+          <AppMark surface={appearance.resolved} />
           <span>Vic Jam</span>
         </span>
         <input

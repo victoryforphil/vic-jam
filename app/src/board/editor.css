@@ -74,7 +74,6 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .selection-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 .surface { position:absolute; display:flex; align-items:center; gap:3px }
 .brand { display:flex; align-items:center; font-weight:600; letter-spacing:-.35px; gap:8px; margin:0 9px 0 4px; font-size:16px }
-.brand svg { color:var(--accent); stroke-width:2.5 }
 .filebar input { min-width:0; width:170px; text-overflow:ellipsis; padding:4px 10px; border:0; border-left:1px solid var(--iu-line-control); font-weight:500; background:transparent }
 .tools { bottom:24px; left:50%; transform:translateX(-50%); gap:4px; padding:7px; border-radius:16px }
 .tools button { position:relative; width:45px; height:44px }
@@ -108,7 +107,6 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .jam .surface { background:var(--iu-surface-chrome); color:var(--iu-text-1); border:1px solid var(--jam-divider); border-radius:11px; box-shadow:0 1px 3px #0002, 0 6px 20px #0001; height:auto; width:max-content; padding:5px }
 .jam .filebar { inset:0 0 auto; width:100%; border:0; border-radius:0; padding:8px 14px; gap:4px; box-shadow:0 1px 0 #0002,0 2px 6px #0001 }
 .filebar input { flex:1; border-color:var(--iu-line-control); font-size:14px; padding:6px 14px; height:30px }
-.brand svg { color:var(--jam-focus) }
 .jam .iu-button { border-radius:6px; height:32px; font-size:13px; --iu-button-icon-size:16px }
 .jam .iu-button-label { display:flex; align-items:center; gap:6px; line-height:1.35 }
 .jam .tools button { height:44px; border-radius:7px }
