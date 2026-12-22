@@ -32,8 +32,9 @@ struct Request {
     reply: oneshot::Sender<String>,
 }
 
-// Dropping the sender cancels both pending pairing and a connected session.
 struct Connection {
+    // Dropping this also stops the socket if it is waiting for an API reply.
+    _stop: oneshot::Sender<()>,
     requests: mpsc::Sender<Request>,
     ready: oneshot::Receiver<()>,
     connected: bool,
@@ -84,7 +85,7 @@ async fn pair(
     listener: TcpListener,
     host: String,
     code: String,
-    mut requests: mpsc::Receiver<Request>,
+    requests: mpsc::Receiver<Request>,
     ready: oneshot::Sender<()>,
 ) {
     let (send, mut sockets) = mpsc::channel(1);
@@ -109,9 +110,8 @@ async fn pair(
             _ => None,
         }
     };
-    let socket = tokio::select! {
-        _ = requests.recv() => return,
-        result = timeout(Duration::from_secs(120), accept) => match result { Ok(Some(s)) => s, _ => return },
+    let Ok(Some(socket)) = timeout(Duration::from_secs(120), accept).await else {
+        return;
     };
     if ready.send(()).is_ok() {
         let _ = timeout(Duration::from_secs(3600), relay(socket, requests)).await;
@@ -130,6 +130,7 @@ pub async fn start_sharing(state: tauri::State<'_, Session>) -> Result<String, &
     );
     let (requests, receiver) = mpsc::channel(1);
     let (notify, ready) = oneshot::channel();
+    let (stop, stopped) = oneshot::channel();
     let opener = if cfg!(target_os = "macos") {
         "/usr/bin/open"
     } else {
@@ -144,6 +145,7 @@ pub async fn start_sharing(state: tauri::State<'_, Session>) -> Result<String, &
         .map_err(|_| error)?;
     let launched = tauri::async_runtime::spawn_blocking(move || child.wait());
     *state.0.lock().unwrap() = Some(Connection {
+        _stop: stop,
         requests,
         ready,
         connected: false,
@@ -153,13 +155,16 @@ pub async fn start_sharing(state: tauri::State<'_, Session>) -> Result<String, &
         let pairing = pair(listener, addr.to_string(), challenge, receiver, notify);
         tokio::pin!(pairing);
         // Some default browser handlers stay alive until the tab closes.
-        tokio::select! {
-            _ = &mut pairing => (),
-            result = launched => {
-                if matches!(result, Ok(Ok(status)) if status.success()) {
-                    pairing.await;
-                }
+        let launch_failed = async {
+            if matches!(launched.await, Ok(Ok(status)) if status.success()) {
+                std::future::pending::<()>().await;
             }
+        };
+        tokio::select! {
+            biased;
+            _ = stopped => (),
+            _ = launch_failed => (),
+            _ = pairing => (),
         }
     });
     Ok(code)
