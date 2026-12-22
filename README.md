@@ -16,7 +16,7 @@ Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it
 
 [Selected image](docs/verification/image-selected.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
 
-Open the **File menu** with the down arrow beside the board name. **Save JSON** writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
+Open the **File menu** with the down arrow beside the board name. **Save JSON** (**Ctrl/⌘ + S**) writes an editable copy. Send the file to a reviewer who can use **Open JSON** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Local drafts** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 
@@ -30,7 +30,7 @@ Edit the name directly or choose **File menu → Settings**. Under **Document**,
 
 Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
-Click a shape in the [bottom toolbar](docs/verification/compact-toolbar.md) to expand its options vertically above the icon. Choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools.
+Click a shape in the [bottom toolbar](docs/verification/compact-toolbar.md) to expand its options vertically above the icon. Choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. **Section** sits alone at the end of the dock and has no options.
 
 Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
 

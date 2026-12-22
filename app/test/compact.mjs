@@ -41,6 +41,8 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await press("ArrowDown");
     await page.locator(".file-actions button:focus").waitFor();
     assert.ok(await focused(item("New board")));
+    const [bar, list] = await Promise.all([page.locator(".filebar").boundingBox(), page.locator(".file-actions").boundingBox()]);
+    assert.deepEqual([list.x, list.width, list.y - bar.y - bar.height], [bar.x, bar.width, 8]);
     if (width === 390) {
       const header = await page.locator(".filebar").boundingBox();
       const panel = await page.getByRole("menu", { name: "File menu" }).boundingBox();
@@ -144,6 +146,10 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await button("Ellipse").click();
     await button("Decision").click();
     assert.equal(await options.getAttribute("aria-label"), "Decision");
+    await press("Shift+S");
+    assert.equal(await options.count(), 0);
+    assert.equal(await button("Section").getAttribute("aria-pressed"), "true");
+    await button("Decision").click();
     await press("x");
     assert.equal(await options.count(), 0);
     assert.equal(await button("Bent connector").getAttribute("aria-pressed"), "true");
