@@ -27,7 +27,7 @@ export function sectionDepths(nodes: BoardNode[]) {
   return depths;
 }
 
-export function subtree(board: Board, root: string) {
+export function subtree(board: Pick<Board, "nodes">, root: string) {
   const children = new Map<string, string[]>();
   for (const node of board.nodes) {
     if (!node.parentId) continue;

@@ -3807,6 +3807,7 @@ dependencies = [
  "bridge-core",
  "getrandom 0.4.3",
  "open",
+ "percent-encoding",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

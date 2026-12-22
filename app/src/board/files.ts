@@ -24,15 +24,21 @@ function pickFile(): Promise<File | null> {
   });
 }
 
-export function fileName(title: string, extension: ".vicjam.json" | ".svg") {
-  const stem = title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().slice(0, 60);
+export function fileName(title: string, extension: ".vicjam.json" | ".svg" | ".png") {
+  const clean = title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim();
+  const stem = Array.from(clean).slice(0, 60).join("");
   return (stem || "Board") + extension;
 }
 
-export async function downloadFile(name: string, contents: string) {
-  if (isTauri()) return invoke<boolean>("save_board_file", { name, contents });
+export async function downloadFile(name: string, contents: string | Blob) {
+  if (isTauri()) {
+    if (typeof contents === "string") return invoke<boolean>("save_board_file", { name, contents });
+    return invoke<boolean>("save_png_file", await contents.arrayBuffer(), {
+      headers: { "x-file-name": encodeURIComponent(name) },
+    });
+  }
   const type = name.endsWith(".svg") ? "image/svg+xml" : "application/json";
-  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const url = URL.createObjectURL(typeof contents === "string" ? new Blob([contents], { type }) : contents);
   try {
     const link = document.createElement("a");
     link.href = url;
