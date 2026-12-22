@@ -1,0 +1,77 @@
+.deck-content:not([data-view="dock"]) {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 8px;
+}
+
+.telemetry-band {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--iu-surface-panel);
+  border: 1px solid var(--iu-line-edge);
+}
+
+.telemetry-band > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 10px;
+}
+
+.telemetry-band > div + div {
+  border-left: 1px solid var(--iu-line-hairline);
+}
+
+.telemetry-band > div > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--iu-text-2);
+  font-size: 11px;
+}
+
+.telemetry-band strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.telemetry-band small {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 10px var(--iu-font-label);
+  letter-spacing: .02em;
+}
+
+.metric-total, .metric-unit, .telemetry-band small, .panel-count {
+  color: var(--iu-text-3);
+}
+
+.monitor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(210px, 1fr);
+  gap: 8px;
+}
+
+.guide-body {
+  padding: 0 10px 9px;
+  color: var(--iu-text-2);
+}
+
+.guide-body dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 7px 14px;
+}
+
+.guide-body dt {
+  color: var(--iu-text-1);
+}
+
+.guide-body dd {
+  margin: 0;
+}
+
+[data-quality="stale"] .telemetry-band strong { color: var(--iu-text-3); }

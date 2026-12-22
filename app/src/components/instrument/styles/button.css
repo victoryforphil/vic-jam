@@ -1,0 +1,219 @@
+/* Button. */
+
+.iu-button {
+  --iu-button-height: var(--iu-control-h);
+  --iu-button-padding: var(--iu-pad-x);
+  --iu-button-font-size: var(--iu-button-density-font-size, var(--iu-size-body));
+  --iu-button-icon-size: 14px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--iu-gap);
+  min-width: 0;
+  max-width: 100%;
+  height: var(--iu-button-height);
+  padding: 0 var(--iu-button-padding);
+  border: 1px solid var(--iu-line-edge);
+  border-radius: var(--iu-radius-1);
+  background-color: var(--iu-surface-raised);
+  color: var(--iu-text-1);
+  font: 500 var(--iu-button-font-size)/1 var(--iu-font-ui);
+  text-align: center;
+  transition: background-color var(--iu-duration), border-color var(--iu-duration);
+  cursor: pointer;
+}
+
+:where([data-iu-density="compact"]) {
+  --iu-button-density-font-size: var(--iu-size-small);
+}
+
+:where([data-iu-density="default"], [data-iu-density="comfortable"]) {
+  --iu-button-density-font-size: var(--iu-size-body);
+}
+
+.iu-button[data-size="sm"] {
+  --iu-button-height: var(--iu-control-h-compact);
+  --iu-button-padding: var(--iu-space-3);
+  --iu-button-font-size: var(--iu-size-small);
+  --iu-button-icon-size: 12px;
+}
+
+.iu-button[data-size="md"] {
+  --iu-button-height: var(--iu-control-h-default);
+  --iu-button-font-size: var(--iu-size-body);
+}
+
+.iu-button[data-size="lg"] {
+  --iu-button-height: var(--iu-control-h-comfortable);
+  --iu-button-font-size: var(--iu-size-body);
+  --iu-button-padding: var(--iu-space-5);
+  --iu-button-icon-size: 16px;
+}
+
+.iu-button[data-icon-only] {
+  width: var(--iu-button-height);
+  padding: 0;
+}
+
+.iu-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iu-button-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--iu-button-icon-size);
+  height: var(--iu-button-icon-size);
+}
+
+.iu-button > svg,
+.iu-button-icon > svg,
+.iu-button-label > svg {
+  flex: none;
+  width: var(--iu-button-icon-size);
+  height: var(--iu-button-icon-size);
+  vertical-align: middle;
+}
+
+.iu-button:not([aria-label]) .iu-button-label > svg:first-child {
+  margin-inline-end: var(--iu-gap);
+}
+
+.iu-button:not([aria-label]) .iu-button-label > svg:not(:first-child) {
+  margin-inline-start: var(--iu-gap);
+}
+
+.iu-button-primary {
+  border-color: var(--iu-surface-inverse);
+  background-color: var(--iu-surface-inverse);
+  color: var(--iu-text-on-inverse);
+}
+
+.iu-button-ghost {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--iu-text-2);
+}
+
+.iu-button-danger {
+  border-color: var(--iu-state-warning);
+  color: var(--iu-state-warning);
+}
+
+.iu-button:is(.iu-button-secondary, .iu-button-ghost):enabled:not([data-loading])::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+}
+
+.iu-button:is(.iu-button-secondary, .iu-button-ghost):enabled:not([data-loading]):hover::before {
+  background-color: var(--iu-surface-hover);
+}
+
+.iu-button:is(.iu-button-secondary, .iu-button-ghost):enabled:not([data-loading]):active::before {
+  background-color: var(--iu-surface-pressed);
+  box-shadow: inset 0 1px 0 var(--iu-line-edge);
+}
+
+.iu-button-primary:enabled:not([data-loading]):hover {
+  border-color: var(--iu-surface-inverse-hover);
+  background-color: var(--iu-surface-inverse-hover);
+}
+
+.iu-button-primary:enabled:not([data-loading]):active {
+  border-color: var(--iu-surface-inverse-pressed);
+  background-color: var(--iu-surface-inverse-pressed);
+}
+
+.iu-button-ghost:enabled:not([data-loading]):hover {
+  color: var(--iu-text-1);
+}
+
+.iu-button-danger:enabled:not([data-loading]):hover {
+  background-color: var(--iu-state-warning-wash);
+}
+
+.iu-button-danger:enabled:not([data-loading]):active {
+  border-color: var(--iu-state-warning-fill);
+  background-color: var(--iu-state-warning-fill);
+  color: var(--iu-state-warning-on);
+}
+
+.iu-button:enabled[aria-pressed="true"] {
+  border-color: var(--iu-line-control);
+  background-color: var(--iu-surface-selected);
+  color: var(--iu-text-1);
+  font-weight: 600;
+}
+
+.iu-button-ghost:enabled[aria-pressed="true"] {
+  border-color: transparent;
+}
+
+.iu-button:enabled[aria-pressed="true"]:not([data-loading]):hover {
+  border-color: var(--iu-text-2);
+}
+
+.iu-button:enabled[aria-pressed="true"]:not([data-loading]):hover:not(:active)::before {
+  background-color: transparent;
+}
+
+.iu-button:focus-visible {
+  outline: var(--iu-focus-ring);
+  outline-offset: var(--iu-focus-offset);
+}
+
+.iu-button:disabled {
+  border-color: var(--iu-line-hairline);
+  background-color: transparent;
+  color: var(--iu-text-disabled);
+  cursor: not-allowed;
+}
+
+.iu-button-ghost:disabled {
+  border-color: transparent;
+}
+
+.iu-button[data-loading]:enabled {
+  cursor: progress;
+}
+
+.iu-button-spinner {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--iu-button-icon-size);
+  height: var(--iu-button-icon-size);
+  visibility: hidden;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  /* iu-allow: radius-range The loading indicator is a circular ring. */
+  border-radius: 50%;
+}
+
+.iu-button[data-loading] > .iu-button-spinner {
+  visibility: visible;
+  animation: iu-button-spin 800ms linear infinite;
+}
+
+@keyframes iu-button-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iu-button[data-loading] > .iu-button-spinner {
+    animation: none;
+  }
+}

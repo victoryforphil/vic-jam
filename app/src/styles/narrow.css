@@ -1,0 +1,13 @@
+@media (max-width: 720px) {
+  .deck-appbar { gap: var(--iu-space-1); padding-inline: var(--iu-space-2); }
+  .deck-appbar .iu-clock-zone { display: none; }
+
+  .monitor-grid { grid-template-columns: minmax(0, 1fr); }
+  .telemetry-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .telemetry-band > div:nth-child(3) { border-left: 0; }
+  .telemetry-band > div:nth-child(n+3) { border-top: 1px solid var(--iu-line-hairline); }
+}
+
+@media (max-width: 480px) {
+  [data-shell="tauri-macos"] .deck-brand-name { display: none; }
+}

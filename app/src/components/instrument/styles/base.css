@@ -1,0 +1,62 @@
+:where([data-iu-theme]) {
+  background: var(--iu-surface-canvas);
+  color: var(--iu-text-2);
+  font-family: var(--iu-font-ui);
+  font-size: var(--iu-size-body);
+  line-height: var(--iu-leading-ui);
+}
+
+:where([data-iu-theme]) ::selection {
+  background: var(--iu-surface-selected);
+  color: var(--iu-text-1);
+}
+
+:where(.iu-label) {
+  font-family: var(--iu-font-label);
+  font-size: var(--iu-label-size);
+  font-weight: var(--iu-label-weight);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case);
+  line-height: var(--iu-leading-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.iu-data) {
+  font-family: var(--iu-font-data);
+  font-weight: var(--iu-data-weight);
+  font-feature-settings: var(--iu-data-features);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.iu-focus:focus-visible),
+:where(.iu-focus-within:focus-within) {
+  outline: var(--iu-focus-ring);
+  outline-offset: var(--iu-focus-offset);
+}
+
+:where(.iu-sr) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --iu-duration: 0ms;
+  }
+}
+
+@media (forced-colors: active) {
+  :root,
+  [data-iu-theme] {
+    --iu-focus-color: Highlight;
+  }
+}

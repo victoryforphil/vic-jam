@@ -1,0 +1,157 @@
+/* Attitude display composition */
+
+.iu-instrument-display {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: "face" minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: 4 / 3;
+  min-block-size: 286px;
+  max-block-size: 380px;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.iu-instrument-display[data-fill="true"] {
+  block-size: 100%;
+  min-block-size: 216px;
+  max-block-size: none;
+  aspect-ratio: auto;
+}
+
+.iu-display-face {
+  position: absolute;
+  inset: 0;
+}
+
+.iu-display-face .iu-hud {
+  min-width: 0;
+}
+
+.iu-display-face .iu-hud-flag-corner,
+.iu-display-face .iu-hud-flag-center {
+  display: none;
+}
+
+.iu-display-overlay {
+  z-index: 1;
+  display: grid;
+  grid-area: face;
+  grid-template: "side signal" minmax(0, 1fr) "heading heading" auto / minmax(0, 1fr) auto;
+  gap: 6px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 8px;
+}
+
+.iu-display-side {
+  display: grid;
+  grid-area: side;
+  align-self: start;
+  justify-self: start;
+  justify-items: start;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: min(130px, 45%);
+}
+
+.iu-display-side > .iu-instrument-flag {
+  max-inline-size: 100%;
+}
+
+.iu-display-readouts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 76px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--iu-line-edge);
+  background: var(--iu-surface-panel);
+}
+
+.iu-display-readouts > div {
+  display: grid;
+  gap: 1px;
+  padding: 3px 6px;
+}
+
+.iu-display-readouts > div + div {
+  border-top: 1px solid var(--iu-line-hairline);
+}
+
+.iu-display-readouts dt {
+  color: var(--iu-text-3);
+  line-height: 1.2;
+}
+
+.iu-display-readouts abbr {
+  text-decoration: none;
+}
+
+.iu-display-readouts dd {
+  margin: 0;
+  color: var(--iu-text-1);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.iu-display-degree {
+  margin-inline-start: 2px;
+  color: var(--iu-text-3);
+}
+
+.iu-instrument-display:not([data-quality="live"]) .iu-display-readouts dd {
+  color: var(--iu-text-3);
+}
+
+.iu-display-command {
+  padding: 1px 4px;
+  border: 1px solid var(--iu-line-edge);
+  color: var(--iu-text-1);
+  background: var(--iu-surface-panel);
+  line-height: 1.15;
+}
+
+.iu-display-signal {
+  grid-area: signal;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.iu-display-signal .iu-tape[data-fill="true"] .iu-tape-body {
+  min-block-size: 0;
+}
+
+.iu-display-heading {
+  grid-area: heading;
+  min-inline-size: 0;
+}
+
+.iu-display-heading .iu-tape,
+.iu-display-signal .iu-tape {
+  gap: 0;
+}
+
+.iu-display-heading .iu-tape-caption,
+.iu-display-signal .iu-tape-caption {
+  padding: 2px 4px;
+  border: 1px solid var(--iu-line-edge);
+  border-block-end: 0;
+  background: var(--iu-surface-panel);
+}
+
+.iu-display-signal .iu-tape-caption {
+  column-gap: 4px;
+  row-gap: 2px;
+}
+
+.iu-display-signal .iu-tape-label {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.iu-instrument-display[data-quality="stale"] .iu-tape[data-quality="stale"] .iu-tape-flags .iu-instrument-flag {
+  display: none;
+}

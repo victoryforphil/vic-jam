@@ -1,0 +1,496 @@
+@import "./instrument-display.css";
+
+/* InstrumentHud and shared instrument flag. */
+
+:where([data-iu-density="compact"]) {
+  --iu-hud-min-h: 140px;
+  --iu-hud-value: 13px;
+  --iu-hud-cell-pad: 4px 6px;
+}
+
+:where([data-iu-density="default"]) {
+  --iu-hud-min-h: 160px;
+  --iu-hud-value: 15px;
+  --iu-hud-cell-pad: 6px 8px;
+}
+
+:where([data-iu-density="comfortable"]) {
+  --iu-hud-min-h: 200px;
+  --iu-hud-value: 20px;
+  --iu-hud-cell-pad: 8px 10px;
+}
+
+.iu-hud {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-width: 160px;
+  margin: 0;
+  color: var(--iu-text-1);
+  background: var(--iu-surface-panel);
+}
+
+.iu-hud[data-fill="true"] {
+  height: 100%;
+}
+
+.iu-hud-display {
+  position: relative;
+  min-height: var(--iu-hud-min-h, 160px);
+  overflow: hidden;
+}
+
+.iu-hud[data-fill="false"] .iu-hud-display {
+  aspect-ratio: 4 / 3;
+  max-height: 360px;
+}
+
+.iu-hud[data-fill="true"] .iu-hud-display {
+  flex: 1 1 auto;
+}
+
+.iu-hud-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.iu-hud-sky {
+  fill: var(--iu-hud-sky);
+}
+
+.iu-hud-ground {
+  fill: var(--iu-hud-ground);
+}
+
+.iu-hud-horizon,
+.iu-hud-rung,
+.iu-hud-roll-arc,
+.iu-hud-roll-tick {
+  fill: none;
+  stroke: var(--iu-hud-line);
+  stroke-width: 1;
+}
+
+.iu-hud-horizon {
+  stroke-width: 1.5;
+}
+
+.iu-hud-rung[data-sign="neg"] {
+  stroke-dasharray: 4 3;
+}
+
+.iu-hud-rung-label,
+.iu-hud-font-probe {
+  fill: var(--iu-hud-line);
+  font: 500 var(--iu-size-micro) var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+}
+
+.iu-hud-font-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.iu-hud-roll-index,
+.iu-hud-roll-pointer {
+  fill: var(--iu-hud-line);
+}
+
+.iu-hud-command-halo,
+.iu-hud-command-bar,
+.iu-hud-aircraft-halo,
+.iu-hud-aircraft-wing {
+  fill: none;
+}
+
+.iu-hud-command-halo {
+  stroke: var(--iu-surface-panel);
+  stroke-width: 5;
+}
+
+.iu-hud-command-bar {
+  stroke: var(--iu-state-command);
+  stroke-width: 2;
+}
+
+.iu-hud-aircraft-halo {
+  stroke: var(--iu-surface-panel);
+  stroke-width: 6;
+}
+
+.iu-hud-aircraft-wing {
+  stroke: var(--iu-text-1);
+  stroke-width: 3;
+}
+
+.iu-hud-aircraft-dot {
+  fill: var(--iu-text-1);
+  stroke: var(--iu-surface-panel);
+  stroke-width: 1.5;
+  paint-order: stroke fill;
+}
+
+.iu-hud-hatch-line {
+  stroke: var(--iu-hatch);
+  stroke-width: 2;
+}
+
+.iu-hud-frame {
+  fill: none;
+  stroke: var(--iu-line-edge);
+  stroke-width: 1;
+}
+
+.iu-instrument-flag {
+  box-sizing: border-box;
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid var(--iu-flag-edge, var(--iu-state-off));
+  border-radius: var(--iu-radius-1);
+  background: var(--iu-flag-fill, var(--iu-surface-panel));
+  color: var(--iu-flag-ink, var(--iu-text-3));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--iu-label-weight) var(--iu-size-micro)/13px var(--iu-font-label);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case);
+}
+
+.iu-instrument-flag[data-tone="caution"] {
+  --iu-flag-edge: var(--iu-state-caution);
+  --iu-flag-ink: var(--iu-state-caution);
+}
+
+.iu-instrument-flag[data-tone="warning"] {
+  --iu-flag-edge: var(--iu-state-warning);
+  --iu-flag-ink: var(--iu-state-warning);
+}
+
+.iu-instrument-flag[data-tone="caution"][data-variant="fill"] {
+  --iu-flag-fill: var(--iu-state-caution-fill);
+  --iu-flag-ink: var(--iu-state-caution-on);
+}
+
+.iu-instrument-flag[data-tone="warning"][data-variant="fill"] {
+  --iu-flag-fill: var(--iu-state-warning-fill);
+  --iu-flag-ink: var(--iu-state-warning-on);
+}
+
+.iu-instrument-flag-age {
+  font: 500 var(--iu-size-micro) var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.iu-hud-flag-corner,
+.iu-hud-flag-center {
+  position: absolute;
+  max-width: calc(100% - 12px);
+}
+
+.iu-hud-flag-corner {
+  top: 6px;
+  left: 6px;
+}
+
+.iu-hud-flag-center {
+  top: calc(50% - 26px);
+  left: 50%;
+  height: 18px;
+  padding-inline: 6px;
+  font-size: calc(var(--iu-label-size) + 0.0625rem);
+  line-height: 16px;
+  transform: translate(-50%, -50%);
+}
+
+.iu-hud-readouts {
+  flex: none;
+  border-top: 1px solid var(--iu-line-edge);
+}
+
+.iu-hud-readouts dl {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0;
+  background: var(--iu-line-hairline);
+}
+
+.iu-hud-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--iu-hud-cell-pad, 6px 8px);
+  gap: 4px;
+  background: var(--iu-surface-panel);
+}
+
+.iu-hud-readout dt {
+  color: var(--iu-text-3);
+}
+
+.iu-hud-readout dd {
+  margin: 0;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.iu-hud-value {
+  color: var(--iu-text-1);
+  font: 500 var(--iu-hud-value, 15px) var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+}
+
+.iu-hud-unit {
+  color: var(--iu-text-3);
+  font: var(--iu-data-weight) var(--iu-size-micro) var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+}
+
+.iu-hud:not([data-quality="live"]) .iu-hud-value {
+  color: var(--iu-text-3);
+}
+
+@container (width < 240px) {
+  .iu-hud-unit {
+    display: none;
+  }
+
+  .iu-hud-readout {
+    padding-inline: 4px;
+  }
+
+  .iu-hud-value {
+    font-size: min(var(--iu-hud-value, 15px), clamp(var(--iu-size-label), 6.2cqi, 15px));
+  }
+}
+
+/* Scale tape */
+
+.iu-tape {
+  --iu-tape-h: 30px;
+  --iu-tape-w: 54px;
+  --iu-tape-box-font: 13px;
+  --iu-tape-box-h: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+[data-iu-density="compact"] .iu-tape,
+.iu-tape[data-iu-density="compact"] {
+  --iu-tape-h: 26px;
+  --iu-tape-w: 48px;
+  --iu-tape-box-font: 12px;
+  --iu-tape-box-h: 18px;
+}
+
+[data-iu-density="comfortable"] .iu-tape,
+.iu-tape[data-iu-density="comfortable"] {
+  --iu-tape-h: 36px;
+  --iu-tape-w: 62px;
+  --iu-tape-box-font: 14px;
+  --iu-tape-box-h: 24px;
+}
+
+.iu-tape[data-orientation="vertical"] {
+  flex-shrink: 0;
+  width: max(var(--iu-tape-w), var(--iu-tape-measured-w, 0px));
+  max-width: 100%;
+}
+
+.iu-tape[data-fill="true"] {
+  height: 100%;
+}
+
+.iu-tape-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.iu-tape-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--iu-text-3);
+  font-family: var(--iu-font-label);
+  font-size: var(--iu-label-size);
+  font-weight: var(--iu-label-weight);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iu-tape-unit,
+.iu-tape-command {
+  color: var(--iu-text-3);
+  font-family: var(--iu-font-data);
+  font-size: 10px;
+  font-feature-settings: var(--iu-data-features);
+  white-space: nowrap;
+}
+
+.iu-tape-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.iu-tape[data-orientation="vertical"] .iu-tape-flags {
+  flex: 1 0 100%;
+  justify-content: start;
+}
+
+.iu-tape-command {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--iu-state-command);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.iu-tape-body {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  height: var(--iu-tape-h);
+  min-width: 0;
+}
+
+.iu-tape[data-orientation="vertical"] .iu-tape-body {
+  height: 180px;
+}
+
+.iu-tape[data-fill="true"] .iu-tape-body {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 120px;
+}
+
+.iu-tape-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.iu-tape-bg {
+  fill: var(--iu-surface-raised);
+  stroke: var(--iu-line-edge);
+}
+
+.iu-tape-zone[data-level="caution"] {
+  fill: var(--iu-state-caution-mark);
+  fill-opacity: .18;
+}
+
+.iu-tape-zone[data-level="warning"] {
+  fill: var(--iu-band-warning);
+}
+
+.iu-tape-limit[data-level="caution"] {
+  stroke: var(--iu-state-caution);
+  stroke-dasharray: 3 2;
+}
+
+.iu-tape-limit[data-level="warning"] {
+  stroke: var(--iu-state-warning);
+}
+
+.iu-tape-tick {
+  stroke: var(--iu-text-2);
+  stroke-width: 1;
+}
+
+.iu-tape-tick-label,
+.iu-tape-box-text {
+  font-family: var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+}
+
+.iu-tape-tick-label {
+  fill: var(--iu-text-2);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.iu-tape-hatch-line {
+  stroke: var(--iu-hatch);
+  stroke-width: 2;
+}
+
+.iu-tape-bug {
+  fill: var(--iu-state-command);
+}
+
+.iu-tape-bug[data-off="true"] {
+  fill: var(--iu-surface-raised);
+  stroke: var(--iu-state-command);
+  stroke-width: 1.5;
+}
+
+.iu-tape-box {
+  fill: var(--iu-surface-panel);
+  stroke: var(--iu-text-1);
+  stroke-width: 1.5;
+}
+
+.iu-tape-box-text {
+  fill: var(--iu-text-1);
+  font-size: var(--iu-tape-box-font);
+  font-weight: 500;
+}
+
+.iu-tape[data-quality="live"][data-level="caution"] .iu-tape-box {
+  stroke: var(--iu-state-caution);
+}
+
+.iu-tape[data-quality="live"][data-level="caution"] .iu-tape-box-text {
+  fill: var(--iu-state-caution);
+}
+
+.iu-tape[data-quality="live"][data-level="warning"] .iu-tape-box {
+  fill: var(--iu-state-warning-fill);
+  stroke: var(--iu-state-warning);
+  stroke-width: 2;
+}
+
+.iu-tape[data-quality="live"][data-level="warning"] .iu-tape-box-text {
+  fill: var(--iu-state-warning-on);
+}
+
+.iu-tape:not([data-range="in"]) .iu-tape-box {
+  stroke-dasharray: 3 2;
+}
+
+.iu-tape:not([data-quality="live"]) .iu-tape-box-text {
+  fill: var(--iu-text-3);
+}
+
+.iu-tape-error {
+  color: var(--iu-text-2);
+  font-family: var(--iu-font-ui);
+  font-size: 12px;
+}

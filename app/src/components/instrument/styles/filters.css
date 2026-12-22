@@ -1,0 +1,110 @@
+/* Filter builder layout. Controls are styled in forms.css. */
+.iu-filter-builder {
+  --iu-filter-join-w: 72px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  container-type: inline-size;
+  color: var(--iu-text-2);
+  font: 400 var(--iu-size-small)/var(--iu-leading-ui) var(--iu-font-ui);
+}
+
+.iu-filter-builder-legend:not(.iu-sr) {
+  float: left;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 var(--iu-space-4);
+  padding: 0 0 var(--iu-space-2);
+  border-bottom: 1px solid var(--iu-line-hairline);
+  color: var(--iu-text-1);
+  font: var(--iu-label-weight) var(--iu-label-size)/1 var(--iu-font-label);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case, uppercase);
+}
+
+.iu-filter-rules {
+  clear: both;
+  display: grid;
+  gap: var(--iu-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iu-filter-rule {
+  display: grid;
+  grid-template-columns: var(--iu-filter-join-w) minmax(0, 1fr) 120px minmax(0, 1fr) var(--iu-control-h);
+  grid-template-areas: "join field op value remove";
+  column-gap: var(--iu-gap);
+  row-gap: var(--iu-space-1);
+  align-items: center;
+}
+
+.iu-filter-join {
+  grid-area: join;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--iu-text-3);
+  font: var(--iu-label-weight) var(--iu-label-size)/1 var(--iu-font-label);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case, uppercase);
+}
+
+.iu-filter-rule > .iu-field {
+  display: contents;
+}
+
+.iu-filter-field > .iu-input {
+  grid-area: field;
+}
+
+.iu-filter-op > .iu-input {
+  grid-area: op;
+}
+
+.iu-filter-value > .iu-input {
+  grid-area: value;
+}
+
+.iu-filter-rule > .iu-filter-remove {
+  grid-area: remove;
+  justify-self: end;
+}
+
+.iu-filter-rule .iu-field-error {
+  grid-column: 2 / -2;
+  grid-row: 2;
+}
+
+.iu-filter-empty {
+  clear: both;
+  margin: 0;
+  padding: var(--iu-space-2) 0 0 calc(var(--iu-filter-join-w) + var(--iu-gap));
+  color: var(--iu-text-3);
+  font-size: var(--iu-size-small);
+}
+
+.iu-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--iu-gap);
+  margin-top: var(--iu-gap);
+  padding-left: calc(var(--iu-filter-join-w) + var(--iu-gap));
+}
+
+@container (max-width: 430px) {
+  .iu-filter-rule {
+    grid-template-columns: var(--iu-filter-join-w) minmax(0, 1fr) minmax(0, 1fr) var(--iu-control-h);
+    grid-template-areas: "join field field remove" ". op value .";
+    row-gap: var(--iu-space-2);
+  }
+
+  .iu-filter-rule .iu-field-error {
+    grid-row: 3;
+  }
+
+}

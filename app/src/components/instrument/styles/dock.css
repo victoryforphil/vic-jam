@@ -1,0 +1,384 @@
+/* Dockview workspace chrome. */
+
+.iu-dock {
+  --iu-dock-tab-pad-start: 7px;
+  --iu-dock-tab-pad-end: 6px;
+  --iu-dock-tab-gap: 6px;
+  --iu-dock-chip-h: 14px;
+  --iu-dock-close-size: 16px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 220px;
+  color: var(--iu-text-1);
+  font: var(--iu-size-small) var(--iu-font-ui);
+}
+
+:where([data-iu-density="compact"]) .iu-dock,
+.iu-dock[data-iu-density="compact"] {
+  --iu-dock-tab-pad-start: 5px;
+  --iu-dock-tab-pad-end: 4px;
+  --iu-dock-tab-gap: 4px;
+}
+
+:where([data-iu-density="comfortable"]) .iu-dock,
+.iu-dock[data-iu-density="comfortable"] {
+  --iu-dock-tab-pad-start: 10px;
+  --iu-dock-tab-pad-end: 8px;
+  --iu-dock-chip-h: 16px;
+  --iu-dock-close-size: 18px;
+}
+
+.iu-dock-theme {
+  --dv-group-view-background-color: var(--iu-surface-panel);
+  --dv-tabs-and-actions-container-background-color: var(--iu-surface-chrome);
+  --dv-tabs-and-actions-container-height: var(--iu-tab-h);
+  --dv-tabs-and-actions-container-font-size: var(--iu-label-size);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--iu-surface-raised);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--iu-surface-raised);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--iu-surface-chrome);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--iu-surface-chrome);
+  --dv-activegroup-visiblepanel-tab-color: var(--iu-text-1);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--iu-text-2);
+  --dv-activegroup-hiddenpanel-tab-color: var(--iu-text-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--iu-text-2);
+  --dv-tab-divider-color: var(--iu-line-hairline);
+  --dv-tab-font-size: inherit;
+  --dv-tab-margin: 0;
+  --dv-spacing-padding: 0;
+  --dv-border-radius: var(--iu-radius-0);
+  --dv-tab-border-radius: var(--iu-radius-0);
+  --dv-sash-border-radius: var(--iu-radius-0);
+  --dv-dropdown-border-radius: var(--iu-radius-0);
+  --dv-tab-close-icon-size: 10px;
+  --dv-icon-hover-background-color: var(--iu-surface-pressed);
+  --dv-separator-border: var(--iu-line-edge);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: transparent;
+  --dv-active-sash-transition-duration: var(--iu-duration);
+  --dv-active-sash-transition-delay: 150ms;
+  --dv-drag-over-background-color: var(--iu-surface-selected);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--iu-surface-selected) 94%, transparent);
+  --dv-drag-over-border-color: var(--iu-text-1);
+  --dv-drag-over-border: 1px dashed var(--iu-text-1);
+  --dv-edge-dock-indicator-color: var(--iu-text-1);
+  --dv-dnd-compass-color: var(--iu-text-1);
+  --dv-dnd-compass-cell-color: var(--iu-surface-raised);
+  --dv-dnd-compass-edge-cell-color: var(--iu-surface-chrome);
+  --dv-dnd-compass-active-cell-color: var(--iu-surface-selected);
+  --dv-scrollbar-background-color: var(--iu-line-control);
+  --dv-tabs-container-scrollbar-color: var(--iu-line-control);
+  --dv-paneview-header-border-color: var(--iu-line-edge);
+  --dv-paneview-active-outline-color: var(--iu-focus-color);
+  --dv-floating-box-shadow: 0 4px 12px var(--iu-surface-scrim);
+  --dv-floating-border: 1px solid var(--iu-line-edge);
+  --dv-floating-group-border: 1px solid var(--iu-line-edge);
+  --dv-floating-titlebar-background-color: var(--iu-surface-chrome);
+  --dv-floating-titlebar-height: var(--iu-tab-h);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--iu-line-edge);
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-context-menu-background-color: var(--iu-surface-raised);
+  --dv-context-menu-color: var(--iu-text-1);
+  --dv-overlay-z-index: 999;
+  background: var(--iu-surface-canvas);
+}
+
+.iu-dock .dv-groupview > .dv-tabs-and-actions-container {
+  box-shadow: inset 0 -1px 0 var(--iu-line-edge);
+}
+
+.iu-dock .dv-tab {
+  min-width: 0;
+  max-width: 200px;
+  padding: 0;
+  transition: box-shadow var(--iu-duration);
+}
+
+.iu-dock-tab {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  gap: var(--iu-dock-tab-gap);
+  padding-inline: var(--iu-dock-tab-pad-start) var(--iu-dock-tab-pad-end);
+}
+
+.iu-dock .dv-tab.dv-inactive-tab:hover {
+  color: var(--iu-text-1);
+  box-shadow: inset 0 0 0 var(--iu-tab-h) var(--iu-surface-hover);
+}
+
+.iu-dock .dv-tab.dv-inactive-tab:active {
+  color: var(--iu-text-1);
+  box-shadow: inset 0 0 0 var(--iu-tab-h) var(--iu-surface-pressed);
+}
+
+.iu-dock .dv-tab.dv-active-tab {
+  box-shadow: inset 1px 0 0 var(--iu-line-edge), inset -1px 0 0 var(--iu-line-edge);
+}
+
+.iu-dock .dv-tab:focus-visible {
+  z-index: 6;
+  outline: var(--iu-focus-width) solid var(--iu-focus-color);
+  outline-offset: calc(var(--iu-focus-width) * -1);
+}
+
+.iu-dock .dv-tab:focus-visible::after {
+  outline: none !important;
+}
+
+.iu-dock .dv-tab.dv-tab--dragging {
+  opacity: 0.45;
+}
+
+.iu-dock-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--iu-dock-chip-h, 14px);
+  padding: 0 2px;
+  border-radius: var(--iu-radius-1);
+  color: var(--iu-text-3);
+  font-size: var(--iu-size-micro);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.iu-dock .dv-active-tab .iu-dock-chip {
+  color: var(--iu-text-2);
+}
+
+.iu-dock .dv-active-group .dv-active-tab .iu-dock-chip {
+  padding-inline: 3px;
+  color: var(--iu-text-on-inverse);
+  background: var(--iu-surface-inverse);
+}
+
+.iu-dock-tab-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.iu-dock .dv-active-group .dv-active-tab .iu-dock-tab-label {
+  color: var(--iu-text-1);
+  font-weight: 700;
+}
+
+.iu-dock-tab-close {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--iu-dock-close-size);
+  height: var(--iu-dock-close-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--iu-radius-1);
+  color: var(--iu-text-3);
+  background: transparent;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.iu-dock-tab-close svg {
+  width: 10px;
+  height: 10px;
+}
+
+.iu-dock-tab-close:hover {
+  color: var(--iu-text-1);
+  background: var(--iu-surface-pressed);
+}
+
+.iu-dock-tab-close:active {
+  box-shadow: inset 0 1px 0 var(--iu-line-edge);
+}
+
+.iu-dock .dv-tab.dv-active-tab .iu-dock-tab-close,
+.iu-dock:not([data-compact="true"]) .dv-tab:is(:hover, :active, :focus-visible) .iu-dock-tab-close {
+  visibility: visible;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .iu-dock[data-compact="true"] .dv-tab:hover .iu-dock-tab-close {
+    visibility: visible;
+  }
+}
+
+.iu-dock-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 4px;
+  gap: 2px;
+}
+
+.iu-dock-actions .iu-button {
+  width: calc(var(--iu-tab-h) - 4px);
+  height: calc(var(--iu-tab-h) - 4px);
+  min-height: 0;
+  padding: 0;
+  color: var(--iu-text-3);
+  transition: background-color var(--iu-duration);
+}
+
+.iu-dock-actions .iu-button:hover:enabled {
+  border-color: transparent;
+  color: var(--iu-text-1);
+  background: var(--iu-surface-hover);
+}
+
+.iu-dock-actions .iu-button:active:enabled {
+  background: var(--iu-surface-pressed);
+}
+
+.iu-dock-actions .iu-button:focus-visible {
+  outline: var(--iu-focus-width) solid var(--iu-focus-color);
+  outline-offset: calc(var(--iu-focus-width) * -1);
+}
+
+.iu-dock .iu-dock-maximize {
+  visibility: hidden;
+}
+
+.iu-dock .dv-active-group .iu-dock-maximize,
+.iu-dock .dv-tabs-and-actions-container:is(:hover, :focus-within) .iu-dock-maximize {
+  visibility: visible;
+}
+
+.iu-dock .dv-sash:not(.dv-disabled)::after {
+  position: absolute;
+  content: "";
+  box-sizing: border-box;
+  background-color: transparent;
+  background-clip: content-box;
+  transition: background-color var(--iu-duration);
+}
+
+.iu-dock .dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled)::after {
+  inset: 0 calc((var(--iu-sash-hit) - 4px) / -2);
+  padding-inline: calc((var(--iu-sash-hit) - 2px) / 2);
+}
+
+.iu-dock .dv-vertical > .dv-sash-container > .dv-sash:not(.dv-disabled)::after {
+  inset: calc((var(--iu-sash-hit) - 4px) / -2) 0;
+  padding-block: calc((var(--iu-sash-hit) - 2px) / 2);
+}
+
+.iu-dock .dv-sash:not(.dv-disabled):is(:hover, :active)::after {
+  background-color: var(--iu-text-2);
+  transition-delay: 150ms;
+}
+
+.iu-dock-theme :is(.dv-drop-target-selection, .dv-drop-target-anchor):not(.dv-drop-target-selection-line)[class*="dv-drop-target-"]::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 3px 6px;
+  border: 1px solid var(--iu-line-edge);
+  background: var(--iu-surface-raised);
+  color: var(--iu-text-1);
+  font: var(--iu-label-weight) var(--iu-label-size)/var(--iu-leading-tight) var(--iu-font-label);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.iu-dock-theme .dv-drop-target-left:not(.dv-drop-target-selection-line)::after {
+  content: "Drop · split left";
+}
+
+.iu-dock-theme .dv-drop-target-right:not(.dv-drop-target-selection-line)::after {
+  content: "Drop · split right";
+}
+
+.iu-dock-theme .dv-drop-target-top:not(.dv-drop-target-selection-line)::after {
+  content: "Drop · split above";
+}
+
+.iu-dock-theme .dv-drop-target-bottom:not(.dv-drop-target-selection-line)::after {
+  content: "Drop · split below";
+}
+
+.iu-dock-theme .dv-drop-target-center:not(.dv-drop-target-selection-line)::after {
+  content: "Drop · add tab";
+}
+
+.iu-dock-theme .dv-drop-target .dv-drop-target-dropzone > .dv-drop-target-selection-line {
+  border: 0;
+  background: var(--iu-text-1);
+}
+
+.iu-dock-theme .dv-drop-target-selection-line.dv-drop-target-small-horizontal {
+  max-width: 2px;
+}
+
+.iu-dock-theme .dv-drop-target-selection-line.dv-drop-target-small-vertical {
+  max-height: 2px;
+}
+
+.dv-tab-ghost-drag:has(.iu-dock-tab) {
+  border: 1px solid var(--iu-line-control);
+  background: var(--iu-surface-raised);
+  color: var(--iu-text-1);
+  box-shadow: 0 4px 12px var(--iu-surface-scrim);
+}
+
+.dv-tab-ghost-drag .iu-dock-chip {
+  color: var(--iu-text-1);
+}
+
+.iu-dock .dv-watermark {
+  width: 100%;
+  height: 100%;
+}
+
+.iu-dock-empty {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  gap: 6px;
+  background: var(--iu-surface-canvas);
+  color: var(--iu-text-1);
+  text-align: start;
+}
+
+.iu-dock-empty-title {
+  font-weight: 600;
+}
+
+.iu-dock-empty p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--iu-text-2);
+  font: var(--iu-size-body)/var(--iu-leading-ui) var(--iu-font-ui);
+}
+
+.iu-dock-empty .iu-button {
+  min-height: var(--iu-control-h-compact);
+  padding-block: 0;
+}
+
+.iu-dock[data-compact="true"] .dv-tabs-container {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.iu-dock[data-compact="true"] .dv-tabs-container::-webkit-scrollbar {
+  display: none;
+}
+
+.iu-dock[data-compact="true"] .dv-tab {
+  flex: none;
+  touch-action: pan-x;
+}

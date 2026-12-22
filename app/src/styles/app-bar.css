@@ -1,0 +1,81 @@
+.deck-appbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: clamp(var(--iu-space-2), calc((100vw - 670px) / 24), var(--iu-space-4));
+  height: var(--iu-appbar-h);
+  min-width: 0;
+  padding: 0 var(--iu-space-4);
+  background: var(--iu-surface-glare);
+  color: var(--iu-text-1);
+  border-bottom: 1px solid var(--iu-line-edge);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[data-shell="tauri-macos"] .deck-appbar {
+  padding-inline-start: 80px;
+}
+
+.deck-brand, .deck-views, .deck-anns {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.deck-brand {
+  gap: var(--iu-space-3);
+  font-weight: 600;
+}
+
+.deck-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--iu-line-edge);
+}
+
+.deck-spacer { flex: 1; min-width: 0; }
+.deck-anns { gap: var(--iu-space-2); }
+
+.deck-app-actions.iu-toolbar {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.deck-app-actions .iu-toolbar-start { flex-wrap: nowrap; gap: var(--iu-space-2); }
+
+.deck-menu-anchor { position: relative; }
+
+.deck-menu {
+  position: absolute;
+  inset-block-start: calc(100% + var(--iu-space-2));
+  inset-inline-start: 0;
+  min-width: 200px;
+  padding: var(--iu-space-2);
+  background: var(--iu-surface-raised);
+  border: 1px solid var(--iu-line-edge);
+  border-radius: var(--iu-radius-2);
+}
+
+.deck-menu .iu-button { display: flex; width: 100%; justify-content: start; }
+.deck-menu .iu-button[aria-checked="true"] { background: var(--iu-surface-selected); font-weight: 600; }
+.deck-menu hr { margin: var(--iu-space-2) 0; border: 0; border-top: 1px solid var(--iu-line-hairline); }
+
+.deck-settings {
+  width: min(400px, calc(100vw - 16px));
+  padding: 0;
+  border: 0;
+  background: var(--iu-surface-panel);
+  color: var(--iu-text-1);
+}
+
+.deck-settings::backdrop { background: var(--iu-surface-scrim); }
+.deck-settings-panel .iu-panel-body { display: grid; gap: var(--iu-space-4); padding: var(--iu-space-5); }
+.deck-setting { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--iu-space-3); align-items: center; }
+.deck-settings-panel .iu-field { --iu-form-label-w: 84px; column-gap: var(--iu-space-3); }
+.deck-settings-panel .iu-segments { justify-self: start; }

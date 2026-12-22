@@ -1,0 +1,45 @@
+/* Typeface presets. Select one with data-iu-typeface on the root or on a scoped container.
+   Only these blocks name a font family. Component rules use the three role tokens. */
+:root,
+[data-iu-typeface="martian"] {
+  --iu-font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --iu-font-label: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --iu-font-data: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --iu-label-size: 10px;
+  --iu-label-tracking: .04em;
+  --iu-label-weight: 500;
+  --iu-label-case: uppercase;
+  --iu-data-weight: 400;
+  --iu-data-features: "tnum" 1;
+}
+
+[data-iu-typeface="plex"] {
+  --iu-font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --iu-font-label: "IBM Plex Sans Condensed", system-ui, sans-serif;
+  --iu-font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --iu-label-size: 11px;
+  --iu-label-tracking: .06em;
+  --iu-label-weight: 600;
+  --iu-label-case: uppercase;
+  --iu-data-weight: 500;
+  --iu-data-features: "tnum" 1;
+}
+
+[data-iu-typeface="cockpit"] {
+  --iu-font-ui: B612, system-ui, sans-serif;
+  --iu-font-label: B612, system-ui, sans-serif;
+  --iu-font-data: "B612 Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --iu-label-size: 11px;
+  --iu-label-tracking: .04em;
+  --iu-label-weight: 700;
+  --iu-label-case: uppercase;
+  --iu-data-weight: 400;
+  --iu-data-features: "tnum" 1;
+}
+
+/* Aliases for installed copies. Declared on every preset scope so they resolve against the nearest preset. */
+:root,
+[data-iu-typeface] {
+  --iu-sans: var(--iu-font-ui);
+  --iu-mono: var(--iu-font-data);
+}

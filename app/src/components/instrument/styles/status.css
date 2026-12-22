@@ -1,0 +1,173 @@
+/* Status and Annunciator. */
+
+.iu-status {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--iu-text-1);
+  font: 400 var(--iu-size-small)/var(--iu-leading-ui) var(--iu-font-ui);
+}
+
+.iu-status-mark {
+  box-sizing: border-box;
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--iu-status-mark);
+}
+
+.iu-status-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iu-status[data-tone="nominal"] .iu-status-mark {
+  --iu-status-mark: var(--iu-state-normal);
+  /* iu-allow: radius-range The status mark is circular. */
+  border-radius: 50%;
+}
+
+.iu-status[data-tone="caution"] .iu-status-mark {
+  --iu-status-mark: var(--iu-state-caution);
+  width: 9px;
+  height: 9px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.iu-status[data-tone="warning"] .iu-status-mark {
+  --iu-status-mark: var(--iu-state-warning);
+}
+
+.iu-status[data-tone="select"] .iu-status-mark {
+  --iu-status-mark: var(--iu-state-select);
+  width: 9px;
+  height: 9px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.iu-status[data-tone="neutral"] .iu-status-mark {
+  border: 1.5px solid var(--iu-state-off);
+  /* iu-allow: radius-range The status mark is circular. */
+  border-radius: 50%;
+}
+
+.iu-annunciator {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 18px;
+  min-width: 40px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid var(--iu-annunciator-edge, var(--iu-state-off));
+  border-radius: var(--iu-radius-1);
+  color: var(--iu-annunciator-ink, var(--iu-text-3));
+  background: var(--iu-annunciator-fill, transparent);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.iu-annunciator[data-size="sm"] {
+  height: 16px;
+  min-width: 32px;
+  padding-inline: 4px;
+}
+
+.iu-annunciator[data-size="lg"] {
+  height: 22px;
+  min-width: 48px;
+  padding-inline: 8px;
+}
+
+.iu-annunciator-label {
+  min-width: 0;
+}
+
+.iu-annunciator[data-size="sm"] .iu-annunciator-label {
+  font-size: var(--iu-size-micro);
+}
+
+.iu-annunciator-detail {
+  flex: none;
+  font-size: var(--iu-size-micro);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.iu-annunciator[data-state="on"] {
+  --iu-annunciator-ink: var(--iu-annunciator-edge);
+}
+
+.iu-annunciator[data-state="on"][data-tone="nominal"] {
+  --iu-annunciator-edge: var(--iu-state-normal);
+}
+
+.iu-annunciator[data-state="on"][data-tone="select"] {
+  --iu-annunciator-edge: var(--iu-state-select);
+}
+
+.iu-annunciator[data-state="on"][data-tone="command"] {
+  --iu-annunciator-edge: var(--iu-state-command);
+}
+
+.iu-annunciator[data-state="on"][data-tone="caution"] {
+  --iu-annunciator-edge: var(--iu-state-caution);
+  --iu-annunciator-ink: var(--iu-state-caution-on);
+  --iu-annunciator-fill: var(--iu-state-caution-fill);
+}
+
+.iu-annunciator[data-state="on"][data-tone="warning"] {
+  --iu-annunciator-edge: var(--iu-state-warning);
+  --iu-annunciator-ink: var(--iu-state-warning-on);
+  --iu-annunciator-fill: var(--iu-state-warning-fill);
+  animation: iu-annunciator-onset 250ms steps(1) 2;
+}
+
+@keyframes iu-annunciator-onset {
+  50% {
+    background: transparent;
+    color: var(--iu-state-warning);
+  }
+}
+
+button.iu-annunciator {
+  cursor: pointer;
+  transition: box-shadow var(--iu-duration);
+}
+
+button.iu-annunciator:hover:enabled {
+  box-shadow: inset 0 0 0 40px var(--iu-surface-hover);
+}
+
+button.iu-annunciator:active:enabled {
+  box-shadow: inset 0 0 0 40px var(--iu-surface-pressed);
+}
+
+button.iu-annunciator:focus-visible {
+  outline: var(--iu-focus-width) solid var(--iu-focus-color);
+  outline-offset: var(--iu-focus-offset);
+}
+
+button.iu-annunciator:disabled {
+  color: var(--iu-text-disabled);
+  border-color: var(--iu-line-hairline);
+  background: transparent;
+  animation: none;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iu-annunciator[data-state="on"][data-tone="warning"] {
+    animation: none;
+  }
+}

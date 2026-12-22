@@ -1,0 +1,482 @@
+/* Inspection: payload-inspector.tsx, file-drop.tsx, viewport-frame.tsx. */
+
+.iu-payload {
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--iu-line-edge);
+  background: var(--iu-surface-raised);
+}
+
+.iu-payload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--iu-gap);
+  min-height: var(--iu-strip-h);
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--iu-line-hairline);
+  background: var(--iu-surface-panel);
+}
+
+.iu-payload-size,
+.iu-filedrop-accept {
+  overflow: hidden;
+  color: var(--iu-text-3);
+  font-family: var(--iu-font-data);
+  font-size: 10px;
+  font-feature-settings: var(--iu-data-features);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iu-payload-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--iu-radius-1);
+  background: transparent;
+  color: var(--iu-text-2);
+  font: 500 12px var(--iu-font-ui);
+  white-space: nowrap;
+}
+
+.iu-payload-copy:not(:disabled):hover {
+  background: var(--iu-surface-hover);
+  color: var(--iu-text-1);
+}
+
+.iu-payload-copy:not(:disabled):active {
+  background: var(--iu-surface-pressed);
+}
+
+.iu-payload-copy[data-state="copied"] {
+  color: var(--iu-text-1);
+}
+
+.iu-payload-copy[data-state="failed"],
+.iu-payload-copy[data-state="failed"]:hover {
+  color: var(--iu-state-warning);
+}
+
+.iu-payload-copy:disabled {
+  color: var(--iu-text-disabled);
+}
+
+.iu-payload-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--iu-line-hairline);
+  color: var(--iu-text-2);
+  background: var(--iu-surface-chrome);
+  font: 12px var(--iu-font-ui);
+}
+
+.iu-payload-notice[data-tone="caution"] {
+  color: var(--iu-text-1);
+  background: var(--iu-state-caution-wash);
+}
+
+.iu-payload-notice[data-tone="caution"] svg {
+  color: var(--iu-state-caution);
+}
+
+.iu-payload-notice .iu-data {
+  color: var(--iu-text-1);
+}
+
+.iu-payload-copy svg,
+.iu-payload-notice svg,
+.iu-filedrop svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.iu-payload-body {
+  max-height: var(--iu-payload-max-height, 280px);
+  margin: 0;
+  padding: 6px 0;
+  overflow: auto;
+  color: var(--iu-text-1);
+  background: var(--iu-surface-raised);
+  font: 12px/1.6 var(--iu-font-data);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: var(--iu-data-features);
+  tab-size: 4;
+}
+
+.iu-payload-body:focus-visible {
+  outline: var(--iu-focus-ring);
+  outline-offset: -2px;
+}
+
+.iu-payload-body[data-mode="text"] {
+  padding-inline: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.iu-payload-line {
+  display: block;
+  min-width: max-content;
+  padding-inline-end: 12px;
+  white-space: pre;
+}
+
+.iu-payload-gutter {
+  display: inline-block;
+  min-width: calc(4ch + 20px);
+  margin-inline-end: 12px;
+  padding-inline: 12px 8px;
+  border-inline-end: 1px solid var(--iu-line-hairline);
+  color: var(--iu-text-3);
+  text-align: end;
+}
+
+.iu-payload-body[data-mode="hex"] .iu-payload-gutter {
+  min-width: calc(8ch + 20px);
+}
+
+.iu-payload-gutter,
+.iu-payload-ascii {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.iu-payload-ascii {
+  margin-inline-start: 12px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--iu-line-hairline);
+  color: var(--iu-text-2);
+}
+
+.iu-payload-dim,
+.iu-payload-punct {
+  color: var(--iu-text-3);
+}
+
+.iu-payload-key {
+  color: var(--iu-text-2);
+}
+
+.iu-payload-num {
+  color: var(--iu-text-1);
+}
+
+.iu-payload-empty {
+  padding: 12px;
+  background: var(--iu-surface-raised);
+}
+
+.iu-payload-empty strong {
+  color: var(--iu-text-1);
+  font: 600 12px var(--iu-font-ui);
+}
+
+.iu-payload-empty p {
+  margin: 4px 0 0;
+  color: var(--iu-text-2);
+  font: 13px var(--iu-font-ui);
+}
+
+@container (width < 720px) {
+  .iu-payload-ascii {
+    display: none;
+  }
+}
+
+.iu-filedrop {
+  --iu-filedrop-h: 64px;
+  --iu-filedrop-pad: 12px 16px;
+  min-width: 0;
+  font-family: var(--iu-font-ui);
+}
+
+[data-iu-density="compact"] .iu-filedrop {
+  --iu-filedrop-h: 52px;
+  --iu-filedrop-pad: 8px 12px;
+}
+
+[data-iu-density="comfortable"] .iu-filedrop {
+  --iu-filedrop-h: 76px;
+  --iu-filedrop-pad: 16px 24px;
+}
+
+.iu-filedrop-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--iu-filedrop-h);
+  padding: var(--iu-filedrop-pad);
+  border: 1px dashed var(--iu-line-control);
+  border-radius: var(--iu-radius-1);
+  background: var(--iu-surface-panel);
+  cursor: pointer;
+}
+
+.iu-filedrop:not([data-disabled="true"]) .iu-filedrop-zone:hover {
+  border-color: var(--iu-text-2);
+  background: var(--iu-surface-hover);
+}
+
+.iu-filedrop:not([data-disabled="true"]) .iu-filedrop-zone:active {
+  background: var(--iu-surface-pressed);
+}
+
+.iu-filedrop-zone:has(.iu-filedrop-input:focus-visible) {
+  outline: var(--iu-focus-ring);
+  outline-offset: var(--iu-focus-offset);
+}
+
+.iu-filedrop[data-state="over"] .iu-filedrop-zone {
+  border-color: var(--iu-text-1);
+  border-style: solid;
+  background: var(--iu-surface-selected);
+}
+
+.iu-filedrop[data-state="rejected"] .iu-filedrop-zone {
+  border-color: var(--iu-state-warning);
+  border-style: solid;
+}
+
+.iu-filedrop .iu-filedrop-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--iu-text-3);
+}
+
+.iu-filedrop[data-state="over"] .iu-filedrop-icon {
+  color: var(--iu-text-1);
+}
+
+.iu-filedrop[data-state="rejected"] .iu-filedrop-icon {
+  color: var(--iu-state-warning);
+}
+
+.iu-filedrop-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.iu-filedrop-title {
+  overflow: hidden;
+  color: var(--iu-text-1);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iu-filedrop-hint {
+  color: var(--iu-text-2);
+  font-size: 12px;
+}
+
+.iu-filedrop-browse {
+  color: var(--iu-text-1);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.iu-filedrop[data-disabled="true"] .iu-filedrop-zone {
+  border-color: var(--iu-line-hairline);
+  border-style: dashed;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.iu-filedrop[data-disabled="true"] .iu-filedrop-zone :is(.iu-filedrop-icon, .iu-filedrop-title, .iu-filedrop-hint, .iu-filedrop-browse, .iu-filedrop-accept) {
+  color: var(--iu-text-disabled);
+}
+
+.iu-filedrop-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--iu-text-1);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.iu-filedrop-error svg,
+.iu-filedrop-error strong {
+  color: var(--iu-state-warning);
+}
+
+.iu-filedrop-error strong {
+  font-weight: 600;
+}
+
+.iu-filedrop-messages > * + * {
+  margin-inline-start: 4px;
+}
+
+.iu-viewport {
+  --iu-viewport-text: var(--iu-text-on-inverse);
+  --iu-viewport-chip: color-mix(in srgb, var(--iu-surface-glare) 85%, transparent);
+  --iu-viewport-focus: var(--iu-state-select-fill);
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--iu-line-edge);
+  color: var(--iu-viewport-text);
+  background: var(--iu-surface-glare);
+}
+
+[data-iu-theme="dark"] .iu-viewport,
+.iu-viewport[data-iu-theme="dark"] {
+  --iu-viewport-text: var(--iu-text-1);
+}
+
+.iu-viewport-content {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: var(--iu-viewport-ratio, auto);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.iu-viewport-content > :is(img, video, canvas, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.iu-viewport-status,
+.iu-viewport-tools,
+.iu-viewport-meta {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.iu-viewport-status {
+  top: 6px;
+  left: 6px;
+  gap: 4px;
+}
+
+.iu-viewport-tools {
+  top: 6px;
+  right: 6px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--iu-radius-1);
+  background: var(--iu-viewport-chip);
+}
+
+.iu-viewport .iu-viewport-tools > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 22px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--iu-radius-1);
+  box-shadow: none;
+  color: var(--iu-viewport-text);
+  background: transparent;
+  font: 500 12px var(--iu-font-ui);
+  white-space: nowrap;
+}
+
+.iu-viewport .iu-viewport-tools > button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--iu-viewport-text) 14%, transparent);
+}
+
+.iu-viewport .iu-viewport-tools > button:not(:disabled):is(:active, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--iu-viewport-text) 24%, transparent);
+}
+
+.iu-viewport .iu-viewport-tools > button:focus-visible {
+  outline: 2px solid var(--iu-viewport-focus);
+  outline-offset: 1px;
+}
+
+.iu-viewport .iu-viewport-tools > button:disabled {
+  opacity: .45;
+}
+
+.iu-viewport-tools > button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.iu-viewport-meta {
+  bottom: 6px;
+  left: 6px;
+  display: block;
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--iu-radius-1);
+  color: var(--iu-viewport-text);
+  background: var(--iu-viewport-chip);
+  font: 10px/1.4 var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iu-viewport-meta > * + * {
+  margin-inline-start: 8px;
+}
+
+.iu-viewport-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  fill: none;
+  stroke-linecap: square;
+  pointer-events: none;
+}
+
+.iu-viewport-reticle-halo {
+  stroke: var(--iu-surface-glare);
+  stroke-width: 3.5;
+}
+
+.iu-viewport-reticle-core {
+  stroke: var(--iu-state-command-fill);
+  stroke-width: 1.5;
+}
+
+.iu-viewport-empty {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-height: 120px;
+  padding: 12px;
+  color: var(--iu-viewport-text);
+}
+
+.iu-viewport-empty p {
+  margin: 0;
+  font: 12px var(--iu-font-ui);
+}
