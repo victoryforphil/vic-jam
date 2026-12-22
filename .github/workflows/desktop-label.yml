@@ -1,0 +1,14 @@
+name: Request Vic Jam desktop
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  request:
+    # The caller prefixes check names so skips cannot replace ordinary PR results.
+    # GitHub compares without case; the planner checks the exact label name.
+    if: github.event.label.name == 'ci-desktop'
+    uses: ./.github/workflows/verify.yml

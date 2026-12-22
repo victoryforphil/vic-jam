@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+  workflow_call:
 
 permissions:
   contents: read
@@ -15,8 +15,6 @@ concurrency:
 
 jobs:
   changes:
-    name: ${{ github.event.action == 'labeled' && 'label request' || 'changes' }}
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci-desktop'
     runs-on: ubuntu-latest
     outputs:
       web: ${{ steps.plan.outputs.web }}
@@ -44,7 +42,6 @@ jobs:
           node --test worker/previews/*.test.mjs
 
   web:
-    name: ${{ github.event.action == 'labeled' && 'label web' || 'web' }}
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -77,7 +74,6 @@ jobs:
         run: docker compose down
 
   desktop:
-    name: ${{ github.event.action == 'labeled' && 'requested desktop' || 'desktop' }}
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     runs-on: macos-latest
@@ -104,7 +100,6 @@ jobs:
       - run: npm run tauri -- build --debug --bundles app
 
   board-service:
-    name: ${{ github.event.action == 'labeled' && 'label board-service' || 'board-service' }}
     needs: [changes, web]
     if: >-
       !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.service == 'true' &&
