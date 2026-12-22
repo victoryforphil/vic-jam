@@ -42,6 +42,8 @@ import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
+import { downloadFile, fileName } from "./files";
+import { exportSvg } from "./svg-export";
 import { connectorPreview, snapTarget } from "./connectors";
 import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
 import { useFillPosition } from "./use-fill-position";
@@ -295,11 +297,12 @@ export function Editor({ review }: { review?: Board }) {
     if (context) (context.origin.isConnected ? context.origin : canvas.current)?.focus({ preventScroll: true });
   }
 
-  async function downloadGraph(sectionId: string) {
+  async function saveSvg(section: BoardNode) {
     try {
-      await downloadFile("section.graph.json", exportGraph(board, sectionId));
-    } catch {
-      doc.setError("Could not export section graph.");
+      const svg = await exportSvg(board, section.id);
+      await downloadFile(fileName(section.label || "Section", ".svg"), svg);
+    } catch (error) {
+      if (doc.current.id === board.id) doc.setError(`Could not save SVG. ${String(error)}`);
     }
   }
 
@@ -313,7 +316,7 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
-      { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
+      { label: "Save as SVG", icon: Download, run: () => saveSvg(active) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
