@@ -30,6 +30,7 @@ class Local {
     if (key === this.rejectKey) throw new DOMException("Storage full", "QuotaExceededError");
     this.data.set(key, value);
   }
+  removeItem(key: string) { this.data.delete(key); }
 }
 
 test("reload selects the last board and retains other boards and the prior revision", async () => {
@@ -123,7 +124,7 @@ test("quota failures during backup or current write still allow JSON export and 
 
 test("blocked storage does not block opening or exporting a file", async () => {
   const deny = () => { throw new DOMException("Storage disabled", "SecurityError"); };
-  const files = createBoardFiles(validate, { getItem: deny, setItem: deny });
+  const files = createBoardFiles(validate, { getItem: deny, setItem: deny, removeItem: deny });
   const copy = await files.open(new File([files.serialize(board)], "flow.vicjam.json"));
   assert.deepEqual(copy.nodes, board.nodes);
   await assert.rejects(files.save(copy), /Storage disabled/);
@@ -164,16 +165,47 @@ test("migrates legacy keys once without reading unrelated values, grants or prev
     length: store.data.size,
     key(i) { scans++; return [...store.data.keys()][i] ?? null; },
     getItem(key) {
-      if (key !== "vic-jam:drafts:v1" && key !== "vic-jam:board:" + board.id) {
+      if (!["vic-jam:drafts:v1", "vic-jam:board:" + board.id, "vic-jam:recent-removed:local:" + board.id].includes(key)) {
         assert.fail("Unexpected storage read");
       }
       return store.getItem(key);
     },
     setItem: store.setItem.bind(store),
+    removeItem: store.removeItem.bind(store),
   });
-  assert.deepEqual(await files.drafts(), [{ id: board.id, number: 1, title: board.title, revision: 0 }]);
+  assert.deepEqual(await files.drafts(), [{ id: board.id, number: 1, title: board.title, revision: 0, removed: false }]);
   await files.drafts();
   assert.equal(scans, 4);
+});
+
+test("Recents removal and Undo do not change the draft, backup, share metadata or active board", async () => {
+  const store = new Local();
+  const files = createBoardFiles(validate, store);
+  const sibling = { ...board, id: "second" };
+  await files.save(sibling);
+  await files.save(board);
+  await files.save(edit);
+  store.setItem("vic-jam:sharing:local:" + board.id, "synthetic share metadata");
+  const before = [...store.data];
+
+  files.setRecentRemoved(board.id, true);
+  assert.deepEqual((await files.drafts()).map(row => [row.id, row.removed]), [[board.id, true], [sibling.id, false]]);
+  for (const [key, value] of before) assert.equal(store.getItem(key), value);
+  files.setRecentRemoved(board.id, false);
+  assert.deepEqual([...store.data], before);
+  assert.ok((await files.drafts()).every(row => !row.removed));
+
+  files.setRecentRemoved(board.id, true);
+  const reopened = createBoardFiles(validate, store);
+  assert.deepEqual(reopened.load(), edit);
+  assert.deepEqual(reopened.recover(), board);
+  const newer = { ...edit, revision: 2, title: "Autosaved" };
+  await reopened.save(newer);
+  assert.deepEqual((await reopened.drafts()).filter(row => row.removed).map(row => row.id), [board.id]);
+  await reopened.activate(sibling.id);
+  assert.deepEqual(await reopened.activate(board.id), newer); // No portable copy was made.
+  assert.deepEqual(reopened.recover(), edit);
+  assert.deepEqual((await reopened.drafts()).map(row => [row.id, row.removed]), [[board.id, false], [sibling.id, false]]);
 });
 
 test("invalid or missing drafts cannot replace the active board, even after listing", async () => {

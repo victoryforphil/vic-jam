@@ -1,10 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { checkBoardFileSize, parseBoardText, serializeBoardText } from "./portable-file.ts";
 import { omitSectionNotes, validateBoard } from "./model.ts";
+import { isRecentRemoved, setRecentRemoved, type RecentStorage } from "./recent-visibility.ts";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
-type StorageAccess = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length">>;
-export type Draft = { id: string; number: number; title: string; revision: number | null };
+type StorageAccess = RecentStorage & Partial<Pick<Storage, "key" | "length">>;
+export type Draft = { id: string; number: number; title: string; revision: number | null; removed: boolean };
 const DRAFTS = "vic-jam:drafts:v1";
 const LAST = "vic-jam:last-board";
 const CURRENT = "vic-jam:board:";
@@ -110,15 +111,15 @@ export function createBoardFiles<T extends Document>(
 
   function drafts() {
     return locked(() => draftIds(local()).map((id, index): Draft => {
-      const number = index + 1;
+      const info = { id, number: index + 1, removed: isRecentRemoved(local(), "local", id) };
       try {
         // Listing a newer version must never advance this tab's write baseline.
         const entry = snapshot(CURRENT, id);
-        if (entry) return { id, number, title: entry.board.title, revision: entry.board.revision };
+        if (entry) return { ...info, title: entry.board.title, revision: entry.board.revision };
       } catch {
         // Keep unreadable bytes intact. Do not surface payloads or parser errors.
       }
-      return { id, number, title: "Unavailable draft", revision: null };
+      return { ...info, title: "Unavailable draft", revision: null };
     }).reverse());
   }
 
@@ -126,7 +127,9 @@ export function createBoardFiles<T extends Document>(
     return locked(() => {
       const entry = snapshot(CURRENT, id);
       if (!entry) throw new Error("Draft unavailable.");
-      local().setItem(LAST, id);
+      const store = local();
+      store.setItem(LAST, id);
+      if (isRecentRemoved(store, "local", id)) setRecentRemoved(store, "local", id, false);
       seen.set(id, entry.raw);
       return entry.board;
     });
@@ -193,6 +196,7 @@ export function createBoardFiles<T extends Document>(
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
     drafts, activate, save, open, pick, serialize,
+    setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(local(), "local", id, removed),
     download: (board: T) => downloadFile(fileName(board.title, ".vicjam.json"), serialize(board)),
   };
 }

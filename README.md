@@ -50,6 +50,8 @@ Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it
 
 Open the **File menu** with the down arrow beside the board name. In the protected web app, **New board** creates a cloud board and opens its `/b/<uuid>` address immediately. The app saves changes, section notes and pasted images automatically. **Share** copies the edit link: anyone with the link who can sign in to the site can edit. **Recent boards** lists cloud boards, local drafts and unsynced recovery drafts. The home page resumes the last board you opened; a direct link takes precedence. If a save can’t finish, use **Retry** or **Keep as local draft**. In a conflict, **Open cloud version** leaves your unsynced copy in Recent boards.
 
+Use **Remove from Recents** beside a cloud board or local draft to hide it in this profile, or **Undo** to bring the entry back without opening it. This does not delete a drawing or change any link or access. After Undo is gone, open a local draft from **Removed local drafts** or open a cloud board through its existing link to return it to the list. Reloading or resuming the current board does not restore its entry.
+
 **Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps **Local drafts** and its explicit publish workflow. Keep a file backup before switching profiles or clearing site data.
 
 For read-only review of a local draft with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.

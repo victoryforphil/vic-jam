@@ -13,7 +13,7 @@ const notesOf = (board: Board, id = section.id) => board.nodes.find(node => node
 
 function storage() {
   const data = new Map<string, string>();
-  return { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value); } };
+  return { getItem: (key: string) => data.get(key) ?? null, setItem: data.set.bind(data), removeItem: data.delete.bind(data) };
 }
 
 const parent = { ...section, id: "rfc", label: "RFC", x: -50, y: -50, width: 800, height: 600 };

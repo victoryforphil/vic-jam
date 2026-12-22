@@ -21,7 +21,7 @@ test("real free ends round-trip with legacy edges and use a single undo revision
   const first = connect(original, free);
   assert.deepEqual(undoBatch(first, original).edges, [legacy]);
   const board = connect(connect(first, incoming), outgoing);
-  const files = createBoardFiles(validateBoard, { getItem: () => null, setItem: () => {} });
+  const files = createBoardFiles(validateBoard, { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   const reopened = await files.open(new File([files.serialize(board)], "Connectors.vicjam.json"));
   assert.deepEqual(reopened, board);
   assert.deepEqual(reopened.nodes, original.nodes);

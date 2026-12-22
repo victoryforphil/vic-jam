@@ -269,9 +269,12 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   async function openDraft(id: string) {
     if (review) return;
+    if (current.current.id === id) {
+      files.setRecentRemoved(id, false);
+      return;
+    }
     flush();
     const previous = current.current;
-    if (previous.id === id) return;
     if (previous !== start.board || previous.revision || previous.nodes.length) {
       try {
         await files.save(previous);
