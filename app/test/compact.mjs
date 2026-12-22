@@ -76,7 +76,7 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await menu.click();
     await page.mouse.click(50, 520);
     assert.equal(await page.getByRole("menu", { name: "File menu" }).count(), 0);
-    for (const name of ["Undo", "Redo", "Fit board", "Help"]) assert.ok(await button(name).isVisible(), name);
+    for (const name of ["Undo", "Redo", "Fit board", "Keyboard shortcuts"]) assert.ok(await button(name).isVisible(), name);
     await page.mouse.click(100, 200, { button: "right" });
     await page.getByRole("menu", { name: "Canvas actions" }).waitFor();
     await press("Escape");
@@ -156,10 +156,23 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     assert.equal(await button("Straight connector").getAttribute("aria-pressed"), "true");
     assert.equal(await options.count(), 0);
     assert.deepEqual(await board(), snapshot);
+    await page.locator(".canvas").focus();
+    await press("r");
+    await press("Enter");
+    await page.keyboard.type("Keyboard");
+    await press("Enter");
+    await page.getByText("Saved locally", { exact: true }).waitFor();
+    const placed = (await board()).nodes.at(-1);
+    assert.deepEqual([placed.label, placed.width, placed.height, placed.fill], ["Keyboard", w, h, fill]);
+    await press("Control+z");
+    await press("Control+z");
+    await page.getByText("Saved locally", { exact: true }).waitFor();
+    const restored = await board();
+    assert.deepEqual(restored.nodes, snapshot.nodes);
     await page.reload();
     await page.locator('[data-layout="compact"]').waitFor();
     assert.equal(await page.locator(".shape .caption").textContent(), "Route");
-    assert.deepEqual(await board(), snapshot);
+    assert.deepEqual(await board(), restored);
 
     for (const [layout, face] of [["compact", "Technical"], ["full", "Bookish"]]) {
       if (layout === "full") {

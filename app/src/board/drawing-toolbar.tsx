@@ -30,7 +30,7 @@ const flyoutColors = [...colors].reverse();
 interface Props {
   compact: boolean;
   tool: Tool;
-  choose: (tool: Tool) => void;
+  choose: (tool: Tool, focus?: "canvas" | "options") => void;
   shape: typeof defaults;
   setShape: (value: typeof defaults) => void;
   fit: () => void;
@@ -65,7 +65,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
   function drawButton([value, Glyph, label, shortcut]: (typeof tools)[number]) {
     if (!compact) return (
       <Button key={value} variant="ghost" aria-label={label} title={label + " (" + shortcut + ")"}
-        pressed={value === tool} onClick={() => choose(value)}>
+        aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}>
         <Glyph />
         <small aria-hidden="true">{shortcut}</small>
       </Button>
@@ -80,7 +80,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
         icon={<span className="tool-glyph" title={title}>
           <Glyph fill={value === tool && preview ? preview : "none"} />
         </span>}
-        onOpen={() => choose(value)}>
+        onOpen={() => choose(value, "options")}>
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close tool options"
           title="Close tool options (Esc)" onClick={dismiss} />
         {navigation ? (
@@ -138,16 +138,23 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
       }}
       onKeyDown={event => {
         const panel = event.currentTarget.querySelector<HTMLElement>(":popover-open");
-        if (!panel || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!panel) {
+          if (event.key === "Escape") choose("select");
+          return;
+        }
+        if (!(event.target instanceof Element) || event.target.closest("dialog, input, textarea, [contenteditable]")) return;
         if (event.target instanceof HTMLButtonElement && panel.contains(event.target) &&
-            !event.target.closest("dialog") && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+            ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
           event.preventDefault();
           moveOption(panel, event.target, event.key);
-        } else if (event.key === "Escape") {
-          // Keep the tool active while the native popover closes and restores focus.
-          event.stopPropagation();
-        } else if (event.key === "?" || tools.some(t => t[3].toLowerCase() === event.key.toLowerCase())) {
+        } else if (!event.repeat) {
+          const match = tools.find(t => t[3].toLowerCase() === event.key.toLowerCase());
+          if (!match) return;
+          event.preventDefault();
           panel.hidePopover();
+          choose(match[0]);
         }
       }}>
       <ToolbarGroup label="Navigation">{tools.slice(0, 2).map(drawButton)}</ToolbarGroup>

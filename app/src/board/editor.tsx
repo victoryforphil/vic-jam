@@ -46,6 +46,7 @@ import { readableInk } from "./appearance";
 import { BoardSettings } from "./settings";
 import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions } from "./file-actions";
+import { ShortcutHelp } from "./shortcut-help";
 
 type Shape = "box" | "diamond" | "ellipse";
 type Camera = Point & { zoom: number };
@@ -127,8 +128,8 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   const connection = drag?.kind === "connect" ? drag : undefined;
   const target = connection && snapTarget(nodes, connection.node.id, pos, cam.zoom);
 
-  function choose(next: Tool = "select") {
-    canvas.current?.focus({ preventScroll: true });
+  function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
+    if (focus === "canvas") canvas.current?.focus({ preventScroll: true });
     setTool(next);
     setPicker(undefined);
     setDrag(undefined);
@@ -170,6 +171,12 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+
+  function placeShape(type: Shape, at: Point, size: Pick<BoardNode, "width" | "height"> | undefined = compact ? shape.size : undefined) {
+    const node = makeNode(type, at, size?.width, size?.height);
+    if (compact) node.fill = shape.fill;
+    add(node);
+  }
 
   function add(node: BoardNode, connection?: BoardEdge) {
     if (connection) commit({ type: "create", node }, { type: "connect", edge: connection });
@@ -289,7 +296,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     ]} />;
     return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
       ...tools.slice(2, 5).map(([kind, icon, name]) => ({
-        label: `Add ${name.toLowerCase()}`, icon, run: () => add(makeNode(kind as Shape, local(at, cam))),
+        label: `Add ${name.toLowerCase()}`, icon, run: () => placeShape(kind as Shape, local(at, cam)),
       })),
       ...(nodes.length ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", separate: true, run: () => fit() }] : []),
     ]} />;
@@ -331,7 +338,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         if (mod && active) extend(active, "right");
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond"))
-          add(makeNode(tool, local(center(), cam)));
+          placeShape(tool, local(center(), cam));
         return;
       }
       if (mod) {
@@ -427,15 +434,12 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     const { x, y } = difference(end, drag.start);
     const moved = Math.hypot(x, y) * cam.zoom > 4;
     if (drag.kind === "create") {
-      const node = moved
-        ? makeNode(
-            drag.shape,
-            { x: end.x - x / 2, y: end.y - y / 2 },
-            Math.max(64, Math.abs(x)),
-            Math.max(44, Math.abs(y)),
-          )
-        : makeNode(drag.shape, end, compact ? shape.size.width : undefined, compact ? shape.size.height : undefined);
-      add(compact ? { ...node, fill: shape.fill } : node);
+      if (moved) {
+        placeShape(drag.shape, { x: end.x - x / 2, y: end.y - y / 2 }, {
+          width: Math.max(64, Math.abs(x)),
+          height: Math.max(44, Math.abs(y)),
+        });
+      } else placeShape(drag.shape, end);
     }
     if (drag.kind === "connect") {
       const { node, side, route, reconnect } = drag;
@@ -522,7 +526,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         onPointerUp={finish}
         onPointerCancel={() => setDrag(undefined)}
         onDoubleClick={(e) => {
-          if (!review && e.target === canvas.current && tool === "select") add(makeNode("box", local(point(e), cam)));
+          if (!review && e.target === canvas.current && tool === "select") placeShape("box", local(point(e), cam));
         }}
       >
         <div
@@ -805,7 +809,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           <p>
             Double-click anywhere to add a box, or press <kbd>R</kbd>.
           </p>
-          <Button variant="primary" onClick={() => add(makeNode("box", local(center(), cam)))}>
+          <Button variant="primary" onClick={() => placeShape("box", local(center(), cam))}>
             <Plus />
             Add a box
           </Button>
@@ -934,7 +938,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           <Plus />
         </Button>
         <ToolbarSeparator />
-        <Button variant="ghost" aria-label="Fit board" title="Fit board" onClick={() => fit()}>
+        <Button variant="ghost" aria-label="Fit board" title="Fit board (Shift+1)" aria-keyshortcuts="Shift+1" onClick={() => fit()}>
           <Maximize />
         </Button>
         {!review && <Button variant="ghost" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
