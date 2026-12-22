@@ -63,7 +63,8 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     assert.ok(await focused(menu));
     await menu.click();
     await item("Share").click();
-    await button("Close sharing").click();
+    assert.ok(await focused(button("Close sharing")));
+    await press("Escape");
     assert.ok(await focused(menu));
     const alternate = colorScheme === "dark" ? "Light" : "Dark";
     await menu.click();
@@ -165,6 +166,9 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
         await page.goto(full.resolvedUrls.local[0]);
         await page.locator('[data-layout="full"]').waitFor();
         assert.equal(await menu.count(), 0);
+        await button("Share").click();
+        await button("Close sharing").click();
+        assert.ok(await focused(button("Share")));
         await button("Box").click();
         await page.mouse.click(width / 2, 220);
         await page.keyboard.type("Route");
@@ -209,4 +213,9 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     }
     await page.close();
   }
+
+  const desktop = await browser.newPage();
+  await desktop.goto(new URL("/desktop", server.resolvedUrls.local[0]).href);
+  await desktop.getByText("Vic Jam · Desktop sharing").waitFor({ timeout: 4000 });
+  assert.equal(await desktop.locator(".canvas").count(), 0);
 });

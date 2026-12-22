@@ -761,7 +761,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title="Save a portable JSON copy" aria-label="Save JSON" onClick={doc.save}>
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>
           </Button>
-          <Button role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
+          <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" title="Share for review"
             aria-expanded={share} onClick={() => setShare(!share)}>
             <Share2 /> <span>Share</span>
           </Button>
@@ -772,7 +772,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       )}
       {!review && share && <SharePanel key={board.id} board={board} close={() => {
         setShare(false);
-        fileTrigger.current?.focus();
+        (fileTrigger.current ?? shareButton.current)?.focus();
       }} save={doc.save} />}
 
       {compact && !review ? (

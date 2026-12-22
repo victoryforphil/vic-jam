@@ -12,7 +12,8 @@ import { Desktop } from "./board/desktop";
 const root = createRoot(document.getElementById("root")!);
 let navigation = 0;
 function renderRoute() {
-  root.render(location.hash.startsWith("#view") ? <Review key={++navigation} /> : <Editor compact />);
+  if (location.pathname === "/desktop") root.render(<Desktop />);
+  else root.render(location.hash.startsWith("#view") ? <Review key={++navigation} /> : <Editor compact />);
 }
 window.addEventListener("hashchange", renderRoute);
 renderRoute();
