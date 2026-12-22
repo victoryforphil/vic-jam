@@ -18,7 +18,10 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .shape.target .outline { stroke:var(--accent); stroke-width:4 }
 .caption { position:relative; display:grid; align-items:center; width:100%; height:100%; overflow:hidden; padding:7px 11px; white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none }
 .diamond .caption { padding:14% }
-textarea { pointer-events:auto; resize:none; width:100%; height:100%; field-sizing:content; padding:0; min-height:1.4em; background:transparent; border:none; outline:none; text-align:center; align-content:center }
+.label-editor { pointer-events:auto; cursor:text; min-width:0; max-height:100%; overflow:auto; user-select:text; line-height:1.35 }
+.label-editor .ProseMirror { outline:none; min-height:1.4em; white-space:pre-wrap; overflow-wrap:anywhere; caret-color:currentColor }
+.label-editor .ProseMirror:has(> br:only-child)::before { content:"Add text"; opacity:.7; pointer-events:none; position:absolute; transform:translateX(-50%) }
+.caption:has(.label-editor) { grid-template-rows:minmax(0,1fr) }
 .port { position:absolute; z-index:3; border:2px solid var(--paper); box-shadow:0 1px 4px #0003; width:20px; height:20px; min-width:0; padding:0; border-radius:50%; cursor:crosshair }
 .port:hover { box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent) }
 .port.left { left:-25px; top:calc(50% - 10px) }
@@ -35,7 +38,7 @@ textarea { pointer-events:auto; resize:none; width:100%; height:100%; field-sizi
 .previous-route { fill:none; stroke:var(--wire); stroke-width:2; stroke-dasharray:4 4; opacity:.3 }
 .snap { fill:var(--accent); stroke:var(--paper) }
 .edge-label { width:max-content; background:#fafafc; position:absolute; transform:translate(-50%,-50%); padding:3px 7px; cursor:text; max-width:220px; white-space:pre-wrap; overflow-wrap:anywhere; text-align:center }
-.edge-label textarea { width:132px; height:32px; display:block; outline:2px solid var(--accent); background:white }
+.edge-label .label-editor { min-width:132px; max-height:40vh; outline:2px solid var(--accent) }
 .ghost { position:absolute; border:2px dashed var(--accent); background:#7148fa12; border-radius:6px }
 .surface { position:absolute; display:flex; align-items:center; gap:3px }
 .brand { display:flex; align-items:center; font-weight:600; letter-spacing:-.35px; gap:8px; margin:0 9px 0 4px; font-size:16px }
@@ -109,7 +112,20 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 [data-format~="Strikethrough"] { text-decoration:line-through }
 [data-format~="Underline"][data-format~="Strikethrough"] { text-decoration:underline line-through }
 [data-format~="Uppercase"] { text-transform:uppercase }
-[data-format] textarea { text-transform:inherit; text-decoration:inherit }
+[data-code] { font-family:"IBM Plex Mono",monospace; background:color-mix(in srgb,currentColor 11%,transparent); border-radius:3px }
+[data-link] { text-decoration:underline; text-underline-offset:.16em; text-decoration-thickness:2px; color:inherit }
+a[data-link] { pointer-events:auto }
+a[data-link]:hover { text-decoration-style:double }
+.jam .formatting [aria-pressed=mixed] { box-shadow:inset 0 -3px var(--jam-selected) }
+.link-form { display:flex; gap:3px; width:min(350px,90vw) }
+.link-form input { min-width:0; flex:1; background:var(--iu-surface-selected); border:1px solid var(--iu-line-control); border-radius:5px; padding:0 8px }
+.link-form [role=alert] { position:absolute; top:calc(100% + 5px); left:0; background:var(--iu-surface-chrome); padding:8px; border-radius:6px }
+@media(max-width:450px) {
+  .jam .inline-tools .formatting .iu-button[data-icon-only] { width:27px; min-width:24px; padding:0 }
+  .inline-tools .font-control { width:108px }
+  .inline-tools .font-control .iu-button-label { gap:3px }
+  .inline-tools .font-control .iu-button-label svg { display:none }
+}
 /* Keep the selected icon and shortcut legible over Instrument’s ghost button hover. */
 .jam .iu-button:enabled[aria-pressed=true]:not([data-loading]) { background:var(--jam-selected); color:var(--jam-on-selected); border-color:transparent }
 .jam .share { display:block; top:56px; right:12px; z-index:9; width:min(285px,90vw); padding:16px }

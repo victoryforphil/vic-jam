@@ -153,7 +153,7 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
       }
       // No wait, focus helper, fill or second click between placement and typing.
       await type(name);
-      assert.equal(await editor.inputValue(), name);
+      assert.equal(await editor.textContent(), name);
       labels.push(name);
       await press(index < 2 ? "Control+Enter" : "Enter");
     }
@@ -161,7 +161,7 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
     assert.equal(await page.evaluate(() => document.activeElement.matches(".canvas")), true);
 
     await press("Enter");
-    assert.deepEqual(await editor.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd]), ["Store", 0, 5]);
+    assert.equal(await editor.evaluate(() => getSelection().toString()), "Store");
     await press("End");
     await press("Shift+Enter");
     await type("rhvodxl");
@@ -192,7 +192,7 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
       el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
       key({ keyCode: 229 });
     });
-    assert.equal(await editor.inputValue(), "Store");
+    assert.equal(await editor.textContent(), "Store");
     await press("Escape");
   }
 
@@ -220,9 +220,131 @@ test("five consecutive labels at two zooms survive editing, undo and reload", as
   await button("Fit board").click();
   await page.locator(".shape").last().click();
   await press("Control+Enter");
-  assert.equal(await editor.inputValue(), "");
+  assert.equal(await editor.textContent(), "");
   await type("Next box");
   await press("Enter");
   assert.equal(await caption.last().textContent(), "Next box");
   assert.equal(await page.locator(".hit").count(), 5);
+});
+
+test("mixed shape and arrow styles survive editing, Save/Open and reload", async t => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+  t.after(() => server.close());
+  const browser = await chromium.launch(process.env.CHROME_BIN
+    ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1100, height: 660 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(server.resolvedUrls.local[0]);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const press = key => page.keyboard.press(key);
+  const input = page.getByRole("textbox", { name: "Edit label" });
+  const capture = async name => {
+    if (!process.env.LABEL_EVIDENCE) return;
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: `${process.env.LABEL_EVIDENCE}/${name}.png` });
+  };
+  const open = async file => {
+    const chooser = page.waitForEvent("filechooser");
+    await button("Open JSON").click();
+    await (await chooser).setFiles(file);
+  };
+  const shape = { type: "box", x: 0, y: 0, width: 240, height: 132, fill: "#ffffff" };
+  const board = {
+    formatVersion: 1, id: "request-flow", title: "Request flow", revision: 1,
+    nodes: [
+      { ...shape, id: "api", label: "Gateway\nValidate request" },
+      { ...shape, x: 540, id: "worker", label: "Worker\nProcess job", fill: "#d8f6ef" },
+    ],
+    edges: [{ id: "jobs", from: "api", to: "worker", fromSide: "right", toSide: "left", route: "straight", label: "POST /jobs" }],
+  };
+  await open({ name: "flow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(board)) });
+  const gateway = page.locator(".caption").first();
+  const edge = page.locator(".edge-label");
+  await edge.waitFor();
+  await capture("labels-before");
+  await page.locator(".shape").first().dblclick();
+  await press("Control+Home");
+  await press("Shift+End");
+  await press("Control+b");
+  await button("Italic").click();
+  await button("Font and size").click();
+  await button("Bookish").click();
+  await button("Font and size").click();
+  await page.getByRole("button", { name: /Medium/ }).click();
+  await press("Control+a");
+  assert.equal(await button("Bold").getAttribute("aria-pressed"), "mixed");
+  assert.match(await button("Font and size").textContent(), /Mixed/);
+  await button("Bold").click();
+  assert.equal(await button("Bold").getAttribute("aria-pressed"), "true");
+  await press("Control+z");
+  assert.equal(await button("Bold").getAttribute("aria-pressed"), "mixed");
+  await press("Control+End");
+  await press("Control+Shift+ArrowLeft");
+  await press("Control+u");
+  await press("Control+k");
+  const address = page.getByRole("textbox", { name: "Link address" });
+  await address.fill("javascript:alert(1)");
+  await press("Enter");
+  await page.getByRole("alert").waitFor();
+  await address.fill("https://example.org/request");
+  await button("Apply link").click();
+  await press("Enter");
+  assert.equal(await gateway.locator("a").getAttribute("href"), "https://example.org/request");
+  assert.equal(await gateway.locator('[data-typeface="Bookish"]').textContent(), "Gateway");
+  assert.equal(await gateway.locator('[data-format~="Italic"]').evaluate(el => el.style.fontSize), "24px");
+  await edge.dblclick();
+  await press("Home");
+  await press("Control+Home");
+  for (let i = 0; i < 4; i++) await press("Shift+ArrowRight");
+  await button("Code").click();
+  await press("Control+End");
+  await press("Shift+Enter");
+  await press("Control+i");
+  await page.keyboard.type("queued");
+  await press("Enter");
+  assert.equal(await edge.textContent(), "POST /jobs\nqueued");
+  assert.equal(await edge.locator("[data-code]").textContent(), "POST");
+  assert.equal(await edge.locator('[data-format~="Italic"]').textContent(), "queued");
+  await press("Control+z");
+  assert.equal(await edge.textContent(), "POST /jobs");
+  await press("Control+y");
+  await press("Escape");
+  await capture("labels-after");
+  await edge.dblclick();
+  await press("Control+a");
+  assert.equal(await button("Code").getAttribute("aria-pressed"), "mixed");
+  await capture("labels-mixed");
+  await press("Alt+F10");
+  await press("ArrowRight");
+  assert.equal(await button("Bold").evaluate(el => el === document.activeElement), true);
+  await press("Escape");
+  await press("Control+e");
+  assert.equal(await button("Code").getAttribute("aria-pressed"), "true");
+  await press("Escape");
+  assert.equal(await edge.locator("[data-code]").textContent(), "POST");
+  const download = page.waitForEvent("download");
+  await button("Save JSON").click();
+  const path = await (await download).path();
+  await page.reload();
+  await edge.waitFor();
+  assert.equal(await edge.locator("[data-code]").textContent(), "POST");
+  page.once("dialog", dialog => dialog.accept());
+  await open(path);
+  await page.getByText("Saved locally", { exact: true }).waitFor();
+  assert.equal(await gateway.textContent(), board.nodes[0].label);
+  assert.equal(await edge.textContent(), "POST /jobs\nqueued");
+  assert.equal(await gateway.locator("a").textContent(), "request");
+  await page.setViewportSize({ width: 390, height: 740 });
+  await button("Fit board").click();
+  await edge.dblclick();
+  await input.waitFor();
+  const bounds = await button("Link").boundingBox();
+  assert.ok(bounds.x + bounds.width <= 390);
+  await button("Link").click();
+  await address.fill("https://example.org/jobs");
+  await press("Enter");
+  await press("Enter");
+  assert.equal(await edge.locator("a").allTextContents().then(parts => parts.join("")), "POST /jobs\nqueued");
+  await capture("labels-narrow");
 });
