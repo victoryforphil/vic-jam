@@ -7,11 +7,12 @@ export const corners = ["nw", "ne", "se", "sw"] as const;
 export type Corner = typeof corners[number];
 
 function resizeSize(node: BoardNode, dx: number, dy: number) {
-  if (node.type === "image") {
+  if (node.type === "image" || node.type === "drawing") {
     // Project the pointer onto the painted diagonal, including the mat on a framed image.
     const box = bounds(node);
     const distance = dx * box.width + dy * box.height;
-    const scale = Math.max(48 / Math.min(node.width, node.height), 1 + distance / (box.width ** 2 + box.height ** 2));
+    const minScale = node.type === "drawing" ? 8 / Math.max(node.width, node.height) : 48 / Math.min(node.width, node.height);
+    const scale = Math.max(minScale, 1 + distance / (box.width ** 2 + box.height ** 2));
     return { width: node.width * scale, height: node.height * scale };
   }
   const asset = shapeAsset(node);

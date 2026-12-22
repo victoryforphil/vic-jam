@@ -1,35 +1,18 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { Compartment, EditorState, Prec, type StateCommand } from "@codemirror/state";
+import { syntaxHighlighting } from "@codemirror/language";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
+import { classHighlighter } from "@lezer/highlight";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import {
-  Bold, Code, Heading, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table,
-  type LucideIcon,
-} from "lucide-react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Button } from "../components/instrument/button";
-import { Toolbar, ToolbarSeparator } from "../components/instrument/toolbar";
-import {
-  activeFormats, insertCodeBlock, insertLink, insertTable, lineBreak, linkAt, markdown, nest, newline, setHeading,
-  toggleInline, toggleList, toggleQuote, toggleTask, webLink, type Format,
+  insertLink, lineBreak, linkAt, markdown, nest, newline, setHeading, toggleInline, toggleList, toggleTask, webLink,
 } from "./notes-markdown";
-import { richPreview } from "./notes-preview";
-
-const mac = /Mac/.test(navigator.platform);
-const tools: readonly (readonly [Format, LucideIcon, StateCommand, string?])[][] = [
-  [["Heading", Heading, setHeading(0), "Alt 1–3"], ["Bold", Bold, toggleInline("Bold"), "B"], ["Italic", Italic, toggleInline("Italic"), "I"],
-    ["Strikethrough", Strikethrough, toggleInline("Strikethrough"), "Shift X"], ["Code", Code, toggleInline("Code"), "E"],
-    ["Link", Link, insertLink, "K"]],
-  [["Bullets", List, toggleList("Bullets"), "Shift 8"], ["Numbers", ListOrdered, toggleList("Numbers"), "Shift 7"],
-    ["Tasks", ListTodo, toggleList("Tasks"), "Shift 9"]],
-  [["Quote", Quote, toggleQuote], ["Code block", SquareCode, insertCodeBlock], ["Table", Table, insertTable]],
-];
 
 export interface NotesEditorProps {
   id: string;
   label: string;
   source: string;
-  raw: boolean;
   readOnly: boolean;
   /** Caret, scroll and undo for each section visited in this window. */
   sessions: Map<string, { state: EditorState; top: number }>;
@@ -55,19 +38,16 @@ function adoptBlockedStyles() {
 }
 
 export default function NotesEditor(props: NotesEditorProps) {
-  const { id, label, source, raw, readOnly, sessions, takeFocus } = props;
+  const { id, label, source, readOnly, sessions, takeFocus } = props;
   const host = useRef<HTMLDivElement>(null);
-  const toolbar = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const shown = useRef("");
   const latest = useRef(props);
-  const preview = useRef(new Compartment());
   const naming = useRef(new Compartment());
-  const [formats, setFormats] = useState<Set<Format>>(() => new Set());
   useLayoutEffect(() => { latest.current = props; });
 
   const identity = () => EditorView.contentAttributes.of({
-    "aria-label": `Notes for ${label}`, "aria-keyshortcuts": "Escape Alt+F10",
+    "aria-label": `Markdown for ${label}`, "aria-keyshortcuts": "Escape Control+Shift+M Meta+Shift+M",
     // Read-only documents still need a tab stop for scrolling and links.
     ...readOnly && { tabindex: "0", "aria-readonly": "true" },
   });
@@ -83,6 +63,7 @@ export default function NotesEditor(props: NotesEditorProps) {
   function createState() {
     const extensions = [
       markdown,
+      syntaxHighlighting(classHighlighter),
       EditorState.lineSeparator.of(lineBreak(source)),
       EditorState.readOnly.of(readOnly),
       EditorView.editable.of(!readOnly),
@@ -91,13 +72,11 @@ export default function NotesEditor(props: NotesEditorProps) {
       history(),
       drawSelection(),
       placeholder("Why does this section exist? Add decisions, tradeoffs and links."),
-      preview.current.of(raw ? [] : richPreview),
       naming.current.of(identity()),
       // Pasted line endings follow the document instead of mixing two styles.
       EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),
       Prec.high(keymap.of([
         { key: "Escape", run: () => { latest.current.onExit(); return true; } },
-        { key: "Alt-F10", run: () => { toolbar.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus(); return true; } },
         { key: "Mod-s", preventDefault: true, run: () => { latest.current.onSave(); return true; } },
         { key: "Mod-b", preventDefault: true, run: toggleInline("Bold") },
         { key: "Mod-i", preventDefault: true, run: toggleInline("Italic") },
@@ -131,10 +110,9 @@ export default function NotesEditor(props: NotesEditorProps) {
           return true;
         },
         mousedown(event, editor) {
-          if (event.button || !(readOnly || (mac ? event.metaKey : event.ctrlKey))) return false;
-          const element = (event.target as Element).closest<HTMLElement>(".note-link");
-          if (!element) return false;
-          const target = element.dataset.target ?? linkAt(editor.state, editor.posAtDOM(element, 0) + 1);
+          if (event.button || !(readOnly || event.metaKey || event.ctrlKey)) return false;
+          const pos = editor.posAtCoords({ x: event.clientX, y: event.clientY });
+          const target = pos === null ? undefined : linkAt(editor.state, pos);
           if (!target || !webLink(target)) return false;
           event.preventDefault();
           open(target);
@@ -144,7 +122,6 @@ export default function NotesEditor(props: NotesEditorProps) {
       }),
       EditorView.updateListener.of(update => {
         if (update.docChanged) latest.current.onChange(shown.current, update.state.sliceDoc());
-        if (update.docChanged || update.selectionSet) setFormats(activeFormats(update.state));
       }),
     ];
     return EditorState.create({ doc: source, extensions });
@@ -168,6 +145,7 @@ export default function NotesEditor(props: NotesEditorProps) {
 
   useLayoutEffect(() => {
     const editor = view.current!;
+    if (shown.current === id && editor.state.readOnly === readOnly && editor.state.sliceDoc() === source) return;
     if (shown.current && shown.current !== id) remember(editor);
     shown.current = id;
     const session = sessions.get(id);
@@ -176,12 +154,11 @@ export default function NotesEditor(props: NotesEditorProps) {
     const current = session && session.state.sliceDoc() === source && session.state.readOnly === readOnly;
     editor.setState(current ? session.state : createState());
     editor.scrollDOM.scrollTop = current ? session.top : 0;
-    setFormats(activeFormats(editor.state));
-  }, [id]);
+  }, [id, readOnly, source]);
 
   useLayoutEffect(() => {
-    view.current!.dispatch({ effects: [preview.current.reconfigure(raw ? [] : richPreview), naming.current.reconfigure(identity())] });
-  }, [id, raw, label]);
+    view.current!.dispatch({ effects: naming.current.reconfigure(identity()) });
+  }, [id, readOnly, label]);
 
   useLayoutEffect(() => {
     if (!takeFocus.current) return;
@@ -189,24 +166,5 @@ export default function NotesEditor(props: NotesEditorProps) {
     view.current!.focus();
   });
 
-  return <>
-    {!readOnly && <div ref={toolbar} onKeyDown={event => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      view.current?.focus();
-    }}>
-      <Toolbar label="Notes formatting" className="notes-tools" onPointerDown={event => event.preventDefault()}>
-        {tools.map((group, index) => [
-          index > 0 && <ToolbarSeparator key={index} />,
-          ...group.map(([name, Icon, command, keys]) => (
-            <Button key={name} variant="ghost" iconOnly icon={<Icon />} aria-label={name} pressed={formats.has(name)}
-              title={keys ? `${name} (${mac ? "⌘" : "Ctrl"} ${keys})` : name}
-              onClick={() => { command(view.current!); view.current!.focus(); }} />
-          )),
-        ])}
-      </Toolbar>
-    </div>}
-    <div ref={host} className="notes-doc" data-raw={raw || undefined} />
-  </>;
+  return <div ref={host} className="notes-doc" data-raw />;
 }

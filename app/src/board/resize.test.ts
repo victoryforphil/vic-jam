@@ -8,6 +8,7 @@ import { resizeEdits } from "./sections.ts";
 
 const base = { id: "item", label: "Item", x: 40, y: 90, width: 240, height: 160 };
 const photo = { ...base, type: "image", assetId: "a".repeat(64) } as const;
+const drawing = { ...base, type: "drawing", drawingId: "sketch" } as const;
 const path: BoardNode = { ...base, type: "path", path: { points: [{ x: 0, y: 0, out: { x: 0.5, y: 0.25 } }, { x: 1, y: 1 }] } };
 const link = { ...base, type: "link", label: "https://example.com" } as const;
 const cases: [BoardNode, number, number, number, number][] = [
@@ -45,13 +46,13 @@ for (const corner of corners) {
       assert.deepEqual(resized(clamped, { x: -100 * dx, y: -100 * dy }, corner),
         { x: clamped.x, y: clamped.y, width: minW, height: minH });
     }
-    for (const node of [photo, { ...photo, framed: true as const }]) {
+    for (const node of [photo, { ...photo, framed: true as const }, drawing]) {
       const box = bounds(node);
       const next = { ...node, ...resized(node, { x: box.width / 2 * dx, y: box.height / 2 * dy }, corner) };
       assert.deepEqual([next.width, next.height], [360, 240]);
       assertAnchor(node, next, corner);
       const clamped = { ...node, ...resized(node, { x: -500 * dx, y: -400 * dy }, corner) };
-      assert.deepEqual([clamped.width, clamped.height], [72, 48]);
+      assert.deepEqual([clamped.width, clamped.height], node.type === "drawing" ? [8, 16 / 3] : [72, 48]);
       assertAnchor(node, clamped, corner);
     }
   });

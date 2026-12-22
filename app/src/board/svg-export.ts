@@ -1,5 +1,6 @@
 import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts";
 import { pathMarkup } from "./paths.ts";
+import { drawingMarkup } from "./custom-drawings.ts";
 import { yarnSvg } from "./yarn.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { imageId, pngSize } from "./image-data.ts";
@@ -165,6 +166,7 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const byId = new Map(board.nodes.map(node => [node.id, node]));
   const section = sectionId === undefined ? undefined : byId.get(sectionId);
   const depths = sectionDepths(board.nodes);
+  const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing]));
   const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let left = bounds.x, top = bounds.y, right = left + bounds.width, bottom = top + bounds.height;
   function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string) {
@@ -200,6 +202,10 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     if (node.type === "image" && assetId) {
       if (!images.has(assetId)) images.set(assetId, await embeddedPng(assetId));
       content = picture(node, images.get(assetId)!);
+    } else if (node.type === "drawing") {
+      const drawing = drawings.get(node.drawingId!);
+      if (!drawing) throw new Error("Missing custom drawing for SVG export.");
+      content = `<svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="0 0 ${drawing.width} ${drawing.height}" stroke-linecap="round">${drawingMarkup(drawing, svgLabel)}</svg>`;
     } else {
       const fill = /^#[a-f\d]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
       content = outline(node, fill, depth);

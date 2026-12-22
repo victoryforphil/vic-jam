@@ -82,7 +82,7 @@ A `symbol` node requires `symbol`, the permanent ID of an asset in the [shape li
   "x": 0, "y": 0, "width": 168, "height": 96 }
 ```
 
-An ID is up to 64 lowercase letters, digits and hyphens. Readers must accept and keep IDs they do not know. Vic Jam draws those as a dashed box holding the label, or the ID when the label is empty. Boards never contain artwork.
+An ID is up to 64 lowercase letters, digits and hyphens. Readers must accept and keep IDs they do not know. Vic Jam draws those as a dashed box holding the label, or the ID when the label is empty. Symbol nodes reference bundled artwork rather than embedding it.
 
 Connectors meet the asset's own anchor on each side, or the side midpoint for an unknown ID. Yarn pins stay fractions of the node's box. Rectangle, ellipse and decision remain `box`, `ellipse` and `diamond`. Older strict readers reject symbol nodes.
 
@@ -95,6 +95,14 @@ Optional `stroke` is a six-digit hex color; omit it for the default outline. The
 ## Groups
 
 Nodes with the same optional `groupId` are selected and moved together. Membership is flat and independent of `parentId` and paint order. Group and ungroup change only `groupId`, not the nodes or their connectors. Edges are not group members. If a member is deleted, the remaining nodes keep their IDs and membership. Older strict readers reject `groupId` and Pen paths.
+
+## Custom drawings and picker state
+
+A `drawing` node references `drawingId` in the board’s optional `customDrawings` array. Each definition has a stable `id`, a `name`, a local frame (`width`, `height`), ordered vector `parts`, and a self-contained `svg`. Saving snapshots the artwork, not the source node IDs. Instances can move and resize independently; renaming the definition does not change their IDs or links. Groups capture paths and other vector shapes in paint order, not attached connectors, sections, images, or link cards. Shape labels become plain SVG text with no styling or link targets carried from the board.
+
+The shared board validator checks the numeric boxes, Pen geometry and paint values, then regenerates the SVG and requires an exact match. Never treat that field as a generic SVG import. The renderer emits only fixed SVG elements, validated geometry and paint, escaped text and bundled artwork. Changing the generator or referenced bundled art requires preserving or migrating existing snapshots. Invalid files leave the active board untouched. The same validation applies to browser, desktop and hosted snapshots.
+
+Optional `shapePicker` stores `recents` and `faves` as unique keys within this document. Built-ins use library IDs, custom drawings use `drawing:<id>`. Canvas placement adds or promotes an entry in `recents` in the same edit as the node; the list is capped at 20. Both the picker and the canvas menu read that order. Opening or arming a picker item, renaming a drawing, and toggling a star do not affect recency. Older files omit both optional fields and open unchanged.
 
 ### Yarn
 

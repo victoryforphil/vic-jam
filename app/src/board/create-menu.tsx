@@ -11,11 +11,11 @@ export type CreateEntry = {
   action: string;
   icon: ReactNode;
   /** Drawn in board coordinates while this action is focused. */
-  ghost: ReactNode;
+  ghost?: ReactNode;
   run: () => void;
 };
-/** The first entry is the default. Add a category or an entry to extend the menu. */
-export type CreateCategory = { id: string; label: string; entries: CreateEntry[] };
+/** Repeat the last entry by default; browse categories use their own icon and always open. */
+export type CreateCategory = { id: string; label: string; entries: CreateEntry[]; browse?: ReactNode };
 export type Create = { categories: CreateCategory[]; preview: (entry?: CreateEntry) => void };
 
 const delay = 120;
@@ -43,7 +43,7 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
   const pointer = useRef<Point>({ x: 0, y: 0 });
   const focus = useRef<string>(undefined);
   const remembered = (category: CreateCategory) =>
-    category.entries.find(entry => entry.id === last[category.id]) ?? category.entries[0];
+    (!category.browse && category.entries.find(entry => entry.id === last[category.id])) || category.entries[0];
   const current = create.categories.find(category => category.id === (drilled ?? open));
 
   function show(entry?: CreateEntry) {
@@ -55,8 +55,13 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
 
   function enter(category: CreateCategory) {
     cancel();
-    focus.current = `[data-entry="${remembered(category).id}"]`;
-    if (matchMedia("(pointer: coarse)").matches || innerWidth < 520) setDrilled(category.id);
+    const drill = matchMedia("(pointer: coarse)").matches || innerWidth < 520;
+    if (!drill && open === category.id && flyout.current) {
+      flyout.current.querySelector("button")?.focus();
+      return;
+    }
+    focus.current = `[data-entry="${CSS.escape(remembered(category).id)}"]`;
+    if (drill) setDrilled(category.id);
     else setOpen(category.id);
   }
 
@@ -122,7 +127,7 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
 
   const entries = (category: CreateCategory) => category.entries.map(entry => (
     <Button key={entry.id} data-entry={entry.id} role="menuitem" tabIndex={-1} variant="ghost" icon={entry.icon}
-      aria-label={entry.action + (entry === remembered(category) ? ", last used" : "")}
+      aria-label={entry.action + (!category.browse && entry === remembered(category) ? ", last used" : "")}
       onFocus={() => show(entry)} onPointerEnter={() => { cancel(); show(entry); }}
       onKeyDown={event => {
         if (event.key !== "ArrowLeft") return;
@@ -131,7 +136,7 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
         leave(category);
       }}
       onClick={() => { close(); entry.run(); }}>
-      {entry.label}{entry === remembered(category) && <span aria-hidden="true">•</span>}
+      {entry.label}{!category.browse && entry === remembered(category) && <span aria-hidden="true">•</span>}
     </Button>
   ));
   const footer = <p className="create-footer" aria-hidden="true" data-idle={active ? undefined : ""}>{active?.action}<span>↵</span></p>;
@@ -153,19 +158,21 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
         return (
           <div key={category.id} className="create-row" role="none" data-open={open === category.id ? "" : undefined}
             onPointerMove={event => aim(event, category.id)}>
-            <Button data-category={category.id} role="menuitem" tabIndex={-1} variant="ghost" icon={entry.icon}
+            <Button data-category={category.id} role="menuitem" tabIndex={-1} variant="ghost" icon={category.browse ?? entry.icon}
               aria-haspopup="menu" aria-expanded={open === category.id}
-              aria-label={`${category.label}, ${entry.action[0].toLowerCase() + entry.action.slice(1)}, has submenu`}
-              onFocus={() => { show(entry); if (open !== category.id) setOpen(undefined); }}
-              onPointerEnter={() => show(entry)}
+              aria-label={category.browse ? category.label : `${category.label}, ${entry.action[0].toLowerCase() + entry.action.slice(1)}, has submenu`}
+              onFocus={() => { show(category.browse ? undefined : entry); if (open !== category.id) setOpen(undefined); }}
+              onPointerEnter={() => show(category.browse ? undefined : entry)}
               onKeyDown={event => {
                 if (event.key !== "ArrowRight") return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (open === category.id) flyout.current?.querySelector("button")?.focus();
-                else enter(category);
+                enter(category);
               }}
-              onClick={() => { close(); entry.run(); }}>
+              onClick={() => {
+                if (category.browse) enter(category);
+                else { close(); entry.run(); }
+              }}>
               {category.label}
             </Button>
             <button type="button" className="create-arrow" tabIndex={-1} role="menuitem" aria-haspopup="menu"
