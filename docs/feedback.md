@@ -12,5 +12,10 @@ Append dated entries with stable IDs, the observed context, user intent and trac
 | F02 | Investigate the fit of Instrument UI, use it more broadly wherever it fits and explain gaps. | [#32 Instrument UI](https://github.com/victoryforphil/vic-jam/issues/32) |
 | F03 | Give right-click useful actions for the current canvas context. Keep normal text editing where appropriate. | [#33 Context menus](https://github.com/victoryforphil/vic-jam/issues/33) |
 | F04 | Support dark mode. | [#34 Dark appearance](https://github.com/victoryforphil/vic-jam/issues/34) |
+| F05 | “make sure all text elements get the similar rich formatting.” Include standalone text, shapes, cards, section titles and connector labels. Align with section notes where appropriate. | [#37 Rich formatting](https://github.com/victoryforphil/vic-jam/issues/37) |
 
-All four are in the active backlog after [#3, the shared editor](https://github.com/victoryforphil/vic-jam/issues/3). They can proceed independently once that surface lands. Coordinate overlapping toolbar and theme work before editing shared files.
+### 2026-12-21 · F02 decision after trying the comparison
+
+The user chose Instrument UI going forward. This supersedes the exploratory wording in F02. Finish the in-flight batch and land the current board baseline. Pause unrelated pickups for [one coordinated migration](https://github.com/victoryforphil/vic-jam/issues/32), then resume the queue after review, testing and merge. Keep existing boards usable throughout. Formatting must travel with the JSON.
+
+The approved reference has dark controls, a light dotted canvas, a top file bar, shared shape and connector formatting, floating drawing and zoom tools, and a bottom status bar. Full dark mode remains a separate request.
