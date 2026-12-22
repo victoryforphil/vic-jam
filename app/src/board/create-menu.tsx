@@ -68,7 +68,7 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
   }
 
   // Wait longer while the pointer travels toward the open flyout.
-  function aim(event: React.PointerEvent, next?: string) {
+  function aim(event: React.PointerEvent | PointerEvent, next?: string) {
     if (event.pointerType !== "mouse") return;
     const at = { x: event.clientX, y: event.clientY }, from = pointer.current;
     pointer.current = at;
@@ -77,8 +77,34 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
     const box = flyout.current?.getBoundingClientRect();
     const edge = box && (box.left >= from.x ? box.left : box.right);
     const toward = box && inside(at, from, { x: edge!, y: box.top - 8 }, { x: edge!, y: box.bottom + 8 });
-    timer.current = window.setTimeout(() => setOpen(next), toward ? 320 : delay);
+    timer.current = window.setTimeout(() => {
+      setOpen(next);
+      if (!next) show();
+    }, toward ? 320 : delay);
   }
+
+  // The rest of the menu dismisses the flyout and its preview.
+  useEffect(() => {
+    const menu = root.current!.parentElement!;
+    const outside = (event: Event) => !root.current!.contains(event.target as Node);
+    function move(event: PointerEvent) {
+      if (!outside(event)) return;
+      if (open) aim(event);
+      else if (active) show();
+    }
+    function focused(event: FocusEvent) {
+      if (!outside(event)) return;
+      cancel();
+      setOpen(undefined);
+      show();
+    }
+    menu.addEventListener("pointermove", move);
+    menu.addEventListener("focusin", focused);
+    return () => {
+      menu.removeEventListener("pointermove", move);
+      menu.removeEventListener("focusin", focused);
+    };
+  });
 
   useLayoutEffect(() => {
     const panel = flyout.current;
@@ -108,7 +134,7 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
       {entry.label}{entry === remembered(category) && <span aria-hidden="true">•</span>}
     </Button>
   ));
-  const footer = active && <p className="create-footer" aria-hidden="true">{active.action}<span>↵</span></p>;
+  const footer = <p className="create-footer" aria-hidden="true" data-idle={active ? undefined : ""}>{active?.action}<span>↵</span></p>;
 
   if (drilled && current) return (
     <div ref={root} className="create-section" role="group" aria-label={current.label}>

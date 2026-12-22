@@ -30,3 +30,4 @@
 /* Library art is filled by default. Menu icons and ghosts are outlines. */
 .create-section .iu-button svg, .create-ghost svg { fill: none; stroke: currentColor }
 .create-section .iu-button svg { stroke-width: 1.75 }
+.create-footer[data-idle] { visibility: hidden }
