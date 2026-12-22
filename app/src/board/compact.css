@@ -9,7 +9,6 @@
   box-shadow:0 2px 4px #1112,0 6px 18px #1111;
 }
 .jam[data-layout="compact"] .brand { margin:0 4px 0 7px; gap:6px; font-size:14px }
-.jam[data-layout="compact"] .brand svg { width:18px }
 .jam[data-layout="compact"] .filebar input {
   width:clamp(155px,18vw,240px);
   flex:0 1 auto;

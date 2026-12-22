@@ -29,14 +29,6 @@
   font-weight: 600;
 }
 
-.deck-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--iu-line-edge);
-}
-
 .deck-spacer { flex: 1; min-width: 0; }
 .deck-anns { gap: var(--iu-space-2); }
 

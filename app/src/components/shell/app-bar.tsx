@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
-import { Activity, Menu, Moon, Pause, Play, RotateCw, Settings, Sun } from "lucide-react";
+import { Menu, Moon, Pause, Play, RotateCw, Settings, Sun } from "lucide-react";
 import type { LinkState, Quality } from "../../shell-state";
+import { AppMark } from "../app-mark";
 import { Annunciator } from "../instrument/annunciator";
 import { Button } from "../instrument/button";
 import { Clock } from "../instrument/clock";
@@ -51,7 +52,7 @@ export function AppBar({ views, view, onView, link, quality, now, paused, canPau
           canPause={canPause} onPause={onPause} onRefresh={onRefresh} close={closeMenu} />}
       </div>}
       <div className="deck-brand">
-        <span className="deck-brand-mark"><Activity size={14} aria-hidden="true" /></span>
+        <AppMark surface="dark" />
         <span className="deck-brand-name">Vic Jam</span>
       </div>
       {!narrow && <nav className="deck-views" aria-label="Views">
