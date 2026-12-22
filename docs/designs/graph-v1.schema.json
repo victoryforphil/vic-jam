@@ -48,6 +48,26 @@
         "y": { "type": "number", "minimum": 0, "maximum": 1 }
       }
     },
+    "pathHandle": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "path": {
+      "type": "object", "additionalProperties": false, "required": ["points"],
+      "properties": {
+        "closed": { "const": true },
+        "points": {
+          "type": "array", "minItems": 2, "maxItems": 2000,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" }, "y": { "type": "number" },
+              "in": { "$ref": "#/definitions/pathHandle" }, "out": { "$ref": "#/definitions/pathHandle" }
+            }
+          }
+        }
+      }
+    },
     "side": { "enum": ["top", "bottom", "left", "right"] },
     "runs": {
       "type": "array", "minItems": 1,
@@ -70,19 +90,25 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
         "label": { "type": "string" }, "runs": { "$ref": "#/definitions/runs" },
         "assetId": { "$ref": "#/definitions/assetId" },
         "symbol": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+        "path": { "$ref": "#/definitions/path" },
+        "groupId": { "$ref": "#/definitions/id" },
         "symbolName": { "type": ["string", "null"] }
       },
       "allOf": [{
         "if": { "properties": { "type": { "const": "symbol" } } },
         "then": { "required": ["symbol", "symbolName"] },
         "else": { "properties": { "symbol": false, "symbolName": false } }
+      }, {
+        "if": { "properties": { "type": { "const": "path" } } },
+        "then": { "required": ["path"] },
+        "else": { "properties": { "path": false } }
       }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },

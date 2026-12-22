@@ -86,3 +86,7 @@ Make multi-select feel like a normal canvas gesture: drag from empty space, use 
 ### 2026-12-21 · F18 shape library
 
 The user wants shape search to feel like FigJam: familiar tools keep their places and shortcuts, and a searchable library sits beside them. It should be polished and cohesive, use only original artwork, and produce readable SVG, PNG and graph data. [#13 Shape library](https://github.com/victoryforphil/vic-jam/issues/13)
+
+### 2026-12-21 · F19 Custom drawings
+
+Draw precise paths with the canvas Pen and keep them editable after saving and reopening. Group separate paths and shapes without flattening or restacking them. Reusing a drawing from the shape picker is a separate step. Track [#98 Pen](https://github.com/victoryforphil/vic-jam/issues/98), [#96 Groups](https://github.com/victoryforphil/vic-jam/issues/96) and [#99 Reuse drawings](https://github.com/victoryforphil/vic-jam/issues/99).
