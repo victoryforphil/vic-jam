@@ -129,14 +129,14 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
     await route.fulfill({ status: 503 });
   }, { times: 1 });
   await fileAction(page, "Share");
-  await button("Create link").click();
+  await button("Create review link").click();
   await image.locator(".image-progress").waitFor();
   await shot("uploading");
   release();
   await button("Retry upload").waitFor();
   await shot("failed");
   await button("Retry upload").click();
-  await button("Revoke").waitFor();
+  await button("Revoke review link").waitFor();
   const link = await page.evaluate(id => {
     const { viewer } = JSON.parse(localStorage["vic-jam:sharing:" + location.origin + ":" + id]);
     return location.origin + "/#view=" + id + "." + viewer;
@@ -162,7 +162,7 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   await page.getByRole("button", { name: /^Publish revision/ }).click();
   await page.getByText("Update published.").waitFor();
   assert.equal(uploads, 0);
-  await button("Revoke").click();
+  await button("Revoke review link").click();
   await page.getByText(/Link revoked/).waitFor();
   await review.reload();
   await review.getByText(/invalid or revoked/).waitFor();

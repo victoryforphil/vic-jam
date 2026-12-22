@@ -1,5 +1,5 @@
-import { Copy, Eye, Frame, Link2, Link2Off, LockKeyhole, RefreshCw, Waypoints, X } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { Copy, Eye, Frame, Link2Off, RefreshCw, Waypoints, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
 import { linkCopier } from "./copy-link";
@@ -49,10 +49,27 @@ export function LinkTarget({ target, revision, fitTarget, fitBoard }: {
 
 type Progress = (upload?: ImageUpload) => void;
 
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
 export function SharePanel({ board, section, copyNow, close, save, progress }: {
   board: Board; section?: BoardNode; copyNow: boolean; close: () => void; save: () => void; progress: Progress;
 }) {
   const desktop = isTauri() && !(import.meta.env.DEV && import.meta.env.VITE_BOARD_SERVICE_ORIGIN === "http://127.0.0.1:8791");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  function dismiss() {
+    dialog.current?.close();
+    close();
+  }
+
   const [session, setSession] = useState(desktop ? "checking" : "web");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
@@ -114,39 +131,43 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
   }
 
   return (
-    <aside className="surface share" aria-label="Sharing" onKeyDown={event => {
-      event.stopPropagation();
-      if (event.key === "Escape") close();
-    }}>
-      <div className="share-row">
-        <LockKeyhole size={16} />
-        <strong>Share for review</strong>
-        <Button autoFocus variant="ghost" aria-label="Close sharing" onClick={close}><X /></Button>
+    <dialog ref={dialog} className="surface share" aria-labelledby="share-heading"
+      onCancel={event => { event.preventDefault(); dismiss(); }}
+      onKeyDown={event => event.stopPropagation()}
+      onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
+      onClick={event => {
+        if (pressedBackdrop.current && isBackdrop(event)) dismiss();
+        pressedBackdrop.current = false;
+      }}>
+      <header className="share-header share-row">
+        <h2 id="share-heading">Share</h2>
+        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close sharing" onClick={dismiss} />
+      </header>
+      <div className="share-body">
+        <h3>Review link</h3>
+        {session === "checking" ? <p role="status">Checking session…</p> : desktop && !connected ? <>
+          <p role="status">{waiting ? "Enter this code in your browser within two minutes."
+            : session === "expired" ? "Sharing session ended. Sign in again to manage review links."
+            : "Sign in through your browser to manage review links."}</p>
+          {code && <input className="pair-code" aria-label="Pairing code" readOnly value={code}
+            onFocus={event => event.currentTarget.select()} />}
+          {waiting
+            ? <Button onClick={disconnect}>Cancel</Button>
+            : <Button variant="primary" onClick={signIn}>{session === "expired" || error ? "Sign in again" : "Sign in"}</Button>}
+          {error && <p role="alert">{error}</p>}
+        </> : <>
+          <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? session : undefined} />
+          {connected && <div className="share-file share-row">
+            <span role="status">{session === localOrigin ? "Local session" : "Desktop connected"}</span>
+            <Button variant="ghost" onClick={disconnect}>Sign out</Button>
+          </div>}
+        </>}
+        <div className="share-file share-row">
+          <span>{board.nodes.some(node => node.assetId) ? "JSON excludes images" : "Editable JSON"}</span>
+          <Button variant="ghost" onClick={() => { dismiss(); save(); }}>Save a copy</Button>
+        </div>
       </div>
-      {section && <p className="share-row share-section"><Frame size={16} /> <strong>{section.label || "Section"}</strong></p>}
-      {session === "checking" ? <p role="status">Checking session…</p> : desktop && !connected ? <>
-        <p role="status">{waiting ? "Waiting for your browser. Enter this code within two minutes:"
-          : session === "expired" ? "Sharing session ended. Sign in again to manage links."
-          : "Sign in through your browser to create or manage a review link."}</p>
-        {code && <input className="pair-code" aria-label="Pairing code" readOnly value={code}
-          onFocus={event => event.target.select()} />}
-        <p>Signing in never publishes edits. Drawing and JSON files work without signing in.</p>
-        {waiting
-          ? <Button onClick={disconnect}>Cancel</Button>
-          : <Button variant="primary" onClick={signIn}>{session === "expired" || error ? "Sign in again" : "Sign in"}</Button>}
-        {error && <p role="alert">{error}</p>}
-      </> : <>
-        <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? session : undefined} />
-        {connected && <div className="share-file">
-          <span role="status">{session === localOrigin ? "Local session" : "Desktop connected"}</span>
-          <Button variant="ghost" onClick={disconnect}>Sign out</Button>
-        </div>}
-      </>}
-      <div className="share-file">
-        <span>{board.nodes.some(node => node.assetId) ? "JSON excludes image data" : "Editable JSON"}</span>
-        <Button variant="ghost" onClick={() => { close(); save(); }}>Save a copy</Button>
-      </div>
-    </aside>
+    </dialog>
   );
 }
 
@@ -169,7 +190,6 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [fallback, setFallback] = useState("");
-  const [copied, setCopied] = useState<"board" | "section">("board");
   const [copier] = useState(() => linkCopier(url => navigator.clipboard.writeText(url)));
   const turn = useRef(0);
 
@@ -180,7 +200,6 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
     setMessage("");
     setError("");
     setFallback("");
-    setCopied("board");
     try {
       const next = await action();
       if (current !== turn.current) return;
@@ -207,80 +226,52 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
     };
   }, [board.id, origin]);
 
-  // Copies and feedback belong to the section they named. Focus can select another while Share is open.
-  useEffect(() => () => {
-    copier.cancel();
-    setMessage("");
-    setFallback("");
-  }, [section?.id]);
-
   async function copy(url: string | Promise<string | undefined>, kind: "board" | "section") {
+    setMessage("");
     setFallback("");
     const result = await copier.copy(url);
     if (!result) return;
-    setCopied(kind);
-    setMessage(!result.ok ? "Select and copy the link below."
-      : kind === "section" ? "Section link copied." : "Board link copied.");
+    setMessage(!result.ok ? "Copy the review link from this field."
+      : kind === "section" ? "Section review link copied." : "Review link copied.");
     setFallback(result.ok ? "" : result.url);
   }
 
   const blank = !board.nodes.length && !board.revision;
   const changed = published && published.revision !== board.revision;
   const linkable = published && section && published.sections.includes(section.id);
-  const feedback = <>
-    {(message || busy) && <p role="status">{busy ? upload?.state === "uploading" ? "Uploading image…" : "Checking sharing…" : message}</p>}
-    {fallback && (
-      <input key={fallback} aria-label="Review link" readOnly autoFocus onFocus={event => event.target.select()} value={fallback} />
-    )}
-  </>;
   return (
     <>
-      {section && (published || !busy && !error) && <div className="share-target">
-        <p>
-          {linkable ? "The link opens at this section. Reviewers can still see the whole board."
-            : published ? `This section isn’t in revision ${published.revision}. Publish revision ${board.revision} to link to it.`
-            : "Create a read-only link to the board first. Then copy one that opens at this section."}
-        </p>
-        {linkable && <Button autoFocus variant="primary" disabled={busy} onClick={() => copy(sectionLink(published.url, section.id), "section")}>
-          <Copy /> Copy link to section
-        </Button>}
-        {copied === "section" && feedback}
-      </div>}
-      {published && <p className="share-row"><Link2 size={17} /> Read-only link</p>}
       <p>
-        {origin === mainOrigin || location.origin === mainOrigin
-          ? `Site access is owner-only. ${published ? "This link shows revision " + published.revision : "Create a read-only link to revision " + board.revision}.`
-          : published
-            ? "Anyone with site access and this link can view revision " + published.revision + "."
-            : "Only you can edit. Create a link to let anyone with site access view revision " + board.revision + "."}
-        {" "}Edits stay local until you publish updates.{board.nodes.some(node => node.notes) && " Section notes are included."}
+        Anyone with site access and the link can view revision {published?.revision ?? board.revision}. They can’t edit.
+        {board.nodes.some(node => node.notes) && " Includes section notes."}
       </p>
-      {!published && blank && <p>Add a shape or name the board first.</p>}
+      {(origin === mainOrigin || location.origin === mainOrigin) && <p>Site access is owner-only.</p>}
       {published && !published.url.startsWith("https:") && <p>Local link · works on this computer only.</p>}
+      {!published && blank && <p>Add a shape or name the board first.</p>}
       <div className="share-actions">
         {(!published || changed) && (
-          <Button variant={linkable ? "ghost" : "primary"} disabled={busy || blank} onClick={() =>
+          <Button variant="primary" disabled={busy || blank} onClick={() =>
             void run(() => access().publish(board, published, setUpload), published ? "Update published." : "Link ready.")
           }>
-            {upload?.state === "failed" ? "Retry upload" : !published ? "Create link" : "Publish revision " + board.revision}
+            {upload?.state === "failed" ? "Retry upload" : !published ? "Create review link" : "Publish revision " + board.revision}
           </Button>
         )}
-        {published && (
-          <>
-            <Button variant={changed || linkable ? "ghost" : "primary"} disabled={busy}
-              onClick={() => copy(published.url, "board")}>
-              <Copy /> {section ? "Copy board link" : "Copy link"}
-            </Button>
-            <Button variant="ghost" disabled={busy} onClick={() => void run(async () => {
-              await access().revoke();
-              return null;
-            }, "Link revoked, along with its section links. Previously opened copies may remain visible.")}>
-              <Link2Off /> Revoke
-            </Button>
-          </>
-        )}
+        {published && <Button variant={changed ? "ghost" : "primary"} disabled={busy} icon={<Copy />}
+          onClick={() => copy(published.url, "board")}>Copy review link</Button>}
       </div>
-      {copied === "board" && feedback}
+      {section && <div className="share-target">
+        <h4 className="share-row"><Frame size={16} aria-hidden="true" /><span>{section.label || "Section"}</span></h4>
+        <p>Section links open here, but reviewers can still see the whole board.</p>
+        {linkable ? <Button variant="secondary" disabled={busy} icon={<Copy />}
+          onClick={() => copy(sectionLink(published.url, section.id), "section")}>Copy section review link</Button>
+          : published && <p>Publish revision {board.revision} to link to this section.</p>}
+      </div>}
+      {published && <Button variant="ghost" disabled={busy} icon={<Link2Off />} onClick={() => void run(async () => {
+        await access().revoke();
+        return null;
+      }, "Link revoked, including section links. Already-open copies may stay visible.")}>Revoke review link</Button>}
+      {(message || busy) && <p role="status">{busy ? upload?.state === "uploading" ? "Uploading image…" : "Checking sharing…" : message}</p>}
+      {fallback && <input aria-label="Review link URL" readOnly onFocus={event => event.currentTarget.select()} value={fallback} />}
       {error && <p role="alert">{error}</p>}
     </>
   );
