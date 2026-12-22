@@ -29,7 +29,9 @@ Check the returned terminal handle, prompt delivery, model and effort. Record th
 
 ## Dock the workspace
 
-Keep OMP in the largest pane. Use `terminal split` to dock an action shell beside it, then split the smaller pane for background jobs, a dev server or a browser as needed. For example, split left/right, then top/bottom inside the right pane. Use `tab create --split right` for a docked browser. Avoid a separate tab per command.
+Prefer two agent conversations stacked vertically in the left column, with the console above the browser in the right column. Give the primary conversation the most space. Use `terminal split --direction vertical` for columns and `--direction horizontal` for stacked terminals. Dock the browser below the console with `tab create --split down`. Split the console into progressively smaller panes for actions, background jobs or dev servers as needed.
+
+When ORCA keeps worktree layouts separate, leave each interactive agent in its own worktree. Label a read-only view of another worker **Live status mirror** with its issue and worktree. Use the original conversation or `orchestration send` to reach that worker. Never launch a duplicate agent to fill a pane.
 
 Verify with `terminal list --worktree current --include-visual-layouts --json`. Match handles to the intended worktree and inspect the split tree and visible pane sizes. Check the browser page and server URL together. Correct misplaced panes before reporting the layout ready.
 
