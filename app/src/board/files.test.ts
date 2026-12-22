@@ -129,3 +129,88 @@ test("blocked storage does not block opening or exporting a file", async () => {
   await assert.rejects(files.save(copy), /Storage disabled/);
   assert.equal(JSON.parse(files.serialize(copy)).id, copy.id);
 });
+
+test("drafts reopen by identity after New, import and restart, including duplicate titles", async () => {
+  const store = new Local();
+  const files = createBoardFiles(validate, store);
+  await files.save(board);
+  const second = { ...board, id: "second" };
+  await files.save(second);
+  const imported = await files.open(new File([files.serialize(board)], "import.json"));
+  await files.save(imported);
+  const restart = createBoardFiles(validate, store);
+  assert.equal(restart.load()?.id, imported.id);
+  const drafts = await restart.drafts();
+  assert.equal(drafts.length, 3);
+  assert.equal(new Set(drafts.map(draft => draft.number)).size, 3);
+  assert.ok(drafts.every(draft => draft.title === board.title));
+  assert.deepEqual(await restart.activate(board.id), board);
+  assert.deepEqual(restart.load(), board);
+  await restart.save(edit);
+  assert.deepEqual(restart.load(), edit);
+  assert.deepEqual(restart.load(second.id), second);
+  assert.deepEqual(restart.load(imported.id), imported);
+  assert.equal((await restart.drafts()).length, 3);
+});
+
+test("migrates legacy keys once without reading unrelated values, grants or previous revisions", async () => {
+  const store = new Local();
+  store.setItem("vic-jam:board:" + board.id, JSON.stringify(board));
+  store.setItem("vic-jam:sharing:local:" + board.id, "private grant");
+  store.setItem("vic-jam:previous:" + board.id, "previous");
+  store.setItem("other:vic-jam:board:demo", "unrelated");
+  let scans = 0;
+  const files = createBoardFiles(validate, {
+    length: store.data.size,
+    key(i) { scans++; return [...store.data.keys()][i] ?? null; },
+    getItem(key) {
+      if (key !== "vic-jam:drafts:v1" && key !== "vic-jam:board:" + board.id) {
+        assert.fail("Unexpected storage read");
+      }
+      return store.getItem(key);
+    },
+    setItem: store.setItem.bind(store),
+  });
+  assert.deepEqual(await files.drafts(), [{ id: board.id, number: 1, title: board.title, revision: 0 }]);
+  await files.drafts();
+  assert.equal(scans, 4);
+});
+
+test("invalid or missing drafts cannot replace the active board, even after listing", async () => {
+  const store = new Local();
+  const files = createBoardFiles(validate, store);
+  await files.save(board);
+  await files.save({ ...board, id: "active" });
+  const key = "vic-jam:board:" + board.id;
+  for (const bad of ["{", JSON.stringify({ ...board, id: "wrong" }), null]) {
+    if (bad === null) store.data.delete(key);
+    else store.setItem(key, bad);
+    const row = (await files.drafts()).find(draft => draft.id === board.id);
+    assert.equal(row?.revision, null);
+    await assert.rejects(files.activate(board.id));
+    assert.equal(store.getItem(key), bad);
+    assert.equal(files.load()?.id, "active");
+  }
+});
+
+test("opening the list in a stale tab cannot authorize an overwrite", async () => {
+  const store = new Local();
+  const first = createBoardFiles(validate, store);
+  const stale = createBoardFiles(validate, store);
+  await first.save(board);
+  assert.deepEqual(stale.load(), board);
+  await first.save(edit);
+  assert.equal((await stale.drafts())[0].revision, 1);
+  await assert.rejects(stale.save({ ...board, revision: 2 }), /another tab/);
+  assert.deepEqual(first.load(), edit);
+});
+
+test("a failed last-board pointer write keeps the previous selection", async () => {
+  const store = new Local();
+  const files = createBoardFiles(validate, store);
+  await files.save(board);
+  await files.save({ ...board, id: "second" });
+  store.rejectKey = "vic-jam:last-board";
+  await assert.rejects(files.activate(board.id), /Storage full/);
+  assert.equal(files.load()?.id, "second");
+});

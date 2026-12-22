@@ -1,7 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
-type StorageAccess = Pick<Storage, "getItem" | "setItem">;
+type StorageAccess = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length">>;
+export type Draft = { id: string; number: number; title: string; revision: number | null };
+const DRAFTS = "vic-jam:drafts:v1";
 const LAST = "vic-jam:last-board";
 const CURRENT = "vic-jam:board:";
 const PREVIOUS = "vic-jam:previous:";
@@ -65,14 +67,69 @@ export function createBoardFiles<T extends Document>(
     return text;
   }
 
-  function read(prefix: string, id = local().getItem(LAST)) {
-    if (!id) return null;
+  function snapshot(prefix: string, id: string) {
     const raw = local().getItem(prefix + id);
     if (raw === null) return null;
     const board = parse(raw);
     if (board.id !== id) throw new Error("Local board ID mismatch. Open a saved copy.");
-    if (prefix === CURRENT) seen.set(id, raw);
-    return board;
+    return { board, raw };
+  }
+
+  function read(prefix: string, id = local().getItem(LAST)) {
+    if (!id) return null;
+    const entry = snapshot(prefix, id);
+    if (entry && prefix === CURRENT) seen.set(id, entry.raw);
+    return entry?.board ?? null;
+  }
+
+  // The index, last-board pointer and competing saves must use the same lock.
+  async function locked<R>(action: () => R): Promise<R> {
+    const locks = globalThis.window?.navigator.locks;
+    return locks ? await locks.request(DRAFTS, action) : action();
+  }
+
+  function draftIds(store: StorageAccess) {
+    const index = store.getItem(DRAFTS);
+    if (index !== null) {
+      const ids: unknown = JSON.parse(index);
+      if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id.length > 0)) {
+        throw new Error("The local draft list is unreadable.");
+      }
+      return ids as string[];
+    }
+    // One-time migration. Older builds saved no index. Inspect only key names
+    // and never read values outside the exact current-board namespace.
+    const ids: string[] = [];
+    for (let i = 0; i < (store.length ?? 0); i++) {
+      const key = store.key?.(i);
+      if (key?.startsWith(CURRENT) && key.length > CURRENT.length) ids.push(key.slice(CURRENT.length));
+    }
+    store.setItem(DRAFTS, JSON.stringify(ids));
+    return ids;
+  }
+
+  function drafts() {
+    return locked(() => draftIds(local()).map((id, index): Draft => {
+      const number = index + 1;
+      try {
+        // Listing a newer version must never advance this tab's write baseline.
+        const entry = snapshot(CURRENT, id);
+        if (entry) return { id, number, title: entry.board.title, revision: entry.board.revision };
+      } catch {
+        // Keep unreadable bytes intact. Do not surface payloads or parser errors.
+      }
+      return { id, number, title: "Unavailable draft", revision: null };
+    }).reverse());
+  }
+
+  function activate(id: string) {
+    return locked(() => {
+      const entry = snapshot(CURRENT, id);
+      if (!entry) throw new Error("Draft unavailable.");
+      local().setItem(LAST, id);
+      seen.set(id, entry.raw);
+      return entry.board;
+    });
   }
 
   async function save(board: T) {
@@ -80,7 +137,7 @@ export function createBoardFiles<T extends Document>(
     const { id } = board;
     const key = CURRENT + id;
 
-    function commit() {
+    await locked(() => {
       const store = local();
       const current = store.getItem(key);
       if (current !== raw) {
@@ -96,13 +153,10 @@ export function createBoardFiles<T extends Document>(
         store.setItem(key, raw);
       }
       seen.set(id, raw);
+      const ids = draftIds(store);
+      if (!ids.includes(id)) store.setItem(DRAFTS, JSON.stringify([...ids, id]));
       if (store.getItem(LAST) !== id) store.setItem(LAST, id);
-    }
-
-    // Web Locks serialize the compare and write across same-origin tabs.
-    const locks = globalThis.window?.navigator.locks;
-    if (locks) await locks.request(key, commit);
-    else commit();
+    });
   }
 
   function importText(text: string) {
@@ -136,7 +190,7 @@ export function createBoardFiles<T extends Document>(
   return {
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
-    save, open, pick, serialize,
+    drafts, activate, save, open, pick, serialize,
     download: (board: T) => downloadJson(fileName(board.title), serialize(board)),
   };
 }
