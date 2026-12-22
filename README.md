@@ -10,7 +10,11 @@ Press **X** for a bent connector or **L** for a straight one. Drag between shape
 
 Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
 
-**Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Drafts** beside **Open** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
+Paste a PNG or JPEG on the canvas with **Ctrl/⌘+V**. Drag the image to move it or drag a corner to resize without stretching. Images stay local until you publish. Use **Share** for reviewers: a link includes images, while **Save** writes editable JSON with references that need the original profile’s image storage. Clearing site data removes local images.
+
+[Selected image](docs/verification/image-selected.png) · [Desktop](docs/verification/image-tauri.png) · [Review link](docs/verification/image-review.png)
+
+Open saved JSON with **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Choose **Drafts** beside **Open** to return to an earlier board with its original identity and review link. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 

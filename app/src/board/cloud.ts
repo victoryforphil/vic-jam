@@ -18,6 +18,16 @@ export class BoardServiceError extends Error {
   }
 }
 
+// Only the paired desktop relay is text-only. The board document never carries this payload.
+async function encodeImage(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
+}
+
 // The origin is deployment configuration. Never take it from a board document or shared link.
 export function boardService(
   origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN || location.origin,
@@ -29,25 +39,35 @@ export function boardService(
     throw new Error("Board service requires an HTTPS or local development origin.");
   }
 
-  async function request(method: string, id: string, token: string, data?: object, path = ""): Promise<Board> {
+  async function send(method: string, id: string, token: string, data?: object, path = "") {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Unsupported cloud board ID.");
     const route = "/api/boards/" + id + path;
-    const body = data ? JSON.stringify(data) : undefined;
-    let response: Response;
+    const body = data instanceof Blob ? data : JSON.stringify(data);
     try {
       if (relay) {
-        response = await relay(JSON.stringify({ method, path: route, token, body }));
-      } else {
-        const headers = new Headers({ Authorization: "Bearer " + token });
-        if (data) headers.set("Content-Type", "application/json");
-        response = await fetch(origin + route, {
-          method, headers, body,
-          signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
-        });
+        const payload = body instanceof Blob ? await encodeImage(body) : body;
+        return await relay(JSON.stringify({ method, path: route, token, body: payload }));
       }
+      const headers = new Headers({ Authorization: "Bearer " + token });
+      if (data) headers.set("Content-Type", data instanceof Blob ? "image/png" : "application/json");
+      return await fetch(origin + route, {
+        method, headers, body,
+        signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
+      });
     } catch {
       throw new BoardServiceError(0, "Board service unreachable. Keep your local copy and retry.");
     }
+  }
+
+  async function image(id: string, token: string, asset: string, blob?: Blob) {
+    if (!/^[a-f0-9]{64}$/.test(asset)) throw new Error("Invalid image ID.");
+    const response = await send(blob ? "PUT" : "GET", id, token, blob, "/images/" + asset);
+    if (!response.ok) throw new BoardServiceError(response.status, "Image unavailable.");
+    return response;
+  }
+
+  async function request(method: string, id: string, token: string, data?: object, path = ""): Promise<Board> {
+    const response = await send(method, id, token, data, path);
     let result;
     try {
       result = await response.json();
@@ -64,6 +84,8 @@ export function boardService(
 
   return {
     origin,
+    uploadImage: (id: string, token: string, asset: string, blob: Blob) => image(id, token, asset, blob),
+    readImage: async (id: string, token: string, asset: string) => (await image(id, token, asset)).blob(),
     allowViewer: (id: string, ownerToken: string, viewerToken: string) =>
       request("PUT", id, ownerToken, { viewerToken }, "/viewer"),
     revokeViewer: (id: string, ownerToken: string) => request("DELETE", id, ownerToken, undefined, "/viewer"),

@@ -1,0 +1,41 @@
+import { useEffect, useState } from "react";
+import { ImageOff } from "lucide-react";
+import { boardService } from "./cloud";
+import { localImage } from "./images";
+import { parseReview, type ImageUpload } from "./sharing";
+import "./board-image.css";
+
+type Props = { asset: string; reviewId?: string; upload?: ImageUpload };
+
+async function load(asset: string, reviewId?: string) {
+  if (!reviewId) return localImage(asset);
+  const grant = parseReview(location.hash);
+  if (grant?.id !== reviewId) throw new Error("Invalid review link.");
+  return boardService().readImage(reviewId, grant.token, asset);
+}
+
+export function BoardImage({ asset, reviewId, upload }: Props) {
+  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    setSrc("");
+    setFailed(false);
+    load(asset, reviewId).then(blob => {
+      if (active) setSrc(url = URL.createObjectURL(blob));
+    }).catch(() => { if (active) setFailed(true); });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [asset, reviewId]);
+
+  const state = upload?.id === asset ? upload.state : undefined;
+  return <div className="board-image" data-state={state}>
+    {failed ? <span role="status"><ImageOff />Image unavailable</span> :
+      src && <img src={src} draggable={false} alt="" onError={() => setFailed(true)} />}
+    {state === "uploading" && <div className="image-progress" />}
+    {state === "failed" && !failed && <span><ImageOff />Upload failed</span>}
+  </div>;
+}

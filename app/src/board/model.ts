@@ -1,6 +1,4 @@
-import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
-
-const nodeTypes = ["box", "diamond", "ellipse", "section", "link"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent"] as const;
 
@@ -26,7 +24,7 @@ export interface BoardNode extends Typography {
   marks?: LabelMark[];
   parentId?: string;
   fill?: string;
-  preview?: LinkPreview;
+  assetId?: string;
 }
 
 export interface BoardEdge extends Typography {
@@ -47,6 +45,10 @@ export interface Board {
   revision: number;
   nodes: BoardNode[];
   edges: BoardEdge[];
+}
+
+export function imageIds(board: Board) {
+  return new Set(board.nodes.flatMap(node => node.assetId ? [node.assetId] : []));
 }
 
 export type Edit =
@@ -120,7 +122,7 @@ function typography(raw: Record<string, unknown>, path: string): Typography {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "marks", "typeface", "fontSize", "preview"]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill", "assetId", "marks", "typeface", "fontSize"]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -133,6 +135,10 @@ function readNode(value: unknown, index: number): BoardNode {
     ...typography(raw, path),
   };
   if (node.width <= 0 || node.height <= 0) throw new Error(`${path} needs positive width and height`);
+  if (node.type === "image") {
+    if (typeof raw.assetId !== "string" || !/^[a-f0-9]{64}$/.test(raw.assetId)) throw new Error(`${path} needs an image asset ID`);
+    node.assetId = raw.assetId;
+  } else if (raw.assetId !== undefined) throw new Error(`${path} cannot reference an image`);
   if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
   if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
   if (node.type === "link" && !website(node.label)) throw new Error(`${path} needs an HTTP(S) source`);
