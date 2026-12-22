@@ -1,5 +1,5 @@
 import type { BoardNode, BoardEdge, Pin, Side } from "./model.ts";
-import { along, curveData, hang } from "./yarn.ts";
+import { along, curveData, curvePoints, hang } from "./yarn.ts";
 import { anchorSpot, shapeKind, shapeSize } from "./shapes.ts";
 
 export type Point = { x: number; y: number };
@@ -70,13 +70,13 @@ export function nearest(node: BoardNode, point: Point) {
 export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">, a: Point, b: Point) {
   if (edge.route === "yarn") {
     const curve = hang(a, b);
-    return { d: curveData(curve), ...along(curve, 0.5) };
+    return { d: curveData(curve), ...along(curve, 0.5), points: curvePoints(curve) };
   }
   const x = (a.x + b.x) / 2,
     y = (a.y + b.y) / 2;
   const start = "M " + a.x + " " + a.y;
   const end = " L " + b.x + " " + b.y;
-  if (edge.route === "straight") return { d: start + end, x, y };
+  if (edge.route === "straight") return { d: start + end, x, y, points: [a, b] };
   const fromX = !!vectors[edge.fromSide].x,
     toX = !!vectors[edge.toSide].x;
   if (fromX !== toX) {
@@ -86,6 +86,7 @@ export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">,
       d: start + " L " + corner.x + " " + corner.y + end,
       x: long ? x : corner.x,
       y: long ? corner.y : y,
+      points: [a, corner, b],
     };
   }
   // Two ports on the same side need the bend outside both shapes.
@@ -94,11 +95,14 @@ export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">,
     const outside = fromX ? x + v.x * (Math.abs(a.x - b.x) / 2 + 32)
       : y + v.y * (Math.abs(a.y - b.y) / 2 + 32);
     return fromX
-      ? { d: start + " H " + outside + " V " + b.y + end, x: outside, y }
-      : { d: start + " V " + outside + " H " + b.x + end, x, y: outside };
+      ? { d: start + " H " + outside + " V " + b.y + end, x: outside, y,
+          points: [a, { x: outside, y: a.y }, { x: outside, y: b.y }, b] }
+      : { d: start + " V " + outside + " H " + b.x + end, x, y: outside,
+          points: [a, { x: a.x, y: outside }, { x: b.x, y: outside }, b] };
   }
   const bend = fromX ? " H " + x + " V " + b.y : " V " + y + " H " + b.x;
-  return { d: start + bend + end, x, y };
+  const points = fromX ? [a, { x, y: a.y }, { x, y: b.y }, b] : [a, { x: a.x, y }, { x: b.x, y }, b];
+  return { d: start + bend + end, x, y, points };
 }
 
 export function makeNode(type: BoardNode["type"], center: Point,

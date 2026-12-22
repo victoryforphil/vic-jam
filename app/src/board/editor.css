@@ -56,6 +56,10 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .edge-label { width:max-content; background:#fafafc; position:absolute; transform:translate(-50%,-50%); padding:3px 7px; cursor:text; max-width:220px; white-space:pre-wrap; overflow-wrap:anywhere; text-align:center }
 .edge-label .label-editor { min-width:132px; max-height:40vh; outline:2px solid var(--accent) }
 .ghost { position:absolute; border:2px dashed var(--accent); background:#7148fa12; border-radius:6px }
+.marquee,.selection-bounds { position:absolute; pointer-events:none; border:1px solid var(--accent) }
+.marquee { background:color-mix(in srgb, var(--accent) 13%, transparent); border-radius:2px }
+.selection-bounds { border-style:dashed; outline:1px solid color-mix(in srgb, var(--paper) 40%, transparent); margin:-5px; padding:4px; box-sizing:content-box }
+.selection-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 .surface { position:absolute; display:flex; align-items:center; gap:3px }
 .brand { display:flex; align-items:center; font-weight:600; letter-spacing:-.35px; gap:8px; margin:0 9px 0 4px; font-size:16px }
 .brand svg { color:var(--accent); stroke-width:2.5 }

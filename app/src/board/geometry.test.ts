@@ -54,7 +54,8 @@ test("the connected shape and its labeled path survive a move and disappear toge
     ],
   });
   const path = edgePath(board.edges[0], anchor(board.nodes[0], "right"), anchor(board.nodes[1], "left"));
-  assert.deepEqual(path, { d: "M 84 0 H 222 V 120 L 360 120", x: 222, y: 60 });
+  assert.deepEqual(path, { d: "M 84 0 H 222 V 120 L 360 120", x: 222, y: 60,
+    points: [{ x: 84, y: 0 }, { x: 222, y: 0 }, { x: 222, y: 120 }, { x: 360, y: 120 }] });
   assert.equal(board.edges[0].label, "HTTPS");
   assert.equal(
     applyBatch(board, { baseRevision: 1, edits: [{ type: "delete", id: target.id }] }).edges.length,

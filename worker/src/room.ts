@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { imageIds, type Board } from "../../app/src/board/model.ts";
+import { applyBatch, imageIds, type Board } from "../../app/src/board/model.ts";
 import { matchesGrant } from "./auth.ts";
+import { readGraph } from "../../app/src/board/graph-export.ts";
+import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
 type Snapshot = { owner: string; document: string; revision: number };
@@ -60,6 +62,75 @@ export class BoardRoom extends DurableObject {
     if (!viewer || !matchesGrant(viewer.hash, grant)) return denied;
     const current = this.snapshot();
     return current ? { status: 200, board: JSON.parse(current.document) } : denied;
+  }
+
+  graph(grant: string, section?: string) {
+    const current = this.snapshot();
+    if (!current) return denied;
+    const result = matchesGrant(current.owner, grant) ? this.read(grant) : this.view(grant);
+    if (!("board" in result)) return result;
+    if (section !== undefined && !result.board.nodes.some(node => node.id === section && node.type === "section")) {
+      return { status: 404, error: "Section not found. Read the whole graph to select a current section ID." };
+    }
+    return { status: 200, graph: readGraph(result.board, section) };
+  }
+
+  private agentReceipts() {
+    const sql = this.ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS agent_receipts (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, revision INTEGER NOT NULL, response TEXT NOT NULL)");
+    return sql;
+  }
+
+  audit(grant: string) {
+    const current = this.snapshot();
+    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    const records = this.agentReceipts().exec<{ response: string }>(
+      "SELECT response FROM agent_receipts ORDER BY revision DESC LIMIT 64",
+    ).toArray().map(({ response }) => {
+      const { boardId, revision, requestId, actor, createdIds } = JSON.parse(response) as AgentAcknowledgment;
+      return { boardId, revision, requestId, actor, createdIds };
+    });
+    return { status: 200, records };
+  }
+
+  agent(grant: string, reviewGrant: string, batch: AgentBatch, fingerprint: string) {
+    const current = this.snapshot();
+    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (reviewGrant === grant || !("board" in this.view(reviewGrant))) {
+      return { status: 403, error: "Review grant is invalid or revoked. Ask the owner for an active review link." };
+    }
+    const sql = this.agentReceipts();
+    const receipt = sql.exec<{ fingerprint: string; response: string }>(
+      "SELECT fingerprint, response FROM agent_receipts WHERE id = ?", batch.requestId,
+    ).toArray()[0];
+    if (receipt) {
+      if (receipt.fingerprint !== fingerprint) return { status: 409, error: "Request ID already used for a different batch. Keep retries identical or use a new ID." };
+      const response = JSON.parse(receipt.response) as AgentAcknowledgment;
+      return { status: 200, ...response, preview: batch.preview, replayed: true };
+    }
+    if (batch.baseRevision !== current.revision) {
+      return { status: 409, error: "Stale revision. Read the latest graph, reconcile human changes and preview a new request.", revision: current.revision };
+    }
+    let board: Board;
+    try {
+      board = applyBatch(JSON.parse(current.document), batch);
+    } catch (error) {
+      return { status: 400, error: error instanceof Error ? error.message : "Invalid edits." };
+    }
+    const document = JSON.stringify(board);
+    if (new TextEncoder().encode(document).byteLength > 1024 * 1024) {
+      return { status: 413, error: "Result exceeds 1 MiB. Reduce the board or keep a portable local copy." };
+    }
+    for (const id of imageIds(board)) if (!this.hasImage(id)) return missing;
+    const response = agentResult(board, batch);
+    if (batch.preview) return { status: 200, ...response, replayed: false };
+    // Synchronous validation, revision check, document and attributed receipt share one turn.
+    this.ctx.storage.transactionSync(() => {
+      sql.exec("UPDATE board SET document = ?, revision = ? WHERE id = 1", document, board.revision);
+      sql.exec("INSERT INTO agent_receipts VALUES (?, ?, ?, ?)", batch.requestId, fingerprint, board.revision, JSON.stringify(response));
+      sql.exec("DELETE FROM agent_receipts WHERE id IN (SELECT id FROM agent_receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");
+    });
+    return { status: 200, ...response, replayed: false };
   }
 
   private hasImage(id: string) {

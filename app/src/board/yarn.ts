@@ -51,10 +51,13 @@ export function curveData([a, c, d, b]: Curve) {
   return `M ${at(a.x, a.y)} C ${at(c.x, c.y)} ${at(d.x, d.y)} ${at(b.x, b.y)}`;
 }
 
+export function curvePoints(curve: Curve): Point[] {
+  return Array.from({ length: 17 }, (_, i) => along(curve, i / 16));
+}
+
 /** Points covering the resting thread and both pin heads with their shadows. */
 export function yarnExtent(a: Point, b: Point): Point[] {
-  const curve = hang(a, b);
-  return Array.from({ length: 17 }, (_, i) => along(curve, i / 16)).flatMap(({ x, y }) => [
+  return curvePoints(hang(a, b)).flatMap(({ x, y }) => [
     { x: x - 9, y: y - 9 }, { x: x + 9, y: y + 11 },
   ]);
 }

@@ -23,7 +23,7 @@ test("exact Markdown survives rename, move, autosave, reopen and a portable file
   for (const source of [markdown, markdown.replace(/\n/g, "\r\n"), "  \n\ttabs \r mixed\r\n🧪\u200b", "\n"]) {
     let current = run(board, note(section.id, source), note("rfc", "Parent"));
     current = run(current, { type: "label", id: section.id, label: "Checks" });
-    current = run(current, ...moveEdits(current, parent, subtree(current, "rfc"), { x: 40, y: 15 }));
+    current = run(current, ...moveEdits(current, subtree(current, "rfc"), { x: 40, y: 15 }));
     const store = storage();
     const files = createBoardFiles(validateBoard, store);
     await files.save(current);

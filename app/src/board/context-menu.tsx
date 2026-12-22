@@ -8,6 +8,7 @@ type Action = {
   label: string;
   icon: LucideIcon;
   shortcut?: string;
+  keys?: string;
   separate?: boolean;
   run: () => void;
 };
@@ -56,10 +57,10 @@ export function ContextMenu({ at, label, actions, close }: {
         items[next].focus();
       }}
     >
-      {actions.map(({ label, icon: Icon, shortcut, separate, run }) => (
+      {actions.map(({ label, icon: Icon, shortcut, keys, separate, run }) => (
         <Fragment key={label}>
           {separate && <div role="separator" />}
-          <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<Icon />}
+          <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<Icon />} aria-keyshortcuts={keys}
             onClick={() => { close(); run(); }}>
             {label}{shortcut && <span aria-hidden="true">{shortcut}</span>}
           </Button>

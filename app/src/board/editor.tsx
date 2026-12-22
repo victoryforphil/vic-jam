@@ -5,7 +5,10 @@ import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as Pointer } from "react";
 import {
   ArrowUpRight,
+  BringToFront,
   Check,
+  ChevronDown,
+  ChevronUp,
   CircleHelp,
   Copy,
   Download,
@@ -21,6 +24,7 @@ import {
   Shapes,
   Share2,
   Redo2,
+  SendToBack,
   SquareSquare,
   Trash2,
   Undo2,
@@ -50,7 +54,9 @@ import { attach, connectorPreview, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
-import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
+import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
+import { crossedThreshold, dragRect, marqueeItems, selectionBounds, toggleItem } from "./selection";
+import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
@@ -79,7 +85,8 @@ import { ShortcutHelp } from "./shortcut-help";
 type Camera = Point & { zoom: number };
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
-  | { kind: "move"; start: Point; node: BoardNode; ids: Set<string> }
+  | { kind: "marquee"; start: Point; add: boolean }
+  | { kind: "move"; start: Point; ids: Set<string>; toggle?: string; noteSection?: string }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
   | { kind: "create"; start: Point; shape: string }
   | {
@@ -105,6 +112,9 @@ const local = (p: Point, cam: Camera) => ({ x: (p.x - cam.x) / cam.zoom, y: (p.y
 const point = (e: { clientX: number; clientY: number }) => ({ x: e.clientX, y: e.clientY });
 const openKey = menuShortcut("O");
 const saveKey = menuShortcut("S");
+const mac = /Mac/.test(navigator.platform);
+const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
+const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
 export function Editor({ review, section, compact = false }: { review?: Board; section?: string; compact?: boolean }) {
   const doc = useDocument(review);
@@ -117,9 +127,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   // The library shape waiting to be placed.
   const [armed, arm] = useState<string>();
   const [tool, setTool] = useState<Tool>("select");
-  const [selected, select] = useState("");
+  const [selection, setSelection] = useState<Set<string>>(() => new Set());
+  const selected = selection.size === 1 ? selection.values().next().value : undefined;
+  const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
   const [drag, setDrag] = useState<Drag>();
+  const captured = useRef<number | undefined>(undefined);
+  const didDrag = useRef(false);
   const [pos, setPos] = useState(zero);
   const [picker, setPicker] = useState<{
     source: BoardNode;
@@ -145,15 +159,17 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const center = () => ({ x: canvasWidth() / 2, y: innerHeight / 2 });
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
+  const moved = crossedThreshold(delta, cam.zoom);
+  const hasLayers = board.nodes.some(node => selection.has(node.id));
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const nodes = board.nodes.map((n) => {
+    if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
-    if (drag?.kind === "move" && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
     if (drag?.kind === "resize" && drag.node.id === n.id) return { ...n, ...resized(n, delta, drag.corner) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const active = byId.get(selected);
+  const active = selected ? byId.get(selected) : undefined;
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
@@ -190,11 +206,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setLibrary(next === "symbol" ? "place" : undefined);
     arm(undefined);
     setPicker(undefined);
-    setDrag(undefined);
+    endDrag();
     setHelp(undefined);
     setShare(false);
     edit("");
-    select("");
+    select();
   }
 
   function zoom(factor: number, at = center()) {
@@ -214,15 +230,16 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       y: (innerHeight + top - bottom - height * zoom) / 2 - y * zoom });
   }
 
+  function fitBounds({ x, y, width, height }: ReturnType<typeof bounds>) {
+    const across = canvasWidth();
+    const zoom = Math.max(0.05, Math.min(1.4, (across - 96) / width, (innerHeight - 210) / height));
+    setCam({ zoom, x: across / 2 - (x + width / 2) * zoom, y: innerHeight / 2 - (y + height / 2) * zoom });
+  }
+
   function fit(b: Board = board) {
     if (!b.nodes.length) return setCam(home);
-    const boxes = b.nodes.map(bounds);
-    const x = Math.min(...boxes.map((n) => n.x)),
-      y = Math.min(...boxes.map((n) => n.y));
-    const w = Math.max(...boxes.map((n) => n.x + n.width)) - x;
-    const h = Math.max(...boxes.map((n) => n.y + n.height)) - y;
-    const zoom = Math.max(0.05, Math.min(1.4, (canvasWidth() - 96) / w, (innerHeight - 210) / h));
-    setCam({ zoom, x: canvasWidth() / 2 - (x + w / 2) * zoom, y: innerHeight / 2 - (y + h / 2) * zoom });
+    const all = new Set(b.nodes.map(node => node.id));
+    fitBounds(selectionBounds(b.nodes, [], all)!);
   }
 
   useEffect(() => {
@@ -233,6 +250,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     function wheel(e: WheelEvent) {
       e.preventDefault();
       setContext(undefined);
+      if (captured.current !== undefined) endDrag();
       if (e.ctrlKey || e.metaKey || e.deltaMode || Math.abs(e.deltaY) >= 80)
         zoom(Math.exp(-e.deltaY * 0.003), { x: e.clientX, y: e.clientY });
       else setCam((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }));
@@ -314,7 +332,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   function remove() {
-    if (selected) commit({ type: "delete", id: selected });
+    // Remove selected connectors before deleting nodes and their incident connectors.
+    const items = [...board.edges, ...board.nodes].filter(item => selection.has(item.id));
+    if (items.length) commit(...items.map(({ id }) => ({ type: "delete" as const, id })));
     choose();
   }
 
@@ -351,6 +371,18 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     canvas.current?.focus({ preventScroll: true });
   }
 
+  function reorder(order: typeof layerCommands[number]["order"]) {
+    const ids = layerOrder(doc.current.nodes, selection, order);
+    if (ids) commit({ type: "reorderNodes", ids });
+  }
+
+  function history(redo = false) {
+    choose();
+    doc.history(redo);
+    const current = doc.current;
+    setSelection(new Set([...current.nodes, ...current.edges].filter(item => selection.has(item.id)).map(item => item.id)));
+  }
+
   function toggleFrame() {
     if (active?.assetId) commit({ type: "updateNode", id: active.id, patch: { framed: active.framed ? undefined : true } });
   }
@@ -365,12 +397,12 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
   const otherRoutes = (["straight", "bent", "yarn"] as const).filter(route => route !== edge?.route);
 
-  function showContext(id: string, at: Point, origin: HTMLElement | SVGElement) {
-    setDrag(undefined);
+  function showContext(id: string | undefined, at: Point, origin: HTMLElement | SVGElement) {
+    endDrag();
     setPicker(undefined);
     setHelp(undefined);
     setShare(false);
-    select(id);
+    if (id !== undefined && !selection.has(id)) select(id);
     setContext({ at, origin });
   }
 
@@ -393,7 +425,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   useEffect(() => {
     if (!noted || drag || notes === selected || active?.type !== "section") return;
     doc.flush();
-    setNotes(selected);
+    setNotes(active.id);
   }, [selected, drag, noted, active]);
 
   // Bring the section out from under the panel when it opens.
@@ -421,13 +453,24 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   function contextMenu(at: Point) {
-    const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
+    const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => { if (selected) edit(selected); } };
+    const layers = layerCommands.map(({ order, label, key, step }, index) => ({
+      label, icon: layerIcons[order], separate: index === 0 && selection.size === 1,
+      shortcut: (step ? mac ? "⌘" : "Ctrl " : "") + key,
+      keys: (step ? mac ? "Meta+" : "Control+" : "") + key,
+      run: () => reorder(order),
+    }));
     const deleteItem = {
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
       run: remove,
     };
+    if (selection.size > 1) return <ContextMenu at={at} label="Selection actions" close={closeContext} actions={[
+      ...(hasLayers ? layers : []),
+      { ...deleteItem, separate: hasLayers, label: "Delete selection" },
+    ]} />;
     if (active?.assetId) return <ContextMenu at={at} label="Image actions" close={closeContext} actions={[
       { label: active.framed ? "Remove frame" : "Add frame", icon: SquareSquare, shortcut: "F", run: toggleFrame },
+      ...layers,
       deleteItem,
     ]} />;
     if (active?.type === "section") {
@@ -441,6 +484,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
         { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
+        ...layers,
         { ...deleteItem, label: "Delete Section Only" },
         { label: "Delete Section + Content", icon: Trash2, shortcut: `${count} ${count === 1 ? "item" : "items"}`,
           run: deleteSectionWithContent },
@@ -448,9 +492,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
       ...(active.type === "link" ? [] : [editLabel]),
-      { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
+      { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       ...(active.type === "link" ? [] : [{ label: "Change shape…", icon: Shapes, run: () => setLibrary("replace") }]),
+      ...layers,
       deleteItem,
     ]} />;
     if (edge) return <ContextMenu at={at} label="Connector actions" close={closeContext} actions={[
@@ -510,7 +555,19 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
-        showContext(selected, at, origin);
+        showContext(undefined, at, origin);
+        return;
+      }
+      if (e.key === "Escape" && drag) {
+        e.preventDefault();
+        didDrag.current = true;
+        endDrag();
+        return;
+      }
+      const layer = layerShortcut(e, mac);
+      if (layer && hasLayers && !drag) {
+        e.preventDefault();
+        if (!e.repeat) reorder(layer.order);
         return;
       }
       const mark = markShortcut(e);
@@ -528,7 +585,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       }
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
-        if (e.repeat || drag || active?.assetId) return;
+        if (e.repeat || drag || active?.assetId || selection.size > 1) return;
         if (mod && active && active.type !== "section") extend(active, "right");
         else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) edit(selected);
@@ -542,17 +599,22 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         e.preventDefault();
         if (k === "s") void doc.save();
         else if (k === "o") void open();
-        else {
-          choose();
-          doc.history(k === "y" || e.shiftKey);
-        }
+        else history(k === "y" || e.shiftKey);
+        return;
+      }
+      if (nudge[e.key] && hasLayers && !drag) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const { x, y } = nudge[e.key];
+        commit(...moveEdits(doc.current, movingNodes(doc.current, selection), { x: x * step, y: y * step }));
         return;
       }
       if (e.shiftKey) {
         if (e.code === "Digit1" || k === "!") fit();
-        if ((e.code === "Digit2" || k === "@") && active) {
-          if (active.type === "section") fitSection();
-          else fit({ ...board, nodes: [active] });
+        if (e.code === "Digit2" || k === "@") {
+          if (active?.type === "section") fitSection();
+          else if (active) fitBounds(bounds(active));
+          else if (groupBounds) fitBounds(groupBounds);
         }
         if (k === "s") {
           e.preventDefault();
@@ -579,8 +641,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       if (!match && !["escape", "delete", "backspace"].includes(k)) return;
       e.preventDefault();
       if (e.repeat) return;
-      if (k === "escape" && connection?.reconnect) setDrag(undefined);
-      else if (k === "delete" || k === "backspace") remove();
+      if (k === "delete" || k === "backspace") remove();
       else choose(match?.[0]);
     }
     const up = (e: KeyboardEvent) => {
@@ -589,7 +650,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     const blur = () => {
       setSpace(false);
       setContext(undefined);
-      setDrag(undefined);
+      endDrag();
     };
     window.addEventListener("paste", paste);
     window.addEventListener("keydown", down);
@@ -603,12 +664,22 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     };
   });
 
-  function begin(e: Pointer, node?: BoardNode, side?: Side, corner?: Corner, reconnect?: BoardEdge) {
-    if (e.button !== 0 && e.button !== 1) return;
+  function endDrag() {
+    captured.current = undefined;
+    setDrag(undefined);
+  }
+
+  function begin(e: Pointer, item?: BoardNode | BoardEdge, handle?: { side: Side; reconnect?: BoardEdge } | { corner: Corner }) {
+    if ((e.button !== 0 && e.button !== 1) || captured.current !== undefined) return;
+    // Otherwise the browser focuses the pressed item after pointerdown and its Tab handler collapses the set.
+    e.preventDefault();
     e.stopPropagation();
     canvas.current?.focus({ preventScroll: true });
-    // Endpoint rings disappear during a reconnect. Capture on the stable canvas instead.
-    (reconnect ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
+    // Reconnect hides the endpoint rings. Normal items retain their own click and double-click targets.
+    const connector = handle && "side" in handle ? handle : undefined;
+    (connector?.reconnect ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
+    captured.current = e.pointerId;
+    didDrag.current = false;
     setPicker(undefined);
     setHelp(undefined);
     setShare(false);
@@ -616,52 +687,69 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     const start = local(point(e), cam);
     setPos(start);
     // Only a section's title takes the pointer. Its open surface can still hold a pin.
-    if (tool === "yarn" && !node) node = snapTarget(nodes, "", start, cam.zoom, true);
-    if (review || space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
-    else if (armed) {
-      select("");
+    if (tool === "yarn" && !item) item = snapTarget(nodes, "", start, cam.zoom, true);
+    if (review || space || tool === "hand" || e.button === 1) {
+      setDrag({ kind: "pan", start: point(e), origin: cam });
+    } else if (armed) {
+      select();
       setDrag({ kind: "create", start, shape: armed });
-    }
-    else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
-      select("");
+    } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
+      select();
       setDrag({ kind: "create", start, shape: tool });
-    }
-    else if (node) {
-      select(reconnect?.id ?? node.id);
-      if (side || connecting) {
-        const route = reconnect?.route ?? (connecting ? tool : "bent");
-        const movingStart = reconnect?.to === node.id;
-        const held = reconnect && edgeEnds(reconnect, byId.get(reconnect.from)!, byId.get(reconnect.to)!)[movingStart ? 0 : 1];
-        setDrag({
-          kind: "connect",
-          node,
-          start,
-          ...(side ? { side, pin: movingStart ? reconnect?.toPin : reconnect?.fromPin } : attach(node, start, cam.zoom, route)),
-          route,
-          reconnect,
-          grip: held && route === "yarn" ? difference(held, start) : zero,
-        });
-      }
-      else if (corner) setDrag({ kind: "resize", start, node, corner });
-      else setDrag({ kind: "move", start, node, ids: node.type === "section" ? subtree(board, node.id) : new Set([node.id]) });
-    } else select("");
+    } else if (item && "width" in item && (connector || connecting)) {
+      const reconnect = connector?.reconnect;
+      const route = reconnect?.route ?? (connecting ? tool : "bent");
+      const movingStart = reconnect?.to === item.id;
+      const held = reconnect && edgeEnds(reconnect, byId.get(reconnect.from)!, byId.get(reconnect.to)!)[movingStart ? 0 : 1];
+      select(reconnect?.id ?? item.id);
+      setDrag({ kind: "connect", node: item, start, route, reconnect,
+        ...(connector ? { side: connector.side, pin: movingStart ? reconnect?.toPin : reconnect?.fromPin }
+          : attach(item, start, cam.zoom, route)),
+        grip: held && route === "yarn" ? difference(held, start) : zero });
+    } else if (item && "width" in item && handle && "corner" in handle) {
+      setDrag({ kind: "resize", start, node: item, corner: handle.corner });
+    } else if (item) {
+      const toggle = tool === "select" && e.shiftKey ? item.id : undefined;
+      const next = toggle ? new Set([...selection, item.id]) : selection.has(item.id) ? selection : new Set([item.id]);
+      if (!toggle) setSelection(next);
+      const noteSection = !toggle && next.size === 1 && "type" in item && item.type === "section" ? item.id : undefined;
+      setDrag({ kind: "move", start, ids: movingNodes(board, next), toggle, noteSection });
+    } else if (tool === "select") setDrag({ kind: "marquee", start, add: e.shiftKey });
+    else select();
   }
 
   function move(e: Pointer) {
     pointer.current = point(e);
-    if (!drag) return;
+    if (!drag || e.pointerId !== captured.current) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
       setCam({ ...drag.origin, x: drag.origin.x + d.x, y: drag.origin.y + d.y });
     } else setPos(local(point(e), cam));
   }
 
+  function cancelPointer(e: Pointer) {
+    if (e.pointerId === captured.current) {
+      didDrag.current = true;
+      endDrag();
+    }
+  }
+
   function finish(e: Pointer) {
+    if (e.pointerId !== captured.current) return;
+    endDrag();
     if (!drag) return;
-    setDrag(undefined);
+    if (drag.kind === "pan") {
+      didDrag.current = true;
+      return;
+    }
     const end = local(point(e), cam);
     const { x, y } = difference(end, drag.start);
-    const moved = Math.hypot(x, y) * cam.zoom > 4;
+    const moved = crossedThreshold({ x, y }, cam.zoom);
+    didDrag.current = moved;
+    if (drag.kind === "marquee") {
+      if (moved) setSelection(marqueeItems(nodes, paths, dragRect(drag.start, end), drag.add ? selection : undefined));
+      else select();
+    }
     if (drag.kind === "create") {
       if (moved) {
         placeShape(drag.shape, { x: end.x - x / 2, y: end.y - y / 2 }, {
@@ -700,8 +788,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         setPicker({ source: node, side, pin, end, route });
       }
     }
-    if (drag.kind === "move" && !moved && drag.node.type === "section") openNotes(drag.node.id);
-    if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
+    if (drag.kind === "move") {
+      if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleItem(selection, drag.toggle));
+      if (moved && drag.ids.size) commit(...moveEdits(doc.current, drag.ids, { x, y }));
+      if (!moved && drag.noteSection) openNotes(drag.noteSection);
+    }
     if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }
 
@@ -714,8 +805,12 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     const moving = preview && connection?.reconnect === link ? preview : undefined;
     return { link, path: moving?.path ?? original, original, ends: moving?.ends ?? ends };
   });
+  const marquee = drag?.kind === "marquee" && moved ? dragRect(drag.start, pos) : undefined;
+  const shown = marquee ? marqueeItems(nodes, paths, marquee, drag?.kind === "marquee" && drag.add ? selection : undefined)
+    : selection;
+  const groupBounds = !marquee && selection.size > 1 ? selectionBounds(nodes, paths, selection) : undefined;
   const threads: Thread[] = paths.filter(({ link }) => link.route === "yarn").map(({ link, ends }) => ({
-    id: link.id, ends, selected: link.id === selected,
+    id: link.id, ends, selected: !marquee && link.id === selected,
     color: fillPreview && link.id === selected ? fillPreview : link.color,
     held: connection?.reconnect !== link ? undefined : connection.node.id === link.to ? 0 : 1,
   }));
@@ -723,6 +818,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     threads.push({ id: drawing, ends: preview.ends, held: connection && 1 });
   }
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
+  const screenRect = (rect: ReturnType<typeof dragRect>) => ({
+    ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
+  });
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
@@ -755,7 +853,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         onPointerDownCapture={event => {
           if (review || (event.target as Element).closest("textarea, input, [contenteditable]")) return;
           // macOS sends a primary pointer press before a Control-click context menu.
-          if (event.button === 2 || (event.button === 0 && event.ctrlKey && /Mac/.test(navigator.platform))) {
+          if (event.button === 2 || (event.button === 0 && event.ctrlKey && mac)) {
+            event.preventDefault();
             event.stopPropagation();
           }
         }}
@@ -763,9 +862,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         onPointerMove={move}
         onPointerLeave={() => { pointer.current = null; }}
         onPointerUp={finish}
-        onPointerCancel={() => setDrag(undefined)}
+        onPointerCancel={cancelPointer}
+        onLostPointerCapture={cancelPointer}
         onDoubleClick={(e) => {
-          if (!review && e.target === canvas.current && tool === "select") placeShape("box", local(point(e), cam));
+          if (!review && !space && !e.shiftKey && !didDrag.current && e.target === canvas.current && tool === "select")
+            placeShape("box", local(point(e), cam));
         }}
       >
         <div
@@ -800,14 +901,15 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               </marker>
             </defs>
             {paths.map(({ link, path, original }) => {
-              const chosen = link.id === selected;
+              const chosen = shown.has(link.id);
               // The yarn layer draws the thread above the shapes. This is its highlight and hit area.
               const yarn = link.route === "yarn" ? link.id : undefined;
               return (
                 <g key={link.id} data-item={link.id} className={chosen ? "chosen" : ""}>
                   {path !== original && <path d={original.d} className="previous-route" />}
                   <path d={path.d} className={yarn === undefined ? "line" : "line thread"} data-yarn={yarn}
-                    markerEnd={yarn !== undefined ? undefined : chosen && !editing && (!connection || target && connection.node.id === link.from)
+                    markerEnd={yarn !== undefined ? undefined : !marquee && link.id === selected && !editing &&
+                      (!connection || target && connection.node.id === link.from)
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
@@ -816,14 +918,13 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                     className="hit"
                     data-yarn={yarn}
                     d={path.d}
-                    onPointerDown={(e) => {
+                    onPointerDown={e => begin(e, link)}
+                    onDoubleClick={e => {
                       e.stopPropagation();
-                      canvas.current?.focus();
-                      select(link.id);
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      edit(link.id);
+                      if (!e.shiftKey && !space && !didDrag.current && tool === "select") {
+                        select(link.id);
+                        edit(link.id);
+                      }
                     }}
                   />}
                 </g>
@@ -841,13 +942,14 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               data-item={node.id}
               role={node.type === "link" || (review && node.notes) ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
+              aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
               aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.symbol ? symbolName(node) : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
                 (node.framed ? " framed" : "") +
                 (isIcon(shapeAsset(node)) ? " icon" : "") +
-                (node.id === selected ? " selected" : "") +
+                (shown.has(node.id) ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
                 (linked?.id === node.id ? " linked" : "")
               }
@@ -863,14 +965,17 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               onPointerDown={review ? undefined : (e) => begin(e, node)}
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
-                if (!node.assetId && node.type !== "link") edit(node.id);
+                if (!e.shiftKey && !space && !didDrag.current && tool === "select" && !node.assetId && node.type !== "link") {
+                  select(node.id);
+                  edit(node.id);
+                }
               }}
             >
               {node.assetId ? <>
                 <div className="image-frame" />
                 <BoardImage asset={node.assetId} reviewId={review?.id} upload={share ? upload : undefined} />
-                {selected === node.id && corners.map(corner => <span key={corner}
-                  className={"image-corner " + corner} onPointerDown={event => begin(event, node, undefined, corner)} />)}
+                {!marquee && selected === node.id && corners.map(corner => <span key={corner}
+                  className={"image-corner " + corner} onPointerDown={event => begin(event, node, { corner })} />)}
               </> : <>
               {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
               {node.symbol ? <SymbolArt node={node} fill={fill} /> : <svg
@@ -913,7 +1018,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               {section && editing !== node.id && (node.notes || (!review && (selected === node.id || notes === node.id))) && (
                 <NoteTab filled={!!node.notes} open={noted?.id === node.id} label={node.label} onOpen={() => openNotes(node.id, true)} />
               )}
-              {selected === node.id && !picker && (
+              {!marquee && selected === node.id && !picker && (
                 <>
                   {node.type !== "section" && sides.map((side) => (
                     <button
@@ -921,11 +1026,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                       className={"port " + side}
                       title={"Connect " + side}
                       aria-label={"Connect " + side}
-                      onPointerDown={(e) => {
-                        // Keep Escape and undo on the canvas when this handle disappears.
-                        if (e.button === 0) e.preventDefault();
-                        begin(e, node, side);
-                      }}
+                      onPointerDown={e => begin(e, node, { side })}
                       onClick={(e) => {
                         if (!e.detail) extend(node, side);
                       }}
@@ -933,7 +1034,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                       <Plus width={13} height={13} />
                     </button>
                   ))}
-                  {node.type !== "link" && <span className="resize" onPointerDown={(e) => begin(e, node, undefined, "se")} />}
+                  {node.type !== "link" && <span className="resize" onPointerDown={e => begin(e, node, { corner: "se" })} />}
                 </>
               )}
               </>}
@@ -942,7 +1043,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           {!!threads.length && <YarnLayer threads={threads} moves={moves} zoom={cam.zoom}
             onGrab={review || editing ? undefined : (event, id, end) => {
               const link = board.edges.find(item => item.id === id);
-              if (link) begin(event, byId.get(end ? link.from : link.to), end ? link.fromSide : link.toSide, undefined, link);
+              if (link) begin(event, byId.get(end ? link.from : link.to),
+                { side: end ? link.fromSide : link.toSide, reconnect: link });
             }} />}
           {paths
             .filter(({ link }) => link.label || link.id === editing)
@@ -956,24 +1058,27 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   data-format={editing === e.id ? undefined : e.marks?.join(" ")}
                   style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
                   data-typeface={editing === e.id ? undefined : e.typeface}
-                  onPointerDown={review ? undefined : (ev) => {
-                    ev.stopPropagation();
-                    select(e.id);
+                  onPointerDown={review ? undefined : event => begin(event, e)}
+                  onDoubleClick={review ? undefined : event => {
+                    event.stopPropagation();
+                    if (!event.shiftKey && !space && !didDrag.current && tool === "select") {
+                      select(e.id);
+                      edit(e.id);
+                    }
                   }}
-                  onDoubleClick={review ? undefined : () => edit(e.id)}
                 >
                   {label(e)}
                 </div>
               );
             })}
-          {edge && edge.route !== "yarn" && !editing && !connection && (
+          {edge && edge.route !== "yarn" && !marquee && !editing && !connection && (
             <svg className="wires" data-item={edge.id} width="1" height="1">
               {[edge.from, edge.to].map(id => {
                 const start = id === edge.from;
                 const p = anchor(byId.get(id)!, start ? edge.fromSide : edge.toSide);
                 return (
                   <g key={id} onPointerDown={e => begin(e, byId.get(start ? edge.to : edge.from),
-                    start ? edge.toSide : edge.fromSide, undefined, edge)}>
+                    { side: start ? edge.toSide : edge.fromSide, reconnect: edge })}>
                     <circle cx={p.x} cy={p.y} r={14 / cam.zoom} className="end-hit" />
                     <circle cx={p.x} cy={p.y} r={6 / cam.zoom} className="end" />
                   </g>
@@ -1003,7 +1108,10 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             />
           )}
         </div>
+        {groupBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(groupBounds)} />}
+        {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
       </div>
+      <span className="selection-status" role="status">{selection.size > 1 ? `${selection.size} items selected` : ""}</span>
       {context && contextMenu(context.at)}
       {exportAction && active?.type === "section" && <SectionExport board={board} section={active}
         action={exportAction} close={() => setExportAction(undefined)} />}
@@ -1232,10 +1340,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           title="Undo"
           aria-keyshortcuts="Control+Z Meta+Z"
           disabled={!doc.canUndo}
-          onClick={() => {
-            choose();
-            doc.history();
-          }}
+          onClick={() => history()}
         >
           <Undo2 />
         </Button>
@@ -1245,10 +1350,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           title="Redo"
           aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
           disabled={!doc.canRedo}
-          onClick={() => {
-            choose();
-            doc.history(true);
-          }}
+          onClick={() => history(true)}
         >
           <Redo2 />
         </Button>
