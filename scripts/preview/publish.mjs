@@ -3,7 +3,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { eventData, github, resolveTarget } from "./plan.mjs";
+import { eventData, github, isCleanup, resolveTarget } from "./plan.mjs";
 
 const worker = "vic-jam-preview";
 const marker = "<!-- vic-jam-preview -->";
@@ -112,7 +112,7 @@ async function publish() {
   if (!process.env.CLOUDFLARE_API_TOKEN || !/^[a-f0-9]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) {
     throw new Error("Configure the vic-jam-previews environment before enabling publishing");
   }
-  if (!event.workflow_run) {
+  if (isCleanup(event)) {
     await removePreview(target);
     report(target, "Preview removed after this PR closed.");
     return;

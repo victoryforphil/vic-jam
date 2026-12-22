@@ -13,12 +13,24 @@ export function eventData() {
   return JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
 }
 
+const closePath = ".github/workflows/preview-close.yml";
+
+export function isCleanup(event) {
+  return !event.workflow_run || event.workflow_run.path === closePath;
+}
+
 export function resolveTarget(event, get = github) {
   const repo = event.repository.full_name;
   if (event.repository.default_branch !== "main") return;
   const run = event.workflow_run;
-  if (!run) {
-    const number = event.action === "closed" ? event.pull_request.number : event.inputs?.closed_pr;
+  if (run && (run.conclusion !== "success" || run.head_repository?.full_name !== repo)) return;
+  if (isCleanup(event)) {
+    // The signal supplies a candidate number only. GitHub's current PR is authoritative.
+    if (run && run.event !== "pull_request") return;
+    const number = run
+      ? /^Close preview for PR ([1-9]\d{0,8})$/.exec(run.display_title)?.[1]
+      : event.inputs?.closed_pr;
+    if (run && !number) return;
     if (!/^[1-9]\d{0,8}$/.test(String(number))) throw new Error("Invalid closed PR number");
     const pr = get("pulls/" + number);
     if (pr.head.repo?.full_name === repo && pr.base.ref === "main" && pr.state === "closed") {
@@ -26,8 +38,7 @@ export function resolveTarget(event, get = github) {
     }
     return;
   }
-  if (run.conclusion !== "success" || run.head_repository?.full_name !== repo ||
-      run.path !== ".github/workflows/preview-build.yml" || !/^[a-f0-9]{40}$/.test(run.head_sha)) return;
+  if (run.path !== ".github/workflows/preview-build.yml" || !/^[a-f0-9]{40}$/.test(run.head_sha)) return;
   if (["push", "workflow_dispatch"].includes(run.event) && run.head_branch === "main") {
     if (get("commits/main").sha === run.head_sha) return "main";
     return;

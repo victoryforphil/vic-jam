@@ -16,12 +16,12 @@ status: active
 
 [Publish](../../.github/workflows/preview-publish.yml) runs from main. It verifies the build workflow path, successful conclusion, head repository, contributor association, branch, PR state and commit. It downloads the named artifact for that exact run and attempt, verifies its digest, and checks the asset allowlist and limits again. The Worker configuration comes from trusted publisher code. Main and each PR have separate concurrency groups. Only the publish step receives Cloudflare credentials.
 
-A successful upload must challenge signed-out visitors at both the stable and commit-specific addresses. The publisher reports the pair in the job summary and maintains one PR comment. A failed build leaves the last working deployment alone. On merge or close, the publisher rechecks the PR before deleting its named preview and all associated deployments. A reopened PR can build again. Removal is idempotent and retries transient failures.
+A successful upload must challenge signed-out visitors at both the stable and commit-specific addresses. The publisher reports the pair in the job summary and maintains one PR comment. A failed build leaves the last working deployment alone. On merge or close, a [signal workflow](../../.github/workflows/preview-close.yml) runs with no permissions, checkout, or artifacts. The trusted publisher accepts only its exact workflow path, event, repository and numeric PR reference. It queries GitHub again for the current base, head repository and closed state before deleting the named preview and all associated deployments. This keeps GitHub’s default public repository restrictions on `pull_request_target` intact. A reopened PR can build again. Removal is idempotent and retries transient failures.
 
 ## Interfaces
 
 - Main uses `main-vic-jam-preview.<subdomain>.workers.dev`. PR 123 uses `pr-123-vic-jam-preview.<subdomain>.workers.dev`.
-- Run **Build Vic Jam preview** on main to refresh the stable site. To retry removal, run **Publish Vic Jam preview** on main with a closed PR number.
+- Run **Build Vic Jam preview** on main to refresh the stable site. If a close signal is missing or fails, run **Publish Vic Jam preview** on main with a closed PR number.
 - Test locally with `node --test scripts/preview/*.test.mjs`, `npm --prefix app ci`, `npm --prefix app test`, `npm --prefix app run build` and `node scripts/preview/site.mjs app/dist`. Use `actionlint` to check the workflow YAML.
 
 ## Setup and trade-offs
@@ -40,3 +40,7 @@ This is a static-asset review path. It deliberately omits untrusted Worker code,
 ![Credential-free GitHub Actions build and upload checks](../verification/preview-ci.jpg)
 
 A second successful build updated the same review address with a new deployment URL. A cleanup test removed a temporary preview for a closed PR and left the active review and guard previews intact. The automated publisher requires the workflow to be on main.
+
+GitHub’s public-repository policy blocked the original close trigger on [PR #30](https://github.com/victoryforphil/vic-jam/actions/runs/50953059017). The [manual cleanup](https://github.com/victoryforphil/vic-jam/actions/runs/50953129433) succeeded. Cloudflare’s list confirmed its removal and a [subsequent main publish](https://github.com/victoryforphil/vic-jam/actions/runs/50953208806) succeeded. An Access challenge can persist after a preview disappears, so use the provider’s preview list to check removal.
+
+![Successful main-only cleanup retry for PR 30](../verification/preview-cleanup.jpg)
