@@ -56,6 +56,9 @@ import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type L
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
+import { CloudShare } from "./cloud-share";
+import type { CloudSync } from "./cloud-sync";
+import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
 import { connectorPreview, endpointAt, snapTarget } from "./connectors";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
@@ -131,8 +134,10 @@ const mac = /Mac/.test(navigator.platform);
 const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
-export function Editor({ review, section, compact = false }: { review?: Board; section?: string; compact?: boolean }) {
-  const doc = useDocument(review);
+export function Editor({ review, section, compact = false, cloud, web }: {
+  review?: Board; section?: string; compact?: boolean; cloud?: CloudSync; web?: WebNavigation;
+}) {
+  const doc = useDocument(review, cloud);
   const { board, commit } = doc;
   const [cam, setCam] = useState<Camera>(home);
   const fileTrigger = useRef<HTMLButtonElement>(null);
@@ -356,12 +361,40 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     );
   }
 
+  function canLeave() {
+    doc.flush();
+    return (!cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
+      window.confirm("Recovery couldn't be saved in this profile. Leave without saving a JSON copy?");
+  }
+
   async function open(blank = false) {
+    if (web && (blank || cloud)) {
+      if (!canLeave()) return;
+      if (blank) {
+        try { web.newBoard(); } catch { doc.setError("Couldn’t store recovery data for a new cloud board in this profile."); }
+      } else if (await doc.open()) web.local();
+      return;
+    }
     const next = await doc.open(blank);
     if (next) {
       choose();
       fit(next);
     }
+  }
+
+  async function keepLocal() {
+    try {
+      await doc.keepLocal();
+      web?.local();
+    } catch {
+      doc.setError("Couldn’t keep a local draft. Save JSON before leaving.");
+    }
+  }
+
+  function closeShare() {
+    setShare(undefined);
+    const target = share?.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
+    target?.focus({ preventScroll: true });
   }
 
   function addPath(points: PathPoint[], closed: boolean) {
@@ -629,7 +662,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         { ...editLabel, label: "Rename section" },
         { label: active.notes ? "Edit notes" : "Add notes", icon: NotebookPen, shortcut: "N", run: () => openNotes(active.id, true) },
         { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: () => fitSection() },
-        { label: "Copy section review link", icon: Link2, run: () => setShare({ sectionId: active.id, copyNow: true }) },
+        ...(!cloud ? [{ label: "Copy section review link", icon: Link2,
+          run: () => setShare({ sectionId: active.id, copyNow: true }) }] : []),
         { label: "Copy as PNG", icon: Copy, separate: true, run: () => setExportAction("copy") },
         { label: "Save as PNG", icon: Download, run: () => setExportAction("png") },
         { label: "Save as SVG", icon: Download, run: () => setExportAction("svg") },
@@ -1194,7 +1228,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             >
               {node.assetId ? <>
                 <div className="image-frame" />
-                <BoardImage asset={node.assetId} reviewId={review?.id} upload={share ? upload : undefined} />
+                <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
+                  upload={share ? upload : undefined} />
                 {!marquee && selected === node.id && corners.map(corner => <span key={corner}
                   className={"image-corner " + corner} onPointerDown={event => begin(event, node, { corner })} />)}
               </> : <>
@@ -1370,20 +1405,27 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             aria-keyshortcuts={compact ? openKey.keys : undefined}>
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
-          <LocalDrafts compact={compact} current={board.id} list={doc.drafts} open={async id => {
-            const next = await doc.openDraft(id);
-            if (next) {
-              choose();
-              fit(next);
-            }
-          }} />
+          <LocalDrafts compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
+            list={web?.list ?? (async () => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })))}
+            open={async choice => {
+              if (choice.kind !== "local" || cloud) {
+                if (canLeave()) await web?.open(choice);
+              } else {
+                const next = await doc.openDraft(choice.id);
+                if (next) {
+                  choose();
+                  fit(next);
+                }
+              }
+            }} />
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
             <Download /> <span>{compact ? "Save JSON" : "Save"}</span>{compact && saveKey.hint}
           </Button>
           <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" aria-haspopup="dialog"
-            aria-expanded={!!share} onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
+            title={cloud ? "Share edit link" : undefined} aria-expanded={!!share}
+            onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -1391,12 +1433,23 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         </FileActions>
       </header>
       )}
-      {!review && share && <SharePanel key={board.id} board={board} progress={setUpload}
-        section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow} close={() => {
-        setShare(undefined);
-        const target = share.copyNow ? canvas.current : fileTrigger.current ?? shareButton.current;
-        target?.focus({ preventScroll: true });
-      }} save={doc.save} />}
+      {!review && share && (cloud ? <CloudShare id={board.id} close={closeShare} /> :
+        <SharePanel key={board.id} board={board} progress={setUpload}
+          section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
+          close={closeShare} save={doc.save} />)}
+      {cloud && doc.sync?.message && (
+        <section className="surface cloud-warning" aria-label="Cloud save recovery">
+          <p>{doc.sync.message}</p>
+          <div className="share-actions">
+            {doc.sync.status === "Conflict" ?
+              <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
+              <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
+            <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
+              {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {noted && (
         <NotesPanel key={board.id} board={board} section={noted} readOnly={!!review} takeFocus={focusNotes} doc={doc}

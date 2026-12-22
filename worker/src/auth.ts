@@ -16,14 +16,14 @@ export function bearerGrant(request: Request) {
   return /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
 }
 
-export async function hasSiteAccess(request: Request, env: AuthSettings): Promise<boolean> {
+export async function siteIdentity(request: Request, env: AuthSettings): Promise<string | undefined> {
   const url = new URL(request.url);
   if (env.LOCAL_AUTH === "loopback" && url.protocol === "http:" &&
-      (url.hostname === "127.0.0.1" || url.hostname === "localhost")) return true;
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost")) return "local:loopback";
 
   const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
   if (!assertion || !env.ACCESS_AUDIENCE || !env.ACCESS_TEAM || !/^[a-z0-9-]+$/.test(env.ACCESS_TEAM)) {
-    return false;
+    return undefined;
   }
   const issuer = `https://${env.ACCESS_TEAM}.cloudflareaccess.com`;
   if (issuer !== cachedIssuer || !issuerKeys) {
@@ -31,13 +31,17 @@ export async function hasSiteAccess(request: Request, env: AuthSettings): Promis
     cachedIssuer = issuer;
   }
   try {
-    await jwtVerify(assertion, issuerKeys, {
+    const { payload } = await jwtVerify(assertion, issuerKeys, {
       issuer, audience: env.ACCESS_AUDIENCE, algorithms: ["RS256"], requiredClaims: ["exp", "sub"],
     });
-    return true;
+    return typeof payload.sub === "string" && payload.sub ? JSON.stringify([issuer, payload.sub]) : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+export async function hasSiteAccess(request: Request, env: AuthSettings): Promise<boolean> {
+  return (await siteIdentity(request, env)) !== undefined;
 }
 
 export async function digest(value: string): Promise<string> {

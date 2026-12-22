@@ -1,11 +1,12 @@
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
-import { validateBoard } from "../../app/src/board/model.ts";
-import type { Board } from "../../app/src/board/model.ts";
-import { bearerGrant, boardGrantPattern, digest, hasSiteAccess } from "./auth.ts";
+import { createBoard, validateBoard, type Board } from "../../app/src/board/model.ts";
+import { webBoardId } from "../../app/src/board/web-board-path.ts";
+import { bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
 import { httpAgentBatch, submitAgentBatch } from "./agent.ts";
 import { maxBytes, payload, safeBoardId } from "./http.ts";
 import { handleMcp } from "./mcp.ts";
+import type { EditorAccess } from "./room.ts";
 export { BoardRoom } from "./room.ts";
 
 const localClients = new Set([
@@ -16,25 +17,36 @@ type Bindings = Env & AuthSettings;
 
 async function route(request: Request, env: Bindings) {
   const url = new URL(request.url);
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer|\/graph|\/agent|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
-  const id = match?.[1];
-  const viewer = match?.[2] === "/viewer";
-  const asset = match?.[3];
-  if (asset && !["GET", "PUT"].includes(request.method)) return { status: 405, error: "Method not allowed." };
-  if (!id) return { status: 404, error: "Unknown board route." };
-  if (!["GET", "PUT", viewer ? "DELETE" : "POST"].includes(request.method)) return { status: 405, error: "Method not allowed." };
-  const token = bearerGrant(request);
-  if (!token) return { status: 401, error: "Missing or invalid board grant." };
-  if (request.method === "POST" && !match?.[2] && !(await hasSiteAccess(request, env))) {
-    return { status: 403, error: "Board creation requires a trusted identity." };
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
+  if (!match) return { status: 404, error: "Unknown board route." };
+  const [, id, edit, action, asset] = match;
+  const viewer = action === "/viewer";
+  if (edit && (!webBoardId.test(id) || (action && !asset))) return { status: 404, error: "Unknown board route." };
+  if (!(asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
+    return { status: 405, error: "Method not allowed." };
   }
-  const grant = await digest(token);
-  const room = env.BOARDS.getByName(id);
-  if (match?.[2] === "/graph" || match?.[2] === "/agent") {
-    if (request.method === "GET") {
-      return match[2] === "/graph" ? room.graph(grant, url.searchParams.get("section") ?? undefined) : room.audit(grant);
+  const token = edit ? undefined : bearerGrant(request);
+  let access: EditorAccess;
+  if (edit) {
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return { status: 403, error: "Origin denied." };
+    const identity = await siteIdentity(request, env);
+    if (!identity) return { status: 403, error: "Sign in to open this board." };
+    access = { identity: await digest(identity) };
+  } else {
+    if (!token) return { status: 401, error: "Missing or invalid board grant." };
+    if (request.method === "POST" && !action && !(await hasSiteAccess(request, env))) {
+      return { status: 403, error: "Board creation requires a trusted identity." };
     }
-    if (match[2] !== "/agent" || request.method !== "POST") return { status: 405, error: "Use GET for graphs or POST for agent batches." };
+    access = await digest(token);
+  }
+  const grant = typeof access === "string" ? access : undefined;
+  const room = env.BOARDS.getByName(id);
+  if (grant && (action === "/graph" || action === "/agent")) {
+    if (request.method === "GET") {
+      return action === "/graph" ? room.graph(grant, url.searchParams.get("section") ?? undefined) : room.audit(grant);
+    }
+    if (action !== "/agent" || request.method !== "POST") return { status: 405, error: "Use GET for graphs or POST for agent batches." };
     if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
     const bytes = await payload(request, maxBytes);
     if (!bytes) return { status: 413, error: "Expected a batch up to 1 MiB." };
@@ -49,7 +61,7 @@ async function route(request: Request, env: Bindings) {
     return { ...result, reviewUrl: url.origin + "/#view=" + id + "." + input.reviewToken };
   }
   if (asset) {
-    if (request.method === "GET") return room.image(grant, asset);
+    if (request.method === "GET") return room.image(access, asset);
     if (request.headers.get("Content-Type") !== "image/png") return { status: 415, error: "Expected a PNG image." };
     const bytes = await payload(request, maxImageBytes);
     if (!bytes) return { status: 413, error: "Expected an image up to 8 MiB." };
@@ -59,10 +71,10 @@ async function route(request: Request, env: Bindings) {
       return { status: 400, error: "Invalid or oversized PNG image." };
     }
     if (await imageId(bytes) !== asset) return { status: 400, error: "Image ID mismatch." };
-    return room.putImage(grant, asset, bytes);
+    return room.putImage(access, asset, bytes);
   }
-  if (request.method === "GET") return viewer ? room.view(grant) : room.read(grant);
-  if (request.method === "DELETE") return room.setViewer(grant, null);
+  if (request.method === "GET") return viewer && grant ? room.view(grant) : room.read(access);
+  if (request.method === "DELETE" && grant) return room.setViewer(grant, null);
   if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") {
     return { status: 415, error: "Send an application/json document." };
   }
@@ -73,7 +85,7 @@ async function route(request: Request, env: Bindings) {
     const bytes = await payload(request, maxBytes);
     if (!bytes) return { status: 413, error: "Expected a board body up to 1 MiB." };
     body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (viewer) {
+    if (viewer && grant) {
       if (typeof body.viewerToken !== "string" || !boardGrantPattern.test(body.viewerToken) || body.viewerToken === token) {
         return { status: 400, error: "Expected an independent viewer grant." };
       }
@@ -84,7 +96,12 @@ async function route(request: Request, env: Bindings) {
     return { status: 400, error: "Invalid board document." };
   }
   if (id !== board.id) return { status: 400, error: "Board ID must match the request." };
-  if (request.method === "POST") return room.create(grant, board);
+  if (request.method === "POST") {
+    if (edit && JSON.stringify(board) !== JSON.stringify(createBoard(undefined, id))) {
+      return { status: 400, error: "New web boards must start blank." };
+    }
+    return room.create(access, board);
+  }
 
   const { baseRevision, requestId } = body;
   if (!Number.isSafeInteger(baseRevision) || baseRevision < 0 ||
@@ -92,7 +109,7 @@ async function route(request: Request, env: Bindings) {
     return { status: 400, error: "Expected a base revision and request ID." };
   }
   const fingerprint = await digest(JSON.stringify({ board, baseRevision }));
-  return room.save(grant, board, baseRevision, requestId, fingerprint);
+  return room.save(access, board, baseRevision, requestId, fingerprint);
 }
 
 export default {
