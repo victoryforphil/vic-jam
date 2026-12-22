@@ -1,9 +1,15 @@
 import { Button } from "../components/instrument/button";
-import { Toolbar, ToolbarSeparator } from "../components/instrument/toolbar";
+import { Toolbar, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from "react";
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
   ArrowUpRight,
   BookmarkPlus,
   BringToFront,
@@ -16,6 +22,7 @@ import {
   FileJson,
   History,
   Link2,
+  Magnet,
   Maximize,
   Minus,
   NotebookPen,
@@ -70,6 +77,11 @@ import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./sel
 import { groupCandidates, groupEdits, toggleGroup, ungroupEdits, withGroups } from "./groups";
 import { PenLayer } from "./pen-layer";
 import { pathData, pathPoints, pathShape, type PathPoint } from "./paths";
+import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
+import { snapMove, snapScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
+import { setSnap, useSnapOptions } from "./snap-preference";
+import { SnapGuides } from "./snap-guides";
+import { BoardSettings, SnapSwitches } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
@@ -100,7 +112,6 @@ import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { corners, resized, type Corner } from "./resize";
 import { parseReview, type ImageUpload } from "./sharing";
-import { BoardSettings } from "./settings";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
 import { DrawingArt, ShapeArt, ShapeLibrary, SymbolArt, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
@@ -127,7 +138,7 @@ type Connection = {
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "marquee"; start: Point; add: boolean }
-  | { kind: "move"; start: Point; ids: Set<string>; toggle?: string; noteSection?: string }
+  | { kind: "move"; start: Point; ids: Set<string>; scene?: SnapScene; toggle?: string; noteSection?: string }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
   | { kind: "create"; start: Point; shape: string }
   | Connection;
@@ -167,6 +178,10 @@ const actionCategories: Record<string, string> = {
   ...Object.fromEntries(layerCommands.map(({ label }) => [label, "Arrange"])),
 };
 const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
+const alignIcons = {
+  left: AlignStartVertical, center: AlignCenterVertical, right: AlignEndVertical,
+  top: AlignStartHorizontal, middle: AlignCenterHorizontal, bottom: AlignEndHorizontal,
+};
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
 export function Editor({ review, section, compact = false, cloud, web }: {
@@ -187,6 +202,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const titleInput = useRef<HTMLInputElement>(null);
   const exportNotes = useRef(false);
   const yarn = useYarnPhysics();
+  const snapping = useSnapOptions();
+  const snapSwitch = useRef<HTMLInputElement>(null);
   const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
   const [library, setLibrary] = useState<LibraryMode>();
@@ -208,6 +225,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const captured = useRef<number | undefined>(undefined);
   const didDrag = useRef(false);
   const [pos, setPos] = useState(zero);
+  // Where a move would land and what it lines up with. The matches also outlive renders, so a drop repeats its preview.
+  const [snap, setSnapped] = useState<Snap>();
+  const snapMatches = useRef<SnapMatches>(undefined);
   const [picker, setPicker] = useState<{
     source: BoardNode;
     side: Side;
@@ -244,12 +264,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const delta = drag ? difference(cursor, drag.start) : zero;
   const moved = crossedThreshold(delta, cam.zoom);
   const hasLayers = board.nodes.some(node => selection.has(node.id));
+  // Handles would crowd the guides, and none of them apply mid-move.
+  const carrying = drag?.kind === "move" && moved;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
   const paintKey = committedNode?.path ? pathPaint : "fill";
   const nodes = board.nodes.map((n) => {
-    if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
+    if (drag?.kind === "move" && moved && drag.ids.has(n.id)) {
+      const by = snap?.delta ?? delta;
+      return { ...n, x: n.x + by.x, y: n.y + by.y };
+    }
     if (fillPreview && selected === n.id) return { ...n, [paintKey]: fillPreview };
     if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resized(drag.node, delta, drag.corner) };
     return n;
@@ -598,6 +623,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     canvas.current?.focus({ preventScroll: true });
   }
 
+  function align(to: Align) {
+    const edits = alignEdits(doc.current, selection, to);
+    if (edits.length) commit(...edits);
+  }
+
   function reorder(order: typeof layerCommands[number]["order"]) {
     const ids = layerOrder(doc.current.nodes, selection, order);
     if (ids) commit({ type: "reorderNodes", ids });
@@ -918,6 +948,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           if (!active.path) add("Color / Fill", "Custom…", click(".colors .custom-fill > button"), { keywords: "color picker hex" });
         }
       }
+      if (alignable) for (const { align: to, label } of alignCommands) {
+        const Icon = alignIcons[to];
+        add("Arrange", label, () => align(to), { keywords: "line up selection", icon: <Icon /> });
+      }
       if (edge?.route === "yarn") {
         yarnColors.forEach((color, i) => add("Color / Yarn", lineNames[i], () => applyYarnColor(color), { keywords: "thread" }));
         add("Color / Yarn", "Custom…", click(".edge-menu .custom-fill > button"), { keywords: "thread picker hex" });
@@ -1014,6 +1048,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     else {
       add("View", `Turn yarn physics ${yarn.physics ? "off" : "on"}`, () => setYarnPhysics(!yarn.physics),
         { id: "yarn-physics", keywords: "motion animation settings" });
+      add("View", `Turn snap to objects ${snapping.objects ? "off" : "on"}`, () => setSnap("objects", !snapping.objects),
+        { id: "snap-objects", keywords: "smart guides align magnet settings" });
+      add("View", `Turn snap to grid ${snapping.grid ? "off" : "on"}`, () => setSnap("grid", !snapping.grid),
+        { id: "snap-grid", keywords: "dots align magnet settings" });
       add("View", "Keyboard shortcuts", () => { current(); setHelp(canvas.current!); }, { shortcut: ["?"], keywords: "help keys" });
     }
     return list;
@@ -1247,8 +1285,39 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function endDrag() {
     captured.current = undefined;
+    snapMatches.current = undefined;
+    setSnapped(undefined);
     setDrag(undefined);
   }
+
+  /** Holding Control or Command moves freely. */
+  function snapped(scene: SnapScene | undefined, raw: Point, free: boolean, held?: SnapMatches): Snap {
+    if (!scene || free) return { delta: raw, guides: [] };
+    const view = { ...local(zero, cam), width: canvasWidth() / cam.zoom, height: innerHeight / cam.zoom };
+    return snapMove(scene, raw, view, cam.zoom, snapping, held);
+  }
+
+  function previewMove(at: Point, free: boolean) {
+    if (drag?.kind !== "move") return;
+    const raw = difference(at, drag.start);
+    const next = crossedThreshold(raw, cam.zoom) ? snapped(drag.scene, raw, free, snapMatches.current) : undefined;
+    snapMatches.current = next?.matches;
+    setSnapped(next);
+  }
+
+  // Pressing or releasing the bypass takes effect without moving the pointer.
+  useEffect(() => {
+    if (drag?.kind !== "move") return;
+    function modifier(event: KeyboardEvent) {
+      if (event.key === "Control" || event.key === "Meta") previewMove(pos, event.ctrlKey || event.metaKey);
+    }
+    window.addEventListener("keydown", modifier);
+    window.addEventListener("keyup", modifier);
+    return () => {
+      window.removeEventListener("keydown", modifier);
+      window.removeEventListener("keyup", modifier);
+    };
+  });
 
   function begin(e: Pointer, item?: BoardNode | BoardEdge,
     handle?: { side: Side } | { corner: Corner } | { edge: BoardEdge; end: EdgeEnd }) {
@@ -1275,8 +1344,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (tool === "symbol" ? !armed : library) choose();
     const start = local(point(e), cam);
     setPos(start);
-    // Only a section's title takes the pointer. Its open surface can still hold a pin.
-    if (tool === "yarn" && !item) item = snapTarget(nodes, "", start, cam.zoom, true);
+    // Only a section's title takes the pointer. Its border still starts any connector, and its open surface holds a pin.
+    if (connecting && !item) item = snapTarget(nodes, "", start, cam.zoom, tool === "yarn");
     if (review || space || tool === "hand" || e.button === 1) {
       setDrag({ kind: "pan", start: point(e), origin: cam });
     } else if (armed) {
@@ -1304,7 +1373,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const next = withGroups(nodes, toggle ? new Set([...selection, item.id]) : selection.has(item.id) ? selection : new Set([item.id]));
       if (!toggle) setSelection(next);
       const noteSection = !toggle && next.size === 1 && "type" in item && item.type === "section" ? item.id : undefined;
-      setDrag({ kind: "move", start, ids: movingNodes(board, next), toggle, noteSection });
+      const ids = movingNodes(board, next);
+      setDrag({ kind: "move", start, ids, scene: snapScene(board.nodes, ids), toggle, noteSection });
     } else if (tool === "select") setDrag({ kind: "marquee", start, add: e.shiftKey });
     else select();
   }
@@ -1326,7 +1396,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
       setCam({ ...drag.origin, x: drag.origin.x + d.x, y: drag.origin.y + d.y });
-    } else setPos(local(point(e), cam));
+    } else {
+      const at = local(point(e), cam);
+      setPos(at);
+      previewMove(at, e.ctrlKey || e.metaKey);
+    }
   }
 
   function cancelPointer(e: Pointer) {
@@ -1338,6 +1412,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function finish(e: Pointer) {
     if (e.pointerId !== captured.current) return;
+    const matches = snapMatches.current;
     endDrag();
     if (!drag) return;
     if (drag.kind === "pan") {
@@ -1363,7 +1438,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (drag.kind === "connect") finishConnection(drag, end, moved);
     if (drag.kind === "move") {
       if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleGroup(nodes, selection, drag.toggle));
-      if (moved && drag.ids.size) commit(...moveEdits(doc.current, drag.ids, { x, y }));
+      if (moved && drag.ids.size) {
+        const { delta } = snapped(drag.scene, { x, y }, e.ctrlKey || e.metaKey, matches);
+        // A snap can hold an item exactly where it started.
+        if (delta.x || delta.y) commit(...moveEdits(doc.current, drag.ids, delta));
+      }
       const noteSection = drag.noteSection;
       if (!moved && noteSection && noteSection !== notes) {
         // Opening the sidebar can move or cover the title before the second click lands.
@@ -1440,6 +1519,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const shown = marquee ? marqueeItems(nodes, paths, marquee, drag?.kind === "marquee" && drag.add ? selection : undefined)
     : selection;
   const groupBounds = !marquee && selection.size > 1 ? selectionBounds(nodes, paths, selection) : undefined;
+  const alignable = !review && selection.size > 1 && alignUnits(board.nodes, selection).length > 1;
   const threads: Thread[] = paths.filter(({ link }) => link.route === "yarn").map(({ link, ends }) => ({
     id: link.id, ends, selected: !marquee && link.id === selected,
     color: fillPreview && link.id === selected ? fillPreview : link.color,
@@ -1453,10 +1533,24 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
   const resizeBox = active && !review && tool === "select" && !space && !editing && !pathBeingEdited &&
-    !marquee && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
+    !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const fillPosition = useFillPosition(canvas);
+  const ports = (node: BoardNode) => sides.map(side => (
+    <button
+      key={side}
+      className={"port " + side}
+      title={"Connect " + side}
+      aria-label={"Connect " + side}
+      onPointerDown={e => begin(e, node, { side })}
+      onClick={(e) => {
+        if (!e.detail) extend(node, side);
+      }}
+    >
+      <Plus width={13} height={13} />
+    </button>
+  ));
   return (
     <main className="jam" data-layout={compact && !review ? "compact" : "full"} data-notes={noted ? "" : undefined} onPointerDownCapture={event => {
       const target = event.target as Element;
@@ -1680,27 +1774,15 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 )}
               </div> : caption}
               </>}
-              {!marquee && selected === node.id && !picker && (
-                <>
-                  {node.type !== "section" && sides.map((side) => (
-                    <button
-                      key={side}
-                      className={"port " + side}
-                      title={"Connect " + side}
-                      aria-label={"Connect " + side}
-                      onPointerDown={e => begin(e, node, { side })}
-                      onClick={(e) => {
-                        if (!e.detail) extend(node, side);
-                      }}
-                    >
-                      <Plus width={13} height={13} />
-                    </button>
-                  ))}
-                </>
-              )}
+              {!section && !marquee && !carrying && selected === node.id && !picker && ports(node)}
               </>}
             </div>;
           })}
+          {active?.type === "section" && !review && tool === "select" && !marquee && !carrying && !picker && !editing && (
+            <div className="section-ports" data-item={active.id} style={{
+              transform: `translate(${active.x}px, ${active.y}px)`, width: active.width, height: active.height,
+            }}>{ports(active)}</div>
+          )}
           {!!threads.length && <YarnLayer threads={threads} moves={yarn.moves} zoom={cam.zoom}
             onGrab={review || editing ? undefined : (event, id, end) => {
               const link = board.edges.find(item => item.id === id);
@@ -1781,6 +1863,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             draft={{ points: penDraft, setPoints: setPenDraft }} initial={pathBeingEdited && pathPoints(pathBeingEdited)}
             closed={pathBeingEdited?.path?.closed} leave={() => pathBeingEdited ? reshape("") : choose()} finish={finishPath} />
         )}
+        {!!snap?.guides.length && <SnapGuides guides={snap.guides} cam={cam} />}
         {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
       </div>
       <span className="selection-status" role="status">{selection.size > 1 ? `${selection.size} items selected` : ""}</span>
@@ -1945,6 +2028,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </>}
         </div>
       )}
+      {alignable && !drag && !library && !namingDrawing && (
+        <Toolbar label="Align selection" className="surface align-actions" onClick={event => {
+          // As with image actions, a pointer click leaves undo and arrow keys on the canvas.
+          if (event.detail) canvas.current?.focus({ preventScroll: true });
+        }}>
+          {alignCommands.map(({ align: to, label }) => {
+            const Icon = alignIcons[to];
+            return <Fragment key={to}>
+              {to === "top" && <ToolbarSeparator />}
+              <Button variant="ghost" iconOnly icon={<Icon />} title={label} aria-label={label} onClick={() => align(to)} />
+            </Fragment>;
+          })}
+        </Toolbar>
+      )}
       {active?.assetId && !drag && !picker && (
         <div className="surface image-actions" ref={fillPosition} onClick={event => {
           // Keep F, undo and Delete working after a pointer click. Keyboard users stay on the button.
@@ -2021,7 +2118,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </div>
       )}
       {!review && <>
-      <Toolbar label="Undo" className="surface undo">
+      <Toolbar label="Undo and snapping" className="surface undo">
         <Button
           variant="ghost"
           aria-label="Undo"
@@ -2042,6 +2139,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         >
           <Redo2 />
         </Button>
+        <ToolbarSeparator />
+        <ToolbarPopover label="Snapping" side="above" anchor="toolbar" icon={<Magnet />} initialFocus={snapSwitch}>
+          <div className="snap-options"><SnapSwitches first={snapSwitch} /></div>
+        </ToolbarPopover>
       </Toolbar>
       <DrawingToolbar compact={compact} tool={tool} choose={switchTool} appearance={appearance.resolved}
         shape={shape} setShape={setShape} recentColors={recentColors} rememberColor={rememberColor}

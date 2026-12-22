@@ -6,6 +6,7 @@ import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
 import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./appearance";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
+import { setSnap, useSnapOptions } from "./snap-preference";
 import type { Board } from "./model";
 import "./settings.css";
 
@@ -13,6 +14,17 @@ const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
   value,
   label: <><Icon size={16} aria-hidden="true" />{label}</>,
 }));
+
+/** Shared by the Settings dialog and the magnet beside the zoom controls. */
+export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLInputElement> }) {
+  const snap = useSnapOptions();
+  return <>
+    <Switch ref={first} className="settings-switch" label="Snap to objects" layout="inline" checked={snap.objects}
+      onChange={value => setSnap("objects", value)} />
+    <Switch className="settings-switch" label="Snap to grid" layout="inline" checked={snap.grid}
+      onChange={value => setSnap("grid", value)} help={help} />
+  </>;
+}
 
 interface SettingsProps {
   compact: boolean;
@@ -97,6 +109,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
               help={yarn.reduced && yarn.physics
                 ? "Your system asks for reduced motion, so yarn stays still."
                 : "Let yarn swing and settle when its pins move."} />
+            <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
             <p>Changes apply immediately and stay on this device.</p>
           </section>
         </dialog>,
