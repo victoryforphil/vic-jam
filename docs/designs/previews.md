@@ -1,46 +1,39 @@
 ---
-title: Vic Jam preview delivery
+title: Protected app and PR delivery
 tags: [cloudflare, github-actions]
 status: active
 ---
 
-# Vic Jam preview delivery
+# Protected app and PR delivery
 
-## Context
+## Review addresses
 
-[Issue #24](https://github.com/victoryforphil/vic-jam/issues/24) gives each eligible change a review address. Main and PRs use different origins. These previews serve the static web build without service bindings, board credentials, or access to production data. Use synthetic boards. Shared persistence requires its own isolated backend work.
+Open [jam.victoryfor.dev](https://jam.victoryfor.dev) and sign in through Cloudflare Access. Each eligible PR has a separate `jam-pr-<number>.victoryfor.dev` hostname. The PR comment includes that address and a pinned link to the tested revision. Only the owner has interactive access. Use synthetic boards on previews.
 
-## Architecture
+The main domain serves the current editor and [board service](board-service.md) from `vic-jam-boards`. The first editor saves local drafts and JSON files. Deploying the service does not turn local saves into shared saves. Drafts belong to the current browser origin. Save a JSON file before moving between addresses. Closing a PR retires its review address.
 
-[Build](../../.github/workflows/preview-build.yml) runs with read access. It tests the exact main or same-repository PR commit, checks the static output and saves it for three days. There are no deployment secrets in this job. The publisher never executes build output.
+## Trust boundaries
 
-[Publish](../../.github/workflows/preview-publish.yml) runs from main. It verifies the build workflow path, successful conclusion, head repository, contributor association, branch, PR state and commit. It downloads the named artifact for that exact run and attempt, verifies its digest, and checks the asset allowlist and limits again. The Worker configuration comes from trusted publisher code. Main and each PR have separate concurrency groups. Only the publish step receives Cloudflare credentials.
+- [Build](../../.github/workflows/preview-build.yml) tests an exact revision and saves the validated static site for three days without deployment credentials. Forks and unrelated contributors cannot publish.
+- [Publish](../../.github/workflows/preview-publish.yml) runs from main, validates the successful build workflow, repository, branch, contributor, open PR and SHA, and checks the artifact digest, file types and size. It serializes each target and rechecks current state before writes. No PR code runs with secrets. The `vic-jam-preview` Worker stores static artifacts without backend bindings. Its production hostname is disabled. Its preview URLs, including the guard probe, require Access.
+- For main only, [the deploy step](../../scripts/preview/main.mjs) checks both the checkout and GitHub’s current main against the tested SHA. Wrangler uploads that trusted Worker and the validated assets, retaining the existing Access settings. The Worker has a SQLite Durable Object binding. The static `main-vic-jam-preview.<subdomain>.workers.dev` address remains a protected fallback.
+- For PRs, [the router](../../worker/previews/router.mjs) accepts only the exact numbered HTTPS hostname, verified Access JWT, GET or HEAD, and the entry point or flat asset paths. It fetches only the corresponding static preview using a separate service identity. Browser credentials, query strings and response cookies do not cross origins. Missing previews and upstream redirects fail closed. No board binding is present.
+- [The control Worker](../../worker/previews/control.mjs) accepts PUT or DELETE only at `https://jam-control.victoryfor.dev/pr-<number>` with the publisher’s Access service identity. It verifies the JWT and client identity, constructs the hostname itself, and refuses conflicting records or routes. Native [preview custom domains](https://developers.cloudflare.com/workers/previews/custom-domains/) add a subdomain. This broker provides the requested first-level names while keeping DNS credentials out of GitHub.
+- [The close signal](../../.github/workflows/preview-close.yml) has no permissions, checkout or artifact. The publisher rechecks GitHub’s closed state, base and repository before deleting the static preview, marked DNS record and exact Worker route. Reopening a PR permits a new build. Cached DNS or an Access challenge may outlive a removed origin.
 
-A successful upload must challenge signed-out visitors at both the stable and commit-specific addresses. The publisher reports the pair in the job summary and maintains one PR comment. A failed build leaves the last working deployment alone. On merge or close, a [signal workflow](../../.github/workflows/preview-close.yml) runs with no permissions, checkout, or artifacts. The trusted publisher accepts only its exact workflow path, event, repository and numeric PR reference. It queries GitHub again for the current base, head repository and closed state before deleting the named preview and all associated deployments. This keeps GitHub’s default public repository restrictions on `pull_request_target` intact. A reopened PR can build again. Removal is idempotent and retries transient failures.
+## Deployment and recovery
 
-## Interfaces
+1. Inspect DNS, routes, custom domains, Access and TLS before setup. Reserve only the dedicated names. Use owner-only self-hosted Access apps for `jam.victoryfor.dev`, `jam-pr-*.victoryfor.dev` and `*-vic-jam-preview.<subdomain>.workers.dev`. Keep the public Worker addresses disabled except the static preview host. Protect the control hostname with a separate Service Auth policy allowing only the publisher token.
+2. Deploy the board Worker using `worker/wrangler.jsonc`, the compiled app, and the main Access application’s `ACCESS_TEAM` and `ACCESS_AUDIENCE`. Attach its custom domain once. Keep the loopback override disabled. Deploy the router and control Worker individually using `wrangler deploy --config worker/previews/<role>.jsonc` after reviewing their code. Configure secrets with Wrangler. Only the broker gets the zone ID and a token restricted to DNS Write and Workers Routes Write in this zone. Give it the control application’s team, audience and `CONTROL_CLIENT`. Bind the control domain after setup. The router gets its own Access audience and team, plus `ORIGIN_CLIENT` and `ORIGIN_SECRET` for a service token accepted only by the static preview Access app.
+3. Restrict the GitHub environment `vic-jam-previews` to branch main. Set `CLOUDFLARE_ACCOUNT_ID` and bare `WORKERS_SUBDOMAIN` as environment variables. Set `CLOUDFLARE_API_TOKEN` to Individual Workers Admin on the static preview Worker only, as named preview deletion needs Admin. Set `JAM_MAIN_API_TOKEN` to Individual Workers Editor on the board Worker only. The broker’s service credentials use `JAM_CONTROL_ID` and `JAM_CONTROL_SECRET`. Rotate the two service identities before expiration. Never put secrets into the web build or logs.
+4. Keep a public-safe `guard` static preview for Access preflight. Verify unsigned requests require login before enabling the repository variable `VIC_JAM_PREVIEWS_ENABLED=true`. Switch it off to pause publishing. Rerun **Build Vic Jam preview** on current main for recovery. Retry **Publish Vic Jam preview** with a closed PR number for cleanup. Check the Cloudflare preview list, DNS and route inventory after removal. Investigate a 409 as a resource conflict. Never replace the conflicting resource automatically.
+5. Use `npm --prefix worker ci`, `node --test scripts/preview/*.test.mjs worker/previews/*.test.mjs` and `actionlint .github/workflows/*.yml` for regression checks. Check a second push, stale and fork builds, close and reopen in a trusted PR. DNS resolvers may cache an earlier NXDOMAIN for the zone’s SOA negative TTL. Check authoritative records and certificates before changing any settings.
 
-- Main uses `main-vic-jam-preview.<subdomain>.workers.dev`. PR 123 uses `pr-123-vic-jam-preview.<subdomain>.workers.dev`.
-- Run **Build Vic Jam preview** on main to refresh the stable site. If a close signal is missing or fails, run **Publish Vic Jam preview** on main with a closed PR number.
-- Test locally with `node --test scripts/preview/*.test.mjs`, `npm --prefix app ci`, `npm --prefix app test`, `npm --prefix app run build` and `node scripts/preview/site.mjs app/dist`. Use `actionlint` to check the workflow YAML.
+## Live evidence
 
-## Setup and trade-offs
+[Initial build](https://github.com/victoryforphil/vic-jam/actions/runs/50951445426) · [Manual cleanup](https://github.com/victoryforphil/vic-jam/actions/runs/50953129433) · [Automatic cleanup](https://github.com/victoryforphil/vic-jam/actions/runs/50954547916) · [Follow-up cleanup](https://github.com/victoryforphil/vic-jam/actions/runs/50954701185)
 
-1. Reserve a dedicated `vic-jam-preview` Worker. Disable the production hostname, enable Preview URLs and leave all bindings empty. Use [Cloudflare Access](https://developers.cloudflare.com/workers/previews/custom-domains/) to restrict `*-vic-jam-preview.<subdomain>.workers.dev` to authorized reviewers. Deploy a tiny, public-safe static placeholder without production routes, then use `wrangler preview --name guard --ignore-base-config` with the same static configuration for the preflight challenge. Never use a private board for this probe.
-2. Restrict the GitHub environment `vic-jam-previews` to **branch main only**. Store `CLOUDFLARE_ACCOUNT_ID` and the account's bare `WORKERS_SUBDOMAIN` in its variables. Store an [Individual Workers Admin](https://developers.cloudflare.com/workers/authorization/workers/) token scoped to that Worker in the environment secret `CLOUDFLARE_API_TOKEN`. Deleting a named preview requires Admin on that Worker. Keep account-wide credentials out of Actions.
-3. Confirm both guard addresses redirect unsigned requests to the Cloudflare Access login. Set the repository variable `VIC_JAM_PREVIEWS_ENABLED` to `true` only after the checks. Missing or false leaves credential-free builds active. To pause publishing, turn this switch off. Retry any pending cleanups after restoring it.
-4. The publisher must first land on main. Exercise an eligible PR, a second push, a closed PR, manual cleanup, and reopen. Verify the reported SHA, both Access challenges, denied fork publication, removal of only the PR addresses and continuity of main.
+On 2026-12-21, a temporary service identity verified the real editor assets on the protected [main build](https://github.com/victoryforphil/vic-jam/actions/runs/50955314002) and [PR 43 build](https://github.com/victoryforphil/vic-jam/actions/runs/50955710308). The JS, CSS and font bytes matched. The HTML referenced those assets and included Cloudflare’s existing Insights script. Unsigned requests were challenged. The isolated browser loaded the HTTPS responses using public DNS while the system resolver cached an earlier negative answer. The temporary policies and test token were removed. Interactive sign-in was not exercised.
 
-## Current status
-
-This is a static-asset review path. It deliberately omits untrusted Worker code, server bindings and deployment of Tauri binaries. Cloudflare [Worker Previews](https://developers.cloudflare.com/workers/previews/) use a stable name and a unique deployment address. Browser-local drafts follow the origin. Save a portable copy before moving between previews or closing a PR.
-
-[First artifact build](https://github.com/victoryforphil/vic-jam/actions/runs/50951445426) on 2026-12-21 passed app tests, the production build, preview lifecycle tests, file checks and upload. Its downloaded artifact was deployed to an isolated PR preview. Both review addresses redirected signed-out requests to Access.
-
-![Credential-free GitHub Actions build and upload checks](../verification/preview-ci.jpg)
-
-A second successful build updated the same review address with a new deployment URL. A cleanup test removed a temporary preview for a closed PR and left the active review and guard previews intact. The automated publisher requires the workflow to be on main.
-
-GitHub’s public-repository policy blocked the original close trigger on [PR #30](https://github.com/victoryforphil/vic-jam/actions/runs/50953059017). The [manual cleanup](https://github.com/victoryforphil/vic-jam/actions/runs/50953129433) succeeded. Cloudflare’s list confirmed its removal and a [subsequent main publish](https://github.com/victoryforphil/vic-jam/actions/runs/50953208806) succeeded. An Access challenge can persist after a preview disappears, so use the provider’s preview list to check removal.
-
-![Successful main-only cleanup retry for PR 30](../verification/preview-cleanup.jpg)
+![Main editor on a fresh synthetic board](../verification/custom-main.jpg)
+![PR 43 editor with the Instrument UI on a fresh synthetic board](../verification/custom-pr.jpg)

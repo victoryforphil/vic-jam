@@ -3,6 +3,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { changeHost } from "./hosts.mjs";
 import { eventData, github, isCleanup, resolveTarget } from "./plan.mjs";
 
 const worker = "vic-jam-preview";
@@ -33,7 +34,13 @@ export function previewLinks(result, target, subdomain) {
 export async function requireAccess(url, request = fetch, sleep = delay) {
   let response;
   for (let attempt = 0; attempt < 13; attempt++) {
-    response = await request(url, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+    try {
+      response = await request(url, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+    } catch (error) {
+      if (attempt === 12 || !["ENOTFOUND", "EAI_AGAIN"].includes(error.cause?.code)) throw error;
+      await sleep(10_000);
+      continue;
+    }
     if (response.status !== 404 || attempt === 12) break;
     // A newly created workers.dev route can return 1042 during propagation.
     await sleep(10_000);
@@ -114,6 +121,8 @@ async function publish() {
   }
   if (isCleanup(event)) {
     await removePreview(target);
+    if (resolveTarget(event) !== target) return;
+    await changeHost(target, "DELETE");
     report(target, "Preview removed after this PR closed.");
     return;
   }
@@ -127,6 +136,11 @@ async function publish() {
   const links = previewLinks(result, target, subdomain);
   await Promise.all([requireAccess(links.latest), requireAccess(links.exact)]);
   if (resolveTarget(event) !== target) return;
+  if (target !== "main") {
+    links.latest = await changeHost(target, "PUT");
+    await requireAccess(links.latest);
+    if (resolveTarget(event) !== target) return;
+  }
   report(target, "### Vic Jam preview\n\n[Latest](" + links.latest + ") · [Tested commit " +
     sha.slice(0, 12) + "](" + links.exact + ")\n\nStatic web preview. Use synthetic data and save portable copies before closing the PR.");
 }

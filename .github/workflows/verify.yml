@@ -58,3 +58,4 @@ jobs:
       - run: npm --prefix worker ci
       - run: npm --prefix worker run check
       - run: npm --prefix worker test
+      - run: node --test worker/previews/*.test.mjs
