@@ -56,7 +56,8 @@ export function edgePath(edge: Pick<BoardEdge, "route" | "fromSide" | "toSide">,
   return { d: start + bend + end, x, y };
 }
 
-export function makeNode(type: BoardNode["type"], center: Point, width = 168, height = 96): BoardNode {
+export function makeNode(type: BoardNode["type"], center: Point,
+  width = type === "section" ? 400 : 168, height = type === "section" ? 260 : 96): BoardNode {
   return {
     id: crypto.randomUUID(),
     type,
@@ -64,8 +65,8 @@ export function makeNode(type: BoardNode["type"], center: Point, width = 168, he
     y: center.y - height / 2,
     width,
     height,
-    label: "",
-    fill: "#ffffff",
+    label: type === "section" ? "Section" : "",
+    fill: type === "section" ? undefined : "#ffffff",
   };
 }
 

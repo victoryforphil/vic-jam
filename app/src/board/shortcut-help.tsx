@@ -44,7 +44,7 @@ export function ShortcutHelp({ tools, close }: {
         <div>
           {group("Tools", tools)}
           {group("View", [
-            ["Pan temporarily", "Space", "Drag"], ["Fit board", "Shift", "1"], ["Fit shape", "Shift", "2"],
+            ["Pan temporarily", "Space", "Drag"], ["Fit board", "Shift", "1"], ["Fit selection", "Shift", "2"],
           ])}
         </div>
         <div>

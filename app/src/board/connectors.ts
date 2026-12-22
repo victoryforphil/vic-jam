@@ -14,7 +14,7 @@ export function snapTarget(nodes: BoardNode[], fixed: string, point: Point, zoom
     const inside = node.type === "diamond" ? x / w + y / h <= 1
       : node.type === "ellipse" ? (x / w) ** 2 + (y / h) ** 2 <= 1
       : x <= w && y <= h;
-    if (inside) return node;
+    if (inside && node.type !== "section") return node;
     const port = anchor(node, nearest(node, point));
     const gap = Math.hypot(port.x - point.x, port.y - point.y);
     if (gap < distance) {
