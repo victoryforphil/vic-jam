@@ -1,0 +1,45 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+export interface AuthSettings {
+  LOCAL_AUTH?: string;
+  ACCESS_TEAM?: string;
+  ACCESS_AUDIENCE?: string;
+}
+
+const encoder = new TextEncoder();
+let issuerKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
+let cachedIssuer: string | undefined;
+
+// Access establishes the right to create. Individual board grants authorize subsequent requests.
+export async function mayCreate(request: Request, env: AuthSettings): Promise<boolean> {
+  const url = new URL(request.url);
+  if (env.LOCAL_AUTH === "loopback" && url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "localhost")) return true;
+
+  const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!assertion || !env.ACCESS_AUDIENCE || !env.ACCESS_TEAM || !/^[a-z0-9-]+$/.test(env.ACCESS_TEAM)) {
+    return false;
+  }
+  const issuer = `https://${env.ACCESS_TEAM}.cloudflareaccess.com`;
+  if (issuer !== cachedIssuer || !issuerKeys) {
+    issuerKeys = createRemoteJWKSet(new URL(issuer + "/cdn-cgi/access/certs"));
+    cachedIssuer = issuer;
+  }
+  try {
+    await jwtVerify(assertion, issuerKeys, {
+      issuer, audience: env.ACCESS_AUDIENCE, algorithms: ["RS256"], requiredClaims: ["exp", "sub"],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function digest(value: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function matchesGrant(ownerHash: string, presentedHash: string): boolean {
+  return crypto.subtle.timingSafeEqual(encoder.encode(ownerHash), encoder.encode(presentedHash));
+}
