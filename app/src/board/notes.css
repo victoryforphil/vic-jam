@@ -5,10 +5,15 @@
   border-left:1px solid var(--jam-divider); color-scheme:dark; line-height:1.4;
 }
 .jam { --notes-width:0px }
-.jam[data-notes] { --notes-width:clamp(384px, 33vw, 540px) }
+.jam[data-notes] { --notes-width:clamp(408px, 33vw, 540px) }
 .jam .canvas { width:calc(100% - var(--notes-width)) }
 .jam :is(.tools, .formatting, .edge-menu, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
 .jam .zoom { right:calc(18px + var(--notes-width)) }
+.jam[data-notes] .compact-status { display:none }
+@media (min-width:861px) {
+  .jam[data-layout="compact"] .notes { top:0; bottom:0 }
+  .jam[data-notes] .compact-tools { left:calc((100% - var(--notes-width)) / 2) }
+}
 
 .notes header { display:flex; align-items:center; gap:2px; min-height:52px; padding:7px 8px 7px 20px }
 .notes-title { flex:1; min-width:0; margin-right:8px }
@@ -119,7 +124,10 @@
 .jam .note-tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 
 @media (min-width:861px) and (max-width:1480px) {
-  .jam[data-notes] :is(.zoom, .undo) { bottom:112px }
+  .jam[data-notes]:not([data-layout="compact"]) :is(.zoom, .undo) { bottom:112px }
+}
+@media (min-width:861px) and (max-width:1360px) {
+  .jam[data-notes][data-layout="compact"] :is(.zoom, .undo) { bottom:74px }
 }
 @media (max-width:860px) {
   .jam[data-notes] { --notes-width:0px }

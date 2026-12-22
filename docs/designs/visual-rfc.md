@@ -88,6 +88,7 @@ Consult [Product feedback](../feedback.md) before each generation. After the cur
 - [#31 Custom colors](https://github.com/victoryforphil/vic-jam/issues/31)
 - [#56 Official Instrument UI ColorPicker](https://github.com/victoryforphil/vic-jam/issues/56) builds on #31 and #32. Sync the [fields registry item and form styles](instrument-color-picker.md). Keep previews temporary and commit the chosen color in one undo step.
 - [#32 Approved Instrument UI migration](https://github.com/victoryforphil/vic-jam/issues/32)
+- [#55 Compact toolbar](https://github.com/victoryforphil/vic-jam/issues/55) builds on #32. Select the [layout](../verification/compact-toolbar.md) in React, not in user preferences. Keep tool options out of the document.
 - [#33 Context-sensitive menus](https://github.com/victoryforphil/vic-jam/issues/33)
 - [#34 Dark mode](https://github.com/victoryforphil/vic-jam/issues/34)
 - [#50 Neutral charcoal and gray](https://github.com/victoryforphil/vic-jam/issues/50) refines #34. Check grid visibility across zoom levels and preserve authored colors.
