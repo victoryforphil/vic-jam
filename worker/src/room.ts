@@ -6,6 +6,14 @@ import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.
 
 type Result = { status: number; board: Board } | { status: number; error: string };
 type Snapshot = { owner: string; document: string; revision: number };
+export type EditorAccess = string | { identity: string };
+
+// Older rooms store a bare grant hash. Only /edit can access rooms with this explicit mode.
+const linkMode = "access-link:";
+const isLink = (owner: string) => owner.startsWith(linkMode);
+const ownsPrivate = (owner: string, grant: string) => !isLink(owner) && matchesGrant(owner, grant);
+const canEdit = (owner: string, access: EditorAccess) =>
+  typeof access === "string" ? ownsPrivate(owner, access) : isLink(owner);
 const denied = { status: 403, error: "Board access denied." };
 const missing = { status: 409, error: "Upload missing images before publishing." };
 const conflict = { status: 409, error: "The saved board changed. Reopen it before saving again." };
@@ -17,10 +25,12 @@ export class BoardRoom extends DurableObject {
     return sql.exec<Snapshot>("SELECT owner, document, revision FROM board WHERE id = 1").toArray()[0];
   }
 
-  create(owner: string, board: Board): Result {
+  create(access: EditorAccess, board: Board): Result {
+    const owner = typeof access === "string" ? access : linkMode + access.identity;
     const current = this.snapshot();
     if (current) {
-      if (!matchesGrant(current.owner, owner)) return denied;
+      if (isLink(current.owner) !== isLink(owner) || !matchesGrant(current.owner, owner)) return denied;
+      if (isLink(owner)) return { status: 200, board: JSON.parse(current.document) };
       if (current.document !== JSON.stringify(board)) return conflict;
       return { status: 200, board };
     }
@@ -37,16 +47,17 @@ export class BoardRoom extends DurableObject {
     return { status: 201, board };
   }
 
-  read(grant: string): Result {
+  read(access: EditorAccess): Result {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (!current) return typeof access === "string" ? denied : { status: 404, error: "Board not found." };
+    if (!canEdit(current.owner, access)) return denied;
     return { status: 200, board: JSON.parse(current.document) };
   }
 
   // A separate table works for rooms created before review links existed.
   setViewer(owner: string, viewer: string | null): Result {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, owner)) return denied;
+    if (!current || !ownsPrivate(current.owner, owner)) return denied;
 
     const sql = this.ctx.storage.sql;
     sql.exec("CREATE TABLE IF NOT EXISTS viewer (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL)");
@@ -71,12 +82,12 @@ export class BoardRoom extends DurableObject {
     const sql = this.ctx.storage.sql;
     if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length) return false;
     const row = sql.exec<{ owner: string }>("SELECT owner FROM board WHERE id = 1").toArray()[0];
-    return !!row && (matchesGrant(row.owner, grant) || this.hasViewerGrant(grant));
+    return !!row && (ownsPrivate(row.owner, grant) || this.hasViewerGrant(grant));
   }
 
   graph(grant: string, section?: string) {
     const current = this.snapshot();
-    if (!current || (!matchesGrant(current.owner, grant) && !this.hasViewerGrant(grant))) return denied;
+    if (!current || (!ownsPrivate(current.owner, grant) && !this.hasViewerGrant(grant))) return denied;
     const board: Board = JSON.parse(current.document);
     if (section !== undefined && !board.nodes.some(node => node.id === section && node.type === "section")) {
       return { status: 404, error: "Section not found. Read the whole graph to select a current section ID." };
@@ -92,7 +103,7 @@ export class BoardRoom extends DurableObject {
 
   audit(grant: string) {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (!current || !ownsPrivate(current.owner, grant)) return denied;
     const records = this.agentReceipts().exec<{ response: string }>(
       "SELECT response FROM agent_receipts ORDER BY revision DESC LIMIT 64",
     ).toArray().map(({ response }) => {
@@ -104,7 +115,7 @@ export class BoardRoom extends DurableObject {
 
   agent(grant: string, reviewGrant: string, batch: AgentBatch, fingerprint: string) {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (!current || !ownsPrivate(current.owner, grant)) return denied;
     if (reviewGrant === grant || !this.hasViewerGrant(reviewGrant)) {
       return { status: 403, error: "Review grant is invalid or revoked. Ask the owner for an active review link." };
     }
@@ -150,9 +161,9 @@ export class BoardRoom extends DurableObject {
       sql.exec("SELECT 1 FROM images WHERE id = ? AND part = 0", id).toArray().length > 0;
   }
 
-  putImage(grant: string, id: string, bytes: ArrayBuffer) {
+  putImage(access: EditorAccess, id: string, bytes: ArrayBuffer) {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (!current || !canEdit(current.owner, access)) return denied;
     if (this.hasImage(id)) return { status: 200 };
     this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql;
@@ -166,11 +177,12 @@ export class BoardRoom extends DurableObject {
     return { status: 201 };
   }
 
-  image(grant: string, id: string) {
+  image(access: EditorAccess, id: string) {
     const current = this.snapshot();
     if (!current) return denied;
-    if (!matchesGrant(current.owner, grant)) {
-      const review = this.view(grant);
+    if (!canEdit(current.owner, access)) {
+      if (typeof access !== "string") return denied;
+      const review = this.view(access);
       if (!("board" in review) || !imageIds(review.board).has(id)) return denied;
     }
     if (!this.hasImage(id)) return { status: 404, error: "Image unavailable." };
@@ -180,16 +192,17 @@ export class BoardRoom extends DurableObject {
     return { status: 200, bytes: new Blob(parts.map(part => part.data)) };
   }
 
-  save(grant: string, board: Board, baseRevision: number, requestId: string, fingerprint: string): Result {
+  save(access: EditorAccess, board: Board, baseRevision: number, requestId: string, fingerprint: string): Result {
     const current = this.snapshot();
-    if (!current || !matchesGrant(current.owner, grant)) return denied;
+    if (!current || !canEdit(current.owner, access)) return denied;
 
     const sql = this.ctx.storage.sql;
     const receipt = sql.exec<{ fingerprint: string }>(
       "SELECT fingerprint FROM receipts WHERE id = ?", requestId,
     ).toArray()[0];
     if (receipt) {
-      return receipt.fingerprint === fingerprint ? { status: 200, board } : conflict;
+      if (receipt.fingerprint !== fingerprint) return conflict;
+      return { status: 200, board: isLink(current.owner) ? JSON.parse(current.document) : board };
     }
     if (baseRevision !== current.revision || board.revision <= baseRevision) return conflict;
 
