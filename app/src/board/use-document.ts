@@ -1,8 +1,10 @@
-import { useEffect, useState, useRef } from "react";
-import { createBoardFiles, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepNotes, validateBoard, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { useEffect, useState, useRef, useSyncExternalStore } from "react";
+import type { CloudSync } from "./cloud-sync";
+import { boardFiles as files, DraftConflict } from "./files";
+import { applyBatch, createBoard, keepNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
 
-const files = createBoardFiles(validateBoard);
+const noSubscription = () => () => {};
+const noSnapshot = () => undefined;
 const NOTE_DELAY = 400;
 
 function initial() {
@@ -23,11 +25,17 @@ function initial() {
   }
 }
 
-export function useDocument(review?: Board) {
-  // A reviewer must never load, replace or autosave the local editor draft.
-  const [start] = useState(() => review ? { board: review, error: "" } : initial());
-  const [board, setBoard] = useState(start.board);
+export function useDocument(review?: Board, cloud?: CloudSync) {
+  // Review and cloud documents must not replace the local editor draft.
+  const [start] = useState(() => {
+    const board = review ?? cloud?.snapshot().board;
+    return board ? { board, error: "" } : initial();
+  });
+  const [local, setBoard] = useState(start.board);
+  const sync = useSyncExternalStore(cloud?.subscribe ?? noSubscription, cloud?.snapshot ?? noSnapshot);
+  const board = sync?.board ?? local;
   const current = useRef(board);
+  if (sync) current.current = board;
   const past = useRef<Board[]>([]),
     future = useRef<Board[]>([]);
   const [error, setError] = useState(start.error);
@@ -38,7 +46,7 @@ export function useDocument(review?: Board) {
   const [writing, setWriting] = useState(false);
 
   useEffect(() => {
-    if (review) return;
+    if (review || cloud) return;
     if (board === start.board && !board.revision && !board.nodes.length) return;
     let active = true;
     setStatus("Saving…");
@@ -59,12 +67,22 @@ export function useDocument(review?: Board) {
     return () => {
       active = false;
     };
-  }, [board, start, review]);
+  }, [board, start, review, cloud]);
+
+  useEffect(() => {
+    if (!cloud) return;
+    cloud.start();
+    window.addEventListener("online", cloud.retry);
+    return () => {
+      window.removeEventListener("online", cloud.retry);
+      cloud.stop();
+    };
+  }, [cloud]);
 
   useEffect(() => {
     if (review) return;
     function leave(event: BeforeUnloadEvent) {
-      const unfinished = !!typing.current || status === "Unsaved" || status === "Saving…";
+      const unfinished = cloud ? cloud.snapshot().unsafe : !!typing.current || status === "Unsaved" || status === "Saving…";
       flush();
       if (unfinished) event.preventDefault();
     }
@@ -77,12 +95,13 @@ export function useDocument(review?: Board) {
       window.removeEventListener("beforeunload", leave);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [review, status]);
+  }, [review, status, cloud]);
 
   function replace(next: Board) {
     if (review) return;
     current.current = next;
-    setBoard(next);
+    if (cloud) cloud.stage(next);
+    else setBoard(next);
   }
 
   // Include text still in the debounce window without asking export to save or change the draft.
@@ -117,7 +136,8 @@ export function useDocument(review?: Board) {
     if (typing.current && typing.current.id !== id) flush();
     // Keep the first timer. Steady typing still saves every burst.
     typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
-    setWriting(true);
+    if (cloud) flush(); // Persist notes to the outbox now; only the network write is debounced.
+    else setWriting(true);
   }
 
   // Keep both sides of a conflict. The other tab's version stays under its original draft.
@@ -230,9 +250,26 @@ export function useDocument(review?: Board) {
     }
   }
 
+  async function keepLocal() {
+    const mine = snapshotForExport();
+    const copy = { ...mine, id: crypto.randomUUID(), title: `${mine.title} (recovered)` };
+    await files.save(copy);
+    cloud?.discard();
+  }
+
   async function open(blank = false) {
     if (review) return;
     flush();
+    if (cloud) {
+      try {
+        const next = await files.pick();
+        if (next) await files.save(next.id === board.id ? { ...next, id: crypto.randomUUID() } : next);
+        return next;
+      } catch (reason) {
+        setError(String(reason));
+        return;
+      }
+    }
     if (
       (current.current.nodes.length || status === "Unsaved") &&
       !window.confirm(status === "Unsaved"
@@ -264,8 +301,10 @@ export function useDocument(review?: Board) {
     flush,
     snapshotForExport,
     fork,
+    keepLocal,
+    sync,
     conflict,
-    status: writing && status !== "Unsaved" ? "Saving…" : status,
+    status: sync?.status ?? (writing && status !== "Unsaved" ? "Saving…" : status),
     error,
     setError,
     canUndo: !!past.current.length,

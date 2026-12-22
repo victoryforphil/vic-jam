@@ -24,6 +24,29 @@ bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig ./
   node --test --test-concurrency=1 --test-reporter=spec ../cli/vicjam.test.mts test/mcp.test.ts)
 ```
 
-## Hosted read-only probe
+## Hosted Access boundary probe
 
-A private subprocess pipe captured the approved Access session token from `cloudflared`; the probe sent `Cf-Access-Token` only to `https://jam.victoryfor.dev` and refused redirects. With a fake board grant and a synthetic board ID, `POST /mcp` initialize returned 403 `application/json` both with and without the Access token. Both responses were generic denials, not Vic Jam's `BOARD_ACCESS_DENIED` or `ACCESS_REQUIRED`. The earlier reported authenticated root 200 was not reproduced: the rerun returned 403 `text/plain`. This run could not distinguish successful site Access followed by board denial from a request denied before the Worker. No hosted tool discovery, board reads, or changes were verified. [#120 tracks the missing hosted check](https://github.com/victoryforphil/vic-jam/issues/120).
+The [#103 run](https://github.com/victoryforphil/vic-jam/pull/123) saw 403 `application/json` on MCP initialize both with and without a cached Access token, with neither Vic Jam denial code. Its authenticated root rerun saw 403 `text/plain`, not the 200 reported after the original login. Those generic denials did not identify the rejecting layer.
+
+[#120](https://github.com/victoryforphil/vic-jam/issues/120) repeated the comparison on 2026-12-22 from the approved Linux workstation using Node 25.9.0 and cloudflared 2026.12.2. No proxy or debug options were detected in the process environment. The same nonexistent board ID and fake-format grants were used for every MCP request:
+
+| Request | Anonymous | Approved cached session (`Cf-Access-Token`) |
+| --- | --- | --- |
+| `GET /` | 302 `text/html` `REDIRECT_REFUSED` | 200 `text/html` |
+| `POST /mcp` `initialize` | 302 `text/html` `REDIRECT_REFUSED` | 403 `application/json` `BOARD_ACCESS_DENIED` |
+| `POST /mcp` `tools/list` | 302 `text/html` `REDIRECT_REFUSED` | 403 `application/json` `BOARD_ACCESS_DENIED` |
+
+The anonymous redirects are consistent with Access challenging before the Worker. `BOARD_ACCESS_DENIED` shows the cached session passed the Worker's site Access check, then failed board authorization as intended. The probe did not reproduce #103's generic 403, and there is no evidence of a client configuration bug. It did not verify an MCP handshake, tool discovery, or a graph read. `tools/list` here is an independent denial check, not a discovery test. Valid-board verification requires separate authorization and a dedicated synthetic board with a viewer grant.
+
+### Repeat on an approved workstation
+
+Run from the repository root in a trusted Linux shell with tracing and request debugging off, Node and `bwrap` installed, and cloudflared 2026.12.2 with an already approved cached session:
+
+```sh
+node --check scripts/probe-hosted-mcp-access.mjs
+(ulimit -c 0 && node scripts/probe-hosted-mcp-access.mjs /absolute/path/to/cloudflared)
+```
+
+The [probe](../../scripts/probe-hosted-mcp-access.mjs) captures `cloudflared access token --app https://jam.victoryfor.dev/` via a private stdout pipe. Do not run the token command on its own. This cloudflared version discovers the app at the site and checks signed metadata against the Access team's public keys, without following redirects or opening a login. The read-only mount preserves the cache even if cloudflared tries to remove a stale entry. If no usable session is returned, the probe skips authenticated requests and stops; it never tries to log in. If proxy or runtime options are present, it stops rather than altering routing.
+
+The probe sends the session token only as `Cf-Access-Token` to the exact HTTPS site. It refuses all redirects and reports only status, allowlisted media type, and a fixed error category. It makes no tool calls and never prints raw headers or bodies. Exit 0 means both MCP methods showed a site challenge or `ACCESS_REQUIRED` anonymously and `BOARD_ACCESS_DENIED` with the cached session. A generic 403 still does not identify a policy. If it recurs, ask the Access owner to correlate the existing Access and edge security events with Worker arrival for `/` and `/mcp`; the Worker is configured to handle `/mcp` before static assets and independently verifies the Access assertion. Do not change policies, use a public fallback, or attach request contents or credentials to a report.
