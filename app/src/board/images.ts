@@ -38,7 +38,7 @@ function checkJpeg(bytes: ArrayBuffer) {
   throw invalid;
 }
 
-export async function pasteImage(file: File, center: Point, zoom: number): Promise<BoardNode> {
+export async function pasteImage(file: Blob, center: Point, zoom: number): Promise<BoardNode> {
   if (file.size > maxImageBytes) throw new Error("Image exceeds 8 MiB.");
   if (file.type === "image/png") pngSize(await file.arrayBuffer());
   else if (file.type === "image/jpeg") checkJpeg(await file.arrayBuffer());
