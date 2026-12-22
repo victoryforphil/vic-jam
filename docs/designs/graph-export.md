@@ -21,14 +21,15 @@ The board prints `Gateway POST → Worker`. The `inner` section prints `gateway 
 
 ## Reading the contract
 
-Validate the document against [JSON Schema draft 7](graph-v1.schema.json). Reject unknown `graphVersion` values. This version is independent of the editable file's `formatVersion`. `boardId` and `revision` identify the source snapshot; object IDs survive moves and renames. Arrays sort by ID in ascending UTF-16 code unit order, not paint order. Serialization uses two-space indentation and a final LF, with no timestamps.
+Validate the document against [JSON Schema draft 7](graph-v1.schema.json). Reject unknown `graphVersion` values. This version is independent of the editable file's `formatVersion`. `boardId` and `revision` identify the source snapshot; object IDs survive moves and renames. Record arrays and external IDs sort by ID in ascending UTF-16 code unit order, not paint order. Serialization uses two-space indentation and a final LF, with no timestamps.
 
 - `section: null` means the whole board. Otherwise `section.id` identifies the included root. `bounds` covers that section, its descendants and internal paths. All `x`, `y` values are absolute top-left coordinates in logical board units, positive right and down. Never add the parent's offset.
 - Follow `parentId` to a section or `null` at board level. Membership is explicit, not inferred from overlap. A nested root keeps its outside parent ID.
+- Every node and edge has a plain `label`. Optional `runs` retain text in reading order, marks, typeface, font size and code spans. Join their `text` fields to recover the label. Link destinations are never included, even on crossing edges.
 - Follow edges from `from` to `to`. `fromSide` and `toSide` anchor at side midpoints. Keep labels and route even for crossing edges. Each incident edge appears once; edges with both ends outside are absent.
 - `externalNodeIds` lists only outside endpoints and parents, once each. No outside text, geometry or assets accompany them. A missing ID not in this list is an error, not an invitation to fetch more data. The exporter validates the source, including unique IDs, acyclic parentage and existing endpoints, before slicing. JSON Schema alone cannot check these joins.
 - Image `assetId` resolves to an `assets` entry by content ID, even when bytes are unavailable. A `link` reference is identified by node ID and type with an empty label; no source URL or preview. The source board validator determines which node types are available.
 
-Only pass a board the caller may read in full. Section selection is not authorization. The editor offers this action on authored boards, not review links. The projection omits board titles, styling, sessions, grants, rich-link destinations and binary data. Ordinary diagram labels and IDs are literal user content: review them before sharing.
+Only pass a board the caller may read in full. Section selection is not authorization. The editor offers this action on authored boards, not review links. The projection omits board titles, fills, whole-label styling, sessions, grants, rich-link destinations and binary data. Ordinary diagram labels and IDs are literal user content: review them before sharing.
 
 Run `node --experimental-strip-types --test app/src/board/graph-export.test.ts` for schema, path, membership, ordering and failure cases.

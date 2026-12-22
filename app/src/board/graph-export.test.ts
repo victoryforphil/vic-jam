@@ -56,6 +56,31 @@ test("nested scope keeps incoming and outgoing references once, not outside reco
     exportGraph({ ...board, nodes: [...board.nodes].reverse(), edges: [...edges].reverse() }, "inner"));
 });
 
+test("section, shape and edge runs keep plain fallbacks but never export link destinations", () => {
+  const href = "https://example.test/path?token=secret";
+  const snapshot = validateBoard({
+    ...board,
+    nodes: board.nodes.map(node => {
+      if (node.id === "inner") return { ...node, runs: [{ text: "Validation", marks: ["Bold"], href }] };
+      if (node.id === "worker") return { ...node, runs: [
+        { text: "Work", typeface: "Technical", fontSize: 18 }, { text: "er", href },
+      ] };
+      return node;
+    }),
+    edges: [{ ...board.edges[0], runs: [{ text: "POST", code: true, href }] }],
+  });
+  const graph = read(snapshot, "inner");
+  for (const item of [...graph.nodes, ...graph.edges]) {
+    assert.equal(item.runs?.map(run => run.text).join(""), item.label);
+  }
+  assert.deepEqual(graph.nodes[0].runs, [{ text: "Validation", marks: ["Bold"] }]);
+  assert.deepEqual(graph.nodes[1].runs, [{ text: "Work", typeface: "Technical", fontSize: 18 }, { text: "er" }]);
+  assert.deepEqual(graph.edges[0].runs, [{ text: "POST", code: true }]);
+  assert.doesNotMatch(JSON.stringify(graph), /href|secret|example\.test/);
+  assert.equal(valid({ ...graph, edges: snapshot.edges }), false);
+  assert.equal(snapshot.edges[0].runs?.[0].href, href);
+});
+
 test("image references need no local bytes and omit editor metadata", () => {
   const assetId = "a".repeat(64);
   const image = { ...board.nodes[3], type: "image" as const, assetId, fill: "secret", label: "Diagram" };
