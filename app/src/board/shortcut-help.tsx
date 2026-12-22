@@ -60,7 +60,7 @@ export function ShortcutHelp({ tools, close }: {
           ])}
           {group("While editing notes", [
             ["Back to canvas", "Esc"], ["Heading 1–3", mod, "Alt", "1–3"],
-            ["Bullets / numbers / tasks", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
+            ["Lists", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
           ])}
           {group("Board", [
             ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],

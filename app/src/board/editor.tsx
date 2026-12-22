@@ -601,7 +601,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         setPicker({ source: node, side, end, route });
       }
     }
-    if (drag.kind === "move" && !moved && drag.node.type === "section" && besideCanvas()) openNotes(drag.node.id);
+    if (drag.kind === "move" && !moved && drag.node.type === "section") openNotes(drag.node.id);
     if (drag.kind === "move" && moved) commit(...moveEdits(board, drag.node, drag.ids, { x, y }));
     if (drag.kind === "resize" && moved) commit(...resizeEdits(board, drag.node, resized(drag.node, { x, y }, drag.corner)));
   }

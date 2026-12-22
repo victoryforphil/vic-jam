@@ -1,6 +1,6 @@
 .local-drafts {
   width:min(420px,calc(100vw - 28px)); max-height:calc(100vh - 48px); padding:16px;
-  background:var(--iu-surface-chrome); color:var(--iu-text-1); color-scheme:dark;
+  background:var(--iu-surface-chrome); color:var(--iu-text-1);
   border:1px solid var(--iu-line-control); border-radius:12px; box-shadow:0 12px 38px #0004;
 }
 .local-drafts::backdrop { background:#12172255 }

@@ -1,10 +1,14 @@
-/* Keep the same dark Instrument controls in both modes. Dialogs render
-   outside .jam, so their control colors belong on the document root. */
-:root[data-appearance] {
-  --jam-divider: var(--iu-line-control);
-  --jam-focus: #9ad5ff;
-  --jam-selected: #b6dcff;
-  --jam-on-selected: #142b42;
+/* Controls and canvas share one appearance. Dialogs render outside .jam,
+   so their control colors belong on the document root. */
+:root[data-appearance="light"] {
+  color-scheme: light;
+  --iu-surface-chrome: #ffffff;
+  --iu-surface-selected: #e8edf2;
+  --jam-divider: #c3cbd3;
+  --jam-focus: #315f88;
+  --jam-selected: #315f88;
+  --jam-on-selected: #ffffff;
+  --iu-focus-color: var(--jam-focus);
 }
 
 :root[data-appearance="dark"] {
@@ -54,7 +58,6 @@
 .jam .welcome .sample { color: var(--accent) }
 .jam .surface.error { background: var(--iu-state-warning-wash); color: var(--iu-text-1); border-color: var(--iu-state-warning) }
 .jam .surface :is(input, button):focus-visible { outline: var(--iu-focus-ring); outline-offset: var(--iu-focus-offset) }
-.jam .surface, .jam dialog { color-scheme: dark }
 
 .appearance-control { position: relative; flex: none }
 .jam .appearance-control > .iu-button { width: 32px }

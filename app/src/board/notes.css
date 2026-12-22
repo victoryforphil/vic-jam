@@ -2,10 +2,10 @@
 .jam .notes {
   position:absolute; inset:49px 0 22px auto; z-index:4; width:var(--notes-width);
   display:flex; flex-direction:column; color:var(--iu-text-1); background:var(--iu-surface-chrome);
-  border-left:1px solid var(--jam-divider); color-scheme:dark; line-height:1.4;
+  border-left:1px solid var(--jam-divider); line-height:1.4;
 }
 .jam { --notes-width:0px }
-.jam[data-notes] { --notes-width:clamp(408px, 33vw, 540px) }
+.jam[data-notes] { --notes-width:clamp(436px, 33vw, 540px) }
 .jam .canvas { width:calc(100% - var(--notes-width)) }
 .jam :is(.tools, .formatting, .edge-menu, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
 .jam .zoom { right:calc(18px + var(--notes-width)) }
@@ -28,7 +28,7 @@
 .notes nav button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .jam .notes .iu-button[data-icon-only] { width:28px; min-width:28px; height:28px; padding:0; flex:none }
-.jam .notes .notes-tools { border:0; border-top:1px solid var(--jam-divider); padding:5px 12px; background:none; height:auto; min-height:0 }
+.jam .notes .notes-tools { border:0; border-top:1px solid var(--jam-divider); padding:5px 8px; background:none; height:auto; min-height:0 }
 .jam .notes-tools .iu-toolbar-start { gap:2px; flex-wrap:wrap }
 .jam .notes-tools .iu-toolbar-separator { align-self:center; height:18px; margin:0 5px; background:var(--jam-divider) }
 .notes footer {
@@ -40,7 +40,6 @@
 
 /* The document. */
 .notes .notes-doc { --page:24px; flex:1; min-height:0; position:relative; background:var(--paper); color:var(--ink); user-select:text }
-:root[data-appearance="light"] .notes .notes-doc { color-scheme:light }
 .notes-waiting { overflow:auto; padding:20px 24px }
 .notes-waiting pre { margin:0; font:14px/1.6 var(--iu-font-ui); white-space:pre-wrap; overflow-wrap:anywhere; opacity:.7 }
 .notes .notes-doc .cm-editor { height:100%; outline:none }
