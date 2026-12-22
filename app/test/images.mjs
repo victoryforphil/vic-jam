@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
-import { chromium, webkit } from "playwright-core";
+import { chromium } from "playwright-core";
 import { start } from "../../worker/test/runtime.ts";
 
 const evidence = process.env.IMAGE_EVIDENCE && resolve(process.env.IMAGE_EVIDENCE);
@@ -43,7 +43,8 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   const dir = await mkdtemp(resolve(".wrangler/images-"));
   const server = await start(dir);
   t.after(async () => { await server.stop(); await rm(dir, { recursive: true, force: true }); });
-  const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch(process.env.CHROME_BIN
+    ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
   page.setDefaultTimeout(6000);
@@ -60,6 +61,9 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   const image = page.locator(".shape.image");
   await image.locator("img").waitFor();
   assert.equal(await image.locator(".image-corner").count(), 4);
+  await image.click({ button: "right" });
+  await page.getByRole("menu", { name: "Image actions" }).waitFor();
+  await page.keyboard.press("Escape");
   const box = await image.boundingBox();
   assert.ok(Math.abs(box.x + box.width / 2 - 640) < 1 && Math.abs(box.width - 576) < 1);
   await shot("selected");
@@ -109,6 +113,15 @@ test("paste, edit, recover, publish, retry and revoke a synthetic image", async 
   await review.route("**/images/*", route => route.fulfill({ status: 404 }));
   await review.reload();
   await review.getByText("Image unavailable").waitFor();
+  await button("Close sharing").click();
+  assert.equal(await paste(page), true);
+  await image.nth(1).locator("img").waitFor();
+  let uploads = 0;
+  page.on("request", request => { if (request.method() === "PUT" && request.url().includes("/images/")) uploads++; });
+  await button("Share").click();
+  await page.getByRole("button", { name: /^Publish revision/ }).click();
+  await page.getByText("Update published.").waitFor();
+  assert.equal(uploads, 0);
   await button("Revoke").click();
   await page.getByText(/Link revoked/).waitFor();
   await review.reload();
