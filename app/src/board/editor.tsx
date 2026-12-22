@@ -39,6 +39,7 @@ import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
+import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
@@ -665,6 +666,13 @@ export function Editor({ review }: { review?: Board }) {
         <Button variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
           <FolderOpen /> <span>Open</span>
         </Button>
+        <LocalDrafts current={board.id} list={doc.drafts} open={async id => {
+          const next = await doc.openDraft(id);
+          if (next) {
+            choose();
+            fit(next);
+          }
+        }} />
         <Button variant="primary" title="Save a portable JSON copy" aria-label="Save JSON" onClick={doc.save}>
           <Download /> <span>Save</span>
         </Button>
