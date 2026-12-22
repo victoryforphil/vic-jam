@@ -1,5 +1,17 @@
-import { validateBoard, type Board, type Label } from "./model.ts";
+import { validateBoard, type Board, type BoardNode, type BoardEdge, type Label } from "./model.ts";
 import { sectionBounds, subtree } from "./sections.ts";
+
+export interface GraphV1 {
+  graphVersion: 1;
+  boardId: string;
+  revision: number;
+  section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId"> &
+    Pick<Label, "label" | "runs"> & { parentId: string | null })[];
+  edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs">[];
+  externalNodeIds: string[];
+  assets: { id: string; kind: "image" }[];
+}
 
 function byId(a: { id: string }, b: { id: string }) {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -16,7 +28,7 @@ function graphLabel({ label, runs }: Label, type?: string) {
 }
 
 /** Read an authorized board snapshot, never the editor, asset store or share session. */
-export function readGraph(snapshot: Board, sectionId?: string) {
+export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   const board = validateBoard(snapshot);
   const section = sectionId === undefined ? null : { id: sectionId, bounds: sectionBounds(board, sectionId) };
   if (section && ![section.bounds.width, section.bounds.height].every(size => Number.isFinite(size) && size > 0)) {

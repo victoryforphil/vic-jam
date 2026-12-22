@@ -22,6 +22,8 @@ Open the **File menu** with the down arrow beside the board name. **Save JSON** 
 
 For read-only review with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create link → Copy link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke** to block future reads. A local Wrangler link works only on this computer.
 
+Agents can [read graph v1, preview validated edits and commit a labeled connected shape](docs/designs/agent-interface.md) through the same private board service. Viewer and owner grants remain separate; revisions and retained request IDs protect human edits and retries. The executable loopback example uses only synthetic data.
+
 **Desktop sharing (macOS and Linux):** Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)

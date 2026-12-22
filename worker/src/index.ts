@@ -3,6 +3,7 @@ import { validateBoard } from "../../app/src/board/model.ts";
 import type { Board } from "../../app/src/board/model.ts";
 import { digest, mayCreate } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
+import { agentBatch } from "./agent.ts";
 export { BoardRoom } from "./room.ts";
 
 const localClients = new Set([
@@ -32,7 +33,8 @@ async function payload(request: Request, limit: number) {
 }
 
 async function route(request: Request, env: Bindings) {
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer|\/images\/([a-f0-9]{64}))?$/.exec(new URL(request.url).pathname);
+  const url = new URL(request.url);
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer|\/graph|\/agent|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
   const id = match?.[1];
   const viewer = match?.[2] === "/viewer";
   const asset = match?.[3];
@@ -41,11 +43,33 @@ async function route(request: Request, env: Bindings) {
   if (!["GET", "PUT", viewer ? "DELETE" : "POST"].includes(request.method)) return { status: 405, error: "Method not allowed." };
   const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
   if (!token) return { status: 401, error: "Missing or invalid board grant." };
-  if (request.method === "POST" && !(await mayCreate(request, env))) {
+  if (request.method === "POST" && !match?.[2] && !(await mayCreate(request, env))) {
     return { status: 403, error: "Board creation requires a trusted identity." };
   }
   const grant = await digest(token);
   const room = env.BOARDS.getByName(id);
+  if (match?.[2] === "/graph" || match?.[2] === "/agent") {
+    if (request.method === "GET") {
+      return match[2] === "/graph" ? room.graph(grant, url.searchParams.get("section") ?? undefined) : room.audit(grant);
+    }
+    if (match[2] !== "/agent" || request.method !== "POST") return { status: 405, error: "Use GET for graphs or POST for agent batches." };
+    if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
+    const bytes = await payload(request, maxBytes);
+    if (!bytes) return { status: 413, error: "Expected a batch up to 1 MiB." };
+    let batch;
+    try {
+      batch = agentBatch(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    } catch (error) {
+      return { status: 400, error: error instanceof Error ? error.message : "Invalid agent batch." };
+    }
+    const reviewGrant = await digest(batch.reviewToken);
+    const fingerprint = await digest(JSON.stringify({
+      baseRevision: batch.baseRevision, requestId: batch.requestId, actor: batch.actor, edits: batch.edits, reviewGrant,
+    }));
+    const result = await room.agent(grant, reviewGrant, batch, fingerprint);
+    if ("error" in result) return result;
+    return { ...result, reviewUrl: url.origin + "/#view=" + id + "." + batch.reviewToken };
+  }
   if (asset) {
     if (request.method === "GET") return room.image(grant, asset);
     if (request.headers.get("Content-Type") !== "image/png") return { status: 415, error: "Expected a PNG image." };
