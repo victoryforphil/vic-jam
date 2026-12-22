@@ -35,6 +35,7 @@ The charcoal canvas uses gray dots and connectors. Changing appearance keeps the
 
 - [Human Requests](docs/human-requests.md) records the product scope and priority order.
 - [Product feedback](docs/feedback.md) carries field feedback across generations.
+- [ORCA delivery process](docs/delivery.md) covers issue selection, design review, draft PRs and handoffs.
 - [Implementation plan and GitHub issues](docs/designs/visual-rfc.md) gives the delivery sequence and acceptance checks.
 - [FigJam field notes and screenshots](docs/learning/figjam/README.md) document the interactions behind the plan.
 - [Editor comparison](docs/learning/editor-options.md) evaluates React Flow, tldraw, a custom approach and BlockNote.
