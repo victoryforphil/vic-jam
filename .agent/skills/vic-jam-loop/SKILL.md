@@ -11,7 +11,7 @@ description: Coordinate authorized Vic Jam issue implementation, review, verific
 2. Verify the remote is victoryforphil/vic-jam. Fetch main, open and closed issues and active PRs. Compare each issue's Dependencies section with GitHub's native blocked-by list. Use issue numbers in text and database IDs when adding relationships. Check the whole graph for cycles, unknown targets, closed-but-incomplete prerequisites and duplicate work. Re-read after every change. Report any missing API support and retain accurate text dependencies.
 3. Follow the [ORCA delivery process](../../../docs/delivery.md). Dispatch only independent, open, unclaimed issues with satisfied prerequisites. Prioritize a usable shared design workflow. Use ORCA CLI with OMP (GPT-6.3 Astra, medium), one issue per worktree from current main through draft PR. Scale to five or six concurrent PRs only when ready. Verify the docked pane layout.
 
-Use one supervised worker or the [direct OMP launch](../../../docs/delivery.md#direct-omp-launch) in the assigned worktree, not both.
+Use ORCA directly, never new Codex chats or subagents. Hand existing work to its current owner rather than dispatching a duplicate. For Vic Jam, use one supervised worker or the [direct OMP launch](../../../docs/delivery.md#direct-omp-launch), not both. Work inside the Instrument UI framework repository always belongs to Claude Opus 5.6 high via ORCA. Keep [workspace status](../../../docs/delivery.md#workspace-status) accurate while awaiting review, blocked or reserved.
 
 ## Implement and coordinate
 

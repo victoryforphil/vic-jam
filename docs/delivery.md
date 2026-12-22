@@ -1,6 +1,9 @@
 # Vic Jam delivery with ORCA
 
-Use the ORCA CLI for new work, not new Codex chats. One OMP worker (GPT-6.3 Astra, medium) owns one GitHub issue in an independent worktree through one draft PR. The lead owns the merge. Follow the [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md) within the user's authorization.
+Use the ORCA CLI directly for all new work, not Codex chats or subagents. For existing work, send the current owner a [concise handoff](handoff/template.handoff.md) rather than starting a parallel owner. One worker owns one GitHub issue in an independent worktree through one draft PR. The lead owns the merge. Follow the [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md) within the user's authorization.
+
+- **Vic Jam:** OMP (GPT-6.3 Astra, medium) owns implementation, including application use of Instrument UI. Request a focused Claude design pass for visual and interaction decisions.
+- **Instrument UI framework repository:** Claude (Opus 5.6, high) via ORCA always owns work inside that repository, including implementation. Send a narrow brief and relevant screenshots. Keep Vic Jam integration and its tests with OMP.
 
 ## Choose ready work
 
@@ -9,6 +12,10 @@ Use the ORCA CLI for new work, not new Codex chats. One OMP worker (GPT-6.3 Astr
 3. Create the worktree from current main. Replace `<task>` with a short slug such as `compact-toolbar`: `orca-ide worktree create --name <task> --branch vfp/agent/<task> --no-parent`. Check `git branch --show-current` inside it before publishing; ORCA may suffix a taken name. Leave branches with open PRs intact.
 4. Inside the new worktree, set a concise title with the real issue number, for example `orca-ide worktree set --worktree current --display-name 'Compact toolbar (#55)' --issue 55`. Target that existing worktree with `orchestration worker-start` for supervised work or use the direct launch below, never both. Reuse the same worker for fixes.
 5. On a blocker, notify the lead and affected workers via `orchestration send` with the issue, impact, decision needed and owner. Update GitHub dependencies. Pause affected work until the owner confirms the resolution; tell peers and recheck readiness.
+
+## Workspace status
+
+Use `orca-ide worktree set --worktree current --workspace-status in-review` when the draft awaits review. For blocked or reserved checkouts, use the board's configured status ID. If neither status exists, use `todo` with a `--comment` naming the state, owner and unblock or release condition. Keep `in-progress` for active work only. Update the status and clear stale notes when work resumes or changes hands.
 
 ## Direct OMP launch
 
