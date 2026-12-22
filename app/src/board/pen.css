@@ -1,0 +1,19 @@
+.pen-layer { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:none; fill:none; stroke:var(--accent) }
+.pen-layer[data-editing] { cursor:default }
+.pen-layer[data-panning] { pointer-events:none }
+.pen-layer * { pointer-events:none }
+.pen-line { stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.pen-next { stroke-width:1.5; stroke-dasharray:4 4; opacity:.75 }
+.pen-layer line { stroke-width:1; opacity:.7 }
+.pen-anchor { fill:var(--paper); stroke-width:1.5 }
+.pen-anchor[data-on] { fill:var(--accent) }
+.pen-handle { fill:var(--accent); stroke:var(--paper); stroke-width:1.5 }
+.pen-layer .pen-hit { fill:transparent; stroke:none }
+.pen-layer[data-editing] .pen-hit { pointer-events:all; cursor:move }
+/* Only the line takes the pointer, not the empty box around it. */
+.jam .shape.path { pointer-events:none }
+.shape.path > :is(button, .resize) { pointer-events:auto }
+.path-art { overflow:visible; stroke-linecap:round; stroke-linejoin:round }
+.path-art .path-hit { fill:none; stroke:transparent; pointer-events:stroke; cursor:move }
+.path-art .path-hit[data-closed] { pointer-events:all }
+.jam .colors .iu-button.paint-target { width:auto; padding:0 8px; border-radius:6px; background:none }

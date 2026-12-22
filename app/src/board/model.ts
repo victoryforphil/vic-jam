@@ -1,7 +1,8 @@
+import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
 const routes = ["straight", "bent", "yarn"] as const;
 
@@ -46,6 +47,11 @@ export interface BoardNode extends Label {
   symbol?: string;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
+  /** Pen geometry in fractions of the box. */
+  path?: VectorPath;
+  stroke?: string;
+  /** Nodes with the same ID are selected and moved together. */
+  groupId?: string;
   framed?: true;
   preview?: LinkPreview;
 }
@@ -194,9 +200,25 @@ function readLabel(raw: Record<string, unknown>, path: string): Label {
   return { label, runs };
 }
 
+function readPath(value: unknown, path: string): VectorPath {
+  const raw = record(value, path, ["points", "closed"]);
+  if (!Array.isArray(raw.points) || raw.points.length < 2 || raw.points.length > 2000) throw new Error(`${path} needs 2 to 2000 points`);
+  if (raw.closed !== undefined && raw.closed !== true) throw new Error(`${path}.closed must be true or absent`);
+  function spot(value: unknown, at: string) {
+    const { x, y } = record(value, at, ["x", "y"]);
+    return { x: coordinate(x, at + ".x"), y: coordinate(y, at + ".y") };
+  }
+  const points = raw.points.map((value: unknown, i: number) => {
+    const at = `${path}.points[${i}]`, point = record(value, at, ["x", "y", "in", "out"]);
+    return { ...spot({ x: point.x, y: point.y }, at),
+      ...(point.in !== undefined && { in: spot(point.in, at + ".in") }), ...(point.out !== undefined && { out: spot(point.out, at + ".out") }) };
+  });
+  return { points, ...(raw.closed && { closed: true as const }) };
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "framed", "notes", "preview", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "path", "stroke", "groupId", "framed", "notes", "preview", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -215,6 +237,14 @@ function readNode(value: unknown, index: number): BoardNode {
     if (typeof raw.symbol !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(raw.symbol)) throw new Error(`${path} needs a symbol ID`);
     node.symbol = raw.symbol;
   } else if (raw.symbol !== undefined) throw new Error(`${path} cannot name a symbol`);
+  if (node.type === "path") {
+    node.path = readPath(raw.path, path + ".path");
+    if (raw.stroke !== undefined) {
+      if (typeof raw.stroke !== "string" || !/^#[0-9a-f]{6}$/i.test(raw.stroke)) throw new Error(`${path}.stroke must be a hex color`);
+      node.stroke = raw.stroke;
+    }
+  } else if (raw.path !== undefined || raw.stroke !== undefined) throw new Error(`${path} is not a path`);
+  if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
     if (raw.framed) node.framed = true;

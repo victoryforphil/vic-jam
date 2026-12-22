@@ -1,4 +1,5 @@
 import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts";
+import { pathMarkup } from "./paths.ts";
 import { yarnSvg } from "./yarn.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { imageId, pngSize } from "./image-data.ts";
@@ -128,6 +129,7 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   const paint = depth === undefined ? `fill="${fill ?? "#fff"}" stroke="${wire}" stroke-width="2"`
     : `fill="${fill ?? "#222833"}" fill-opacity="${0.05 / (1 + depth * 0.5)}" stroke="#8d969f" stroke-width="1.25"`;
   switch (node.type) {
+    case "path": return `<path d="${pathMarkup(node)}" fill="${node.path!.closed && fill || "none"}" stroke="${node.stroke ?? wire}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
     case "symbol": {
       const asset = shapeAsset(node);
       // Keep a newer library's symbol visible, with its label or ID inside.

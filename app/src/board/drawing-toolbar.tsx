@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import {
   ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
-  RotateCcw, Shapes, Square, Workflow, X,
+  PenTool, RotateCcw, Shapes, Square, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarGroup, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
@@ -19,6 +19,7 @@ export const tools = [
   ["straight", ArrowUpRight, "Straight connector", "L"],
   ["yarn", Pin, "Yarn connector", "Y"],
   ["section", Frame, "Section", "Shift+S"],
+  ["pen", PenTool, "Pen", "P"],
 ] as const;
 const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
 export type Tool = (typeof tools)[number][0];
@@ -76,7 +77,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
     );
 
     // A section has no presets: it frames whatever you drag around. More shapes opens its own panel.
-    if (value === "section" || value === "symbol") return (
+    if (value === "section" || value === "symbol" || value === "pen") return (
       <Button key={value} variant="ghost" aria-label={label} title={`${label} (${keyLabel(shortcut)})`}
         aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}
         icon={<span className="tool-glyph"><Glyph /></span>} iconOnly />

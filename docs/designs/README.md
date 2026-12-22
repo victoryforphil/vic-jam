@@ -10,6 +10,7 @@
 - [RFC graph v1](graph-export.md) documents read-only board and section exports.
 - [Instrument UI color picker](instrument-color-picker.md) records registry provenance, preview behavior and feedback for the framework.
 - [Local files](portable-files.md) covers autosave and user-owned copies.
+- [Local CLI](local-cli.md) covers portable board commands and private API use.
 - [Private board service](board-service.md) describes local Worker development, authorization and recovery.
 
 Start with [Human Requests](../human-requests.md). For evidence, see the [FigJam investigation](../learning/figjam/README.md) and [editor comparison](../learning/editor-options.md).
