@@ -3,16 +3,52 @@
 .notes-blocks[data-opaque] { display:none }
 .notes-blocks-scroll { flex:1; min-height:0; overflow:auto; padding:12px 0 80px; overscroll-behavior:contain }
 .notes-blocks-scroll[data-loading] { visibility:hidden }
-.notes-blocks-bar { position:relative; z-index:1; flex:none }
+.notes-blocks-bar { position:relative; z-index:1; flex:none; container-type:inline-size }
 .jam .notes .notes-blocks-tools { padding:3px 12px; overflow:visible; box-shadow:none }
 .jam .notes-blocks-tools .iu-toolbar-start { width:100%; flex-direction:column; align-items:flex-start; gap:4px }
 .notes-inline-tools, .notes-insert-tools { display:flex; align-items:center; gap:4px; min-height:28px }
+.notes-inline-tools { width:100% }
 .notes-insert-tools { flex-wrap:wrap }
+.jam .notes .notes-table-tool { margin-inline-start:auto; height:28px; min-width:28px; padding-inline:5px; font-size:12px }
+.notes-table-tool .iu-button-label > span { display:flex; align-items:center; gap:3px }
+.notes-toolbar-table-menu { max-width:calc(100% - 16px); background:var(--iu-surface-chrome); border-color:var(--jam-divider); color:var(--iu-text-1) }
+.notes-toolbar-table-menu [data-menu-label] { color:var(--iu-text-2) }
+.notes-toolbar-table-menu [data-menu-item] { color:inherit }
+.notes-toolbar-table-menu [data-menu-item]:hover, .notes-toolbar-table-menu [data-menu-item]:focus-visible { background:var(--iu-surface-selected) }
+.notes-toolbar-table-menu .notes-delete-table { color:var(--iu-state-warning) }
+@container (width < 400px) {
+  .jam .notes .notes-blocks-tools { padding-inline:8px }
+  .notes-inline-tools { gap:2px }
+  .notes-table-tool .iu-button-label { display:none }
+}
 .notes-table-pointer { position:fixed; width:1px; height:1px; pointer-events:none }
 .notes-blocks .bn-mantine .notes-table-menu { overflow:auto; overscroll-behavior:contain }
 .notes-table-menu [data-menu-item] { white-space:normal }
 .notes-table-menu [data-menu-item]:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-table-menu .bn-menu-item.notes-delete-table { --bn-menu-item-color:var(--iu-state-warning) }
+/* Reserve space beside the scrollable table and its native add/resize controls. */
+.notes-blocks .bn-block:has(> .notes-table-trash) {
+  display:grid; grid-template-columns:minmax(0,max-content) 28px; margin-right:-12px;
+}
+.notes-blocks .bn-block:has(> .notes-table-trash) > .bn-block-group { grid-column:1 / -1 }
+.notes-table-trash {
+  appearance:none; box-sizing:border-box; width:28px; height:28px; padding:0;
+  display:grid; place-items:center; align-self:start; margin-top:12px;
+  background:var(--iu-surface-chrome); border:1px solid var(--jam-divider); border-radius:4px;
+  color:var(--iu-text-2); cursor:pointer; opacity:0; pointer-events:none;
+}
+.notes-table-trash::before {
+  content:""; width:15px; height:15px; background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18m-2 0v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m4 0V3h6v3m-5 4v7m4-7v7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.notes-blocks .bn-block:has(> [data-content-type="table"]:hover) > .notes-table-trash,
+.notes-blocks .bn-editor:focus-within .notes-table-active + .notes-table-trash,
+.notes-table-trash:is(:hover,:focus) { opacity:1; pointer-events:auto }
+@media (hover:hover) {
+  .notes-table-trash { pointer-events:auto }
+}
+.notes-table-trash:hover { color:var(--iu-state-warning); background:var(--iu-surface-selected) }
+.notes-table-trash:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 .notes-blocks .ProseMirror-selectednode:has(> .bn-block > [data-content-type="table"]) { outline:none }
 .notes-blocks .ProseMirror-selectednode > .bn-block > [data-content-type="table"] table {
   outline:2px solid var(--jam-focus); outline-offset:-2px;

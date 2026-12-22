@@ -6,14 +6,15 @@ import {
   BlockNoteViewEditor, BlockTypeSelect, CreateLinkButton, PortalElementOverride, SuggestionMenuController,
   blockTypeSelectItems, getDefaultReactSlashMenuItems, useComponentsContext, useCreateBlockNote, useEditorState,
 } from "@blocknote/react";
-import { Bold, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table } from "lucide-react";
+import { Bold, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
 import { blockMarkdown, notesWebLink } from "./notes-blocks-markdown";
 import type { NotesEditorProps } from "./notes-editor";
 import { selectedNotesTable } from "./notes-table-selection";
-import { NotesTables } from "./notes-tables";
+import { NotesTableToolbar } from "./notes-table-toolbar";
+import { NotesTables, NotesTableTrash } from "./notes-tables";
 import "./notes-blocks.css";
 
 const appearanceRoot = document.documentElement;
@@ -85,6 +86,7 @@ function NotesFormattingToolbar({ editor }: { editor: NotesBlockEditor }) {
                 icon={<Icon size={16} strokeWidth={1.5} />} isDisabled={!inline.length} isSelected={!!active[style]}
                 onClick={() => { editor.focus(); editor.toggleStyles({ [style]: true }); }} />)}
             <div className="notes-link-tool"><CreateLinkButton /><Link size={16} strokeWidth={1.5} aria-hidden="true" /></div>
+            <NotesTableToolbar editor={editor} anchor={anchor} insert={() => insert("table")} />
             {narrow && <Button variant="ghost" iconOnly icon={<Ellipsis size={16} />} aria-label="More formatting" title="More formatting"
               aria-expanded={more} aria-controls={more ? moreId : undefined} onClick={() => setMore(!more)} />}
           </div>
@@ -92,8 +94,6 @@ function NotesFormattingToolbar({ editor }: { editor: NotesBlockEditor }) {
             {listTools.map(([type, label, Icon]) => toggleTool(type, label, Icon))}
             {toggleTool("quote", "Quote", Quote)}
             <FormattingToolbar.Button label="Insert code block" mainTooltip="Insert code block" icon={<SquareCode size={16} strokeWidth={1.5} />} onClick={() => insert("codeBlock")} />
-            <FormattingToolbar.Button label="Insert table" mainTooltip="Insert table" secondaryTooltip="Table menu in a cell: Shift+F10"
-              icon={<Table size={16} strokeWidth={1.5} />} onClick={() => insert("table")} />
           </div>}
         </PortalElementOverride>
       </Toolbar>
@@ -109,6 +109,7 @@ export default function NotesBlocks({ id, label, source, readOnly, takeFocus, on
     schema,
     // BlockNote otherwise deletes an empty table when all its cells are selected.
     disableExtensions: ["table-keyboard-delete"],
+    extensions: [NotesTableTrash],
     links: { isValidLink: notesWebLink },
     domAttributes: { editor: { "aria-label": `Notes for ${label}`, "aria-keyshortcuts": "Escape Alt+F10 Shift+F10 ContextMenu",
       "aria-description": "In a table cell, press Shift+F10 for the table menu." } },
