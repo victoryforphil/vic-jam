@@ -14,3 +14,19 @@
 .context-menu .iu-button-label { display: flex; flex: 1; align-items: center; gap: 22px }
 .context-menu .iu-button-label > span { margin-left: auto; font: 11px var(--iu-font-data); color: var(--iu-text-2) }
 .context-menu [role=separator] { margin: 3px 4px; border-top: 1px solid var(--jam-divider) }
+.create-section { display: grid; gap: 1px }
+.jam .context-menu .create-flyout { z-index: 22; min-width: 190px }
+.create-section .iu-button svg, .create-arrow svg { width: 16px; height: 16px }
+.create-row { display: flex }
+.create-row > .iu-button { flex: 1 }
+.create-arrow { display: grid; place-items: center; width: 30px; border: 0; border-radius: 4px; background: none; color: var(--iu-text-2) }
+.create-arrow:hover, .create-row[data-open] > .create-arrow { background: var(--jam-divider); color: inherit }
+@media (pointer: coarse) { .create-arrow { min-width: 44px; min-height: 44px } }
+.create-title, .create-footer { margin: 0; padding: 3px 9px; font: 11px var(--iu-font-data); color: var(--iu-text-2) }
+.create-footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 2px; border-top: 1px solid var(--jam-divider); padding-top: 6px }
+.create-ghost { position: absolute; z-index: 5; pointer-events: none; opacity: .5 }
+.create-ghost svg { width: 100%; height: 100%; overflow: visible; stroke: currentColor; stroke-width: 2; stroke-dasharray: 5 4 }
+.create-ghost.section-ghost { border: 2px dashed currentColor; border-radius: 8px }
+/* Library art is filled by default. Menu icons and ghosts are outlines. */
+.create-section .iu-button svg, .create-ghost svg { fill: none; stroke: currentColor }
+.create-section .iu-button svg { stroke-width: 1.75 }
