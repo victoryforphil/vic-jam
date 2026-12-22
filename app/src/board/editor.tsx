@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Check,
   Circle,
+  CircleHelp,
   Diamond,
   Download,
   FolderOpen,
@@ -38,6 +39,7 @@ import { useDocument } from "./use-document";
 import { LabelEditor } from "./label-editor";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
+import { AppearanceButton, readableInk } from "./appearance";
 
 const tools = [
   ["select", MousePointer2, "Select", "V"],
@@ -377,6 +379,7 @@ export function Editor() {
 
   const pending = drag?.kind === "connect" ? { source: drag.node, side: drag.side, end: pos } : picker;
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
+  // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
   const menuPos = active ? screen(anchor(active, "top")) : undefined;
   return (
@@ -388,7 +391,7 @@ export function Editor() {
         aria-label="Drawing canvas"
         data-mode={space ? "hand" : tool}
         style={{
-          backgroundPosition: cam.x + "px " + cam.y + "px",
+          backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
           backgroundSize: grid + "px " + grid + "px",
         }}
         onPointerDown={(e) => begin(e)}
@@ -498,7 +501,10 @@ export function Editor() {
                 (node.id === selected ? " selected" : "") +
                 (target?.id === node.id ? " target" : "")
               }
-              style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+              style={{
+                transform: `translate(${node.x}px, ${node.y}px)`,
+                width:node.width, height:node.height,
+              }}
               onFocus={(e) => {
                 if (e.target === e.currentTarget) select(node.id);
               }}
@@ -534,7 +540,11 @@ export function Editor() {
                   <rect width="100%" height="100%" rx="8" />
                 )}
               </svg>
-              <div className="caption" data-format={node.marks?.join(" ")}>
+              <div
+                className="caption"
+                style={{ color: readableInk(node.fill) }}
+                data-format={node.marks?.join(" ")}
+              >
                 {label(node)}
               </div>
               {selected === node.id && !picker && (
@@ -614,7 +624,7 @@ export function Editor() {
           }}
         />
         <Button variant="ghost" title="New board" aria-label="New board" onClick={() => open(true)}>
-          <Plus />
+          <Plus /> <span>New</span>
         </Button>
         <Button variant="ghost" title="Open JSON" aria-label="Open JSON" onClick={() => open()}>
           <FolderOpen /> <span>Open</span>
@@ -632,6 +642,7 @@ export function Editor() {
           <Share2 />
           <span>Share</span>
         </Button>
+        <AppearanceButton />
       </header>
       {share && (
         <aside className="surface share">
@@ -686,7 +697,9 @@ export function Editor() {
           className="surface colors"
           style={{
             left: Math.max(138, Math.min(innerWidth - 138, menuPos.left)),
-            top: Math.max(112, menuPos.top - 77),
+            top: menuPos.top < 192
+              ? Math.min(innerHeight - 170, menuPos.top + active.height * cam.zoom + 40)
+              : menuPos.top - 82,
           }}
         >
           {colors.map((fill) => (
@@ -793,7 +806,7 @@ export function Editor() {
             onClick={() => choose(id)}
           >
             <Icon />
-            <small>{key}</small>
+            <small aria-hidden="true">{key}</small>
           </Button>
         ))}
       </Toolbar>
@@ -811,7 +824,7 @@ export function Editor() {
           <Maximize />
         </Button>
         <Button variant="ghost" aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
-          ?
+          <CircleHelp />
         </Button>
       </Toolbar>
       {help && (
