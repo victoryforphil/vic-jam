@@ -28,6 +28,22 @@ export function anchor(node: BoardNode, side: Side, gap = 0) {
   };
 }
 
+// Keep the connector gap clear and move to the next free row (or column).
+export function adjacentCenter(nodes: BoardNode[], source: BoardNode, side: Side) {
+  const { width, height } = source;
+  const horizontal = vectors[side].x !== 0;
+  const center = anchor(source, side, 96 + (horizontal ? width : height) / 2);
+  const axis = horizontal ? "y" : "x";
+  const obstacles = nodes.filter(node => node.type !== "section");
+  for (const node of obstacles.sort((a, b) => a[axis] - b[axis])) {
+    if (center.x + width / 2 + 12 <= node.x || center.x - width / 2 >= node.x + node.width + 12 ||
+        center.y + height / 2 + 12 <= node.y || center.y - height / 2 >= node.y + node.height + 12) continue;
+    if (horizontal) center.y = node.y + node.height + 24 + height / 2;
+    else center.x = node.x + node.width + 24 + width / 2;
+  }
+  return center;
+}
+
 export function nearest(node: BoardNode, point: Point) {
   const distance = (side: Side) => {
     const p = anchor(node, side);

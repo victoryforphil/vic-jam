@@ -14,11 +14,12 @@ const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
 }));
 
 interface SettingsProps {
+  compact: boolean;
   board: Board;
   onRename: (title: string) => void;
 }
 
-export function BoardSettings({ board, onRename }: SettingsProps) {
+export function BoardSettings({ board, onRename, compact }: SettingsProps) {
   const appearance = useAppearance();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,11 +39,21 @@ export function BoardSettings({ board, onRename }: SettingsProps) {
 
   return (
     <>
-      <Button ref={trigger} className="settings-trigger" variant="ghost" title="Settings" aria-label="Settings" aria-haspopup="dialog"
+      <Button ref={trigger} role={compact ? "menuitem" : undefined} className="settings-trigger" variant="ghost" title="Settings" aria-label="Settings" aria-haspopup="dialog"
         onClick={open}>
         <Settings aria-hidden="true" /><span>Settings</span>
       </Button>
-      <AppearanceButton {...appearance} />
+      {compact ? (
+        <div className="file-appearance" role="group" aria-label="Appearance">
+          <span>Appearance</span>
+          {appearanceOptions.map(({ value, label, icon: Icon }) => (
+            <Button key={value} variant="ghost" role="menuitemradio" aria-checked={appearance.choice === value}
+              onClick={() => appearance.choose(value)}>
+              <Icon /> {label}
+            </Button>
+          ))}
+        </div>
+      ) : <AppearanceButton {...appearance} />}
       {createPortal(
         <dialog className="board-settings" ref={dialog} aria-labelledby={heading}
           onClose={() => trigger.current?.focus()} onKeyDown={(event) => event.stopPropagation()}>
