@@ -34,6 +34,8 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 - Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight` or `bent`. Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
 - Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
 
+Node and edge labels may also have a `marks` array, for example `["Bold", "Italic"]`. Use unique values from `Bold`, `Italic`, `Underline`, `Strikethrough` and `Uppercase`. These affect the whole label. Uppercase changes display only. Remove all styles with an empty array. Writers omit empty marks and read existing unstyled version 1 documents unchanged. Older strict readers reject files containing this optional field. Keep the original text intact for search, agents and exports. Appearance preferences are local and never enter the document.
+
 ## Interfaces
 
 Call `validateBoard(JSON.parse(source))` before changing the active document. The result is a normalized, independent object. Report errors and retain the current board on failure. Unknown versions or fields fail explicitly to avoid losing content during a save. Generate new boards with `createBoard(title?, id?)`.

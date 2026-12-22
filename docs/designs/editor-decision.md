@@ -34,4 +34,8 @@ Owning pointer capture, zoom transforms, hit targets, accessible keyboard naviga
 
 ## Current Status
 
-The screenshots show trials. The shipping canvas follows in #3. Revisit React Flow if repeated tests on a 500-node board exceed 50 ms p95 after profiling, if focus or input loss persists, or if correct routing and accessible traversal prove costly. Reproduce with the same fixture and editor features before switching.
+[The shipping canvas](https://github.com/victoryforphil/vic-jam/pull/41) uses the original editor with the shared model. [The Instrument UI migration](https://github.com/victoryforphil/vic-jam/pull/43) applies the approved comparison to the editor. Instrument Button, Toolbar, StatusBar, icons and type tokens cover the file bar, formatting, drawing, zoom, history and status. Custom SVG paths and pointer targets preserve direct manipulation. The diagram keeps native text inputs for selection, input methods and platform editing. Secondary tool icons use Lucide where the installed set lacks a matching symbol. No changes to installed registry files are required.
+
+The approved dark controls frame a light or night canvas. Keep the grid aligned to board coordinates, skipping alternate lines at small scales. Keep dot size in screen pixels. Determine label contrast from the authored fill. Never serialize the local theme. The [visual checks](../../README.md) use the same synthetic fixture across Chrome and Tauri. A repeat of the three-node drag trial measured 31.3 ms and 31.4 ms p95 at 100% and 50% zoom, respectively, with zero of 158 intervals above 25 ms. This measures a small fixture only.
+
+Revisit React Flow if repeated tests on a 500-node board exceed 50 ms p95 after profiling, if focus or input loss persists, or if correct routing and accessible traversal prove costly. Reproduce with the same fixture and editor features before switching.
