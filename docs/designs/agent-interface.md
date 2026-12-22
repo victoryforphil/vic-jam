@@ -7,7 +7,7 @@ status: active
 
 ## Decision
 
-Use the existing private HTTP board service first. A CLI would add packaging and secret handling without improving the JSON automation contract; MCP would add a discovery/session adapter before we have a second consumer. HTTP works from scripts and agents, uses the same grants as the UI, and returns graph v1 plus an existing authorized review link. No public gateway, new identity provider or production fixture is needed. See [graph v1](graph-export.md), [board permissions](board-service.md) and [the executable example](../../worker/test/agent-example.ts).
+The private HTTP board service is the source of truth. HTTP works from scripts and agents, uses the same grants as the UI, and returns graph v1 plus an existing authorized review link. [MCP](#mcp-client-contract) adds discovery and calls on the same Worker, not a new board service. No CLI install, public gateway, new identity provider or production fixture is needed. See [graph v1](graph-export.md), [board permissions](board-service.md) and [the executable example](../../worker/test/agent-example.ts).
 
 ## Permissions and scope
 
@@ -37,7 +37,44 @@ Use 1–256 [UI edits](../../app/src/board/model.ts): `create {node}`, `connect 
 
 Errors: 401 missing/malformed grant; 403 insufficient or revoked grant; 404 section absent/not a section; 409 stale revision, reused ID or missing images; 413 oversized request/result; 400 malformed/unsupported edit; 503 unavailable service. On 409, read the latest graph and reconcile; do not blindly update `baseRevision`. Unknown and inaccessible boards share the same denial.
 
-## Reproduce offline with synthetic data
+## MCP client contract
+
+Use **Streamable HTTP** at `https://jam.victoryfor.dev/mcp` (exact path; no query string). The [Cloudflare Agents handler](https://developers.cloudflare.com/agents/model-context-protocol/apis/handler-api/) is stateless: POST for initialization, discovery and calls; no `Mcp-Session-Id`, standalone SSE endpoint, or session resumption. Clients must accept `application/json` and `text/event-stream` for POST responses. The SDK negotiates the MCP version; `2025-11-25` was tested. Cross-origin browser clients are not supported.
+
+Supply headers from trusted client configuration or a secret store **on every request**, including `initialize` and `tools/list`. Do not follow redirects with private headers. Do not include credentials in arguments, prompts, URLs, or logs.
+
+| Header | Value |
+| --- | --- |
+| `Cookie` | `CF_Authorization=<active Access session for jam.victoryfor.dev>` from an already approved sign-in, if using a user session. If the existing policy already allows your service identity, its `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers are the alternative. No new Access policy or MCP OAuth flow. Access supplies the assertion that the Worker verifies; clients should not set `Cf-Access-Jwt-Assertion`. |
+| `X-Vic-Jam-Board-ID` | ID of one published board. Switch both this value and its grants together to use another board. |
+| `Authorization` | `Bearer <board-grant>` (64 lowercase hex characters): active viewer for read-only, owner for writes. Distinct from Access. |
+| `X-Vic-Jam-Review-Grant` | Active independent viewer grant for the same board (raw 64 lowercase hex characters), needed for preview and commit. Omit for read-only use. |
+
+All three tools target the single board configured in those headers:
+
+| Tool | Arguments and result |
+| --- | --- |
+| `board_graph` | `{}` for the full graph, or `{ "sectionId": "…" }` for a projection, not a narrower permission. Returns `{ graph }`. |
+| `board_preview` | `{ baseRevision, requestId, actor, edits }` from the [change contract](#change-contract). Returns the proposed graph and acknowledgment without saving. |
+| `board_commit` | The same argument shape; explicitly submit the reviewed proposal. Returns `{ boardId, revision, requestId, actor, preview, createdIds, graph, replayed }`. An identical retry replays the retained receipt even if the board has moved on, provided both grants are still active. |
+
+All tools are listed for an authorized board reader, but discovery doesn't grant write permission. Neither batch tool accepts a `preview` flag, board ID or grant in its arguments. Results include JSON in `structuredContent` and a text fallback. MCP does not return `reviewUrl`; get it out of band from the board owner or in **Share for review → Copy link** on a published board. A review link points to the latest published board. Keep the link private, and give the agent only the access it actually needs. As with the HTTP API, ordinary graph text is board content; don't write secrets on the board.
+
+Tool failures set `isError` and return a stable `{ code, message }`, with `revision` on `STALE_REVISION`. Read the latest graph and reconcile on stale revisions; don't blindly rebase. `CONFLICT` can mean the request ID was reused for different edits or images need uploading. For a lost response or `SERVICE_UNAVAILABLE` on commit, retry the exact same batch. Auth and transport failures are HTTP errors with `{ code, message }` when returned by the Worker, not tool results; an Access challenge can occur before the Worker.
+
+The focused test starts local Wrangler with isolated Durable Object storage and loops through a real SDK client against a synthetic board. No credentials or test data from the hosted app are needed. From the repo root:
+
+```sh
+npm --prefix app ci
+npm --prefix app run build
+npm --prefix worker ci
+npm --prefix worker run check
+(cd worker && node --experimental-strip-types --test --test-reporter=spec test/mcp.test.ts)
+```
+
+Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. Hosted Access allow/deny and expiry were not exercised: no approved test identity was available for this rehearsal and nothing was deployed.
+
+## Reproduce HTTP offline with synthetic data
 
 From the repository root, build the web app and run only the local service in a reusable console:
 
