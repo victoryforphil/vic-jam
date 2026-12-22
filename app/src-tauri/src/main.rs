@@ -28,6 +28,7 @@ fn main() {
             open_source,
             board_files::open_board_file,
             board_files::save_board_file,
+            board_files::save_png_file,
             sharing::start_sharing,
             sharing::sharing_status,
             sharing::sharing_request,
