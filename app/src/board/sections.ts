@@ -1,6 +1,6 @@
 import { bounds, edgeEnds, edgePath, type Point } from "./geometry.ts";
 import { yarnExtent } from "./yarn.ts";
-import type { Board, BoardNode, Edit } from "./model.ts";
+import type { Board, BoardNode, EdgePosition, Edit } from "./model.ts";
 
 type Bounds = Point & Pick<BoardNode, "width" | "height">;
 
@@ -111,9 +111,16 @@ export function moveEdits(board: Board, ids: Set<string>, delta: Point): Edit[] 
   return edits;
 }
 
+export function sectionHasEndpoint(section: BoardNode, ids: ReadonlySet<string>, end: EdgePosition) {
+  return typeof end === "string" ? ids.has(end) : contains(section, { ...end, width: 0, height: 0 });
+}
+
 // World geometry, including outlying legacy children and external bends of internal paths.
 export function sectionBounds(board: Board, id?: string, ids = id === undefined ? undefined : subtree(board, id)): Bounds {
-  const nodes = new Map<string, BoardNode>();
+  const nodes = new Map(board.nodes.map(node => [node.id, node]));
+  const section = id === undefined ? undefined : nodes.get(id);
+  if (id !== undefined && section?.type !== "section") throw new Error(`Unknown section ${id}`);
+  if (!nodes.size && !board.edges.length) throw new Error("The board is empty.");
   let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity;
   function include(point: Point) {
     x = Math.min(x, point.x);
@@ -123,19 +130,15 @@ export function sectionBounds(board: Board, id?: string, ids = id === undefined 
   }
   for (const node of board.nodes) {
     if (ids && !ids.has(node.id)) continue;
-    nodes.set(node.id, node);
     const box = bounds(node);
     include(box);
     include({ x: box.x + box.width, y: box.y + box.height });
   }
-  if (id !== undefined && nodes.get(id)?.type !== "section") throw new Error(`Unknown section ${id}`);
-  if (!nodes.size) throw new Error("The board is empty.");
   for (const edge of board.edges) {
-    const a = nodes.get(edge.from), b = nodes.get(edge.to);
-    if (!a || !b) continue;
-    const ends = edgeEnds(edge, a, b);
+    if (section && ids && ![edge.from, edge.to].every(end => sectionHasEndpoint(section, ids, end))) continue;
+    const ends = edgeEnds(edge, nodes);
     if (edge.route === "yarn") yarnExtent(...ends).forEach(include);
-    else include(edgePath(edge, ...ends));
+    else edgePath(edge, ...ends).points.forEach(include);
   }
   return { x, y, width: right - x, height: bottom - y };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { anchor, edgePath, type Point } from "./geometry.ts";
+import { edgeEnds, edgePath, type Point } from "./geometry.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type BoardEdge, type BoardNode } from "./model.ts";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds, toggleItem } from "./selection.ts";
 import { moveEdits, movingNodes } from "./sections.ts";
@@ -11,7 +11,8 @@ const box: BoardNode = { id: "box", type: "box", parentId: child.id, x: 80, y: 8
 const peer: BoardNode = { ...box, id: "peer", parentId: undefined, x: 360, y: 140 };
 const edge: BoardEdge = { id: "edge", from: box.id, fromSide: "right", to: peer.id, toSide: "left", route: "bent", label: "Test" };
 const nodes = [box, peer, child, section];
-const wire = (link = edge) => ({ link, path: edgePath(link, anchor(box, link.fromSide), anchor(peer, link.toSide)) });
+const byId = new Map(nodes.map(node => [node.id, node]));
+const wire = (link = edge) => ({ link, path: edgePath(link, ...edgeEnds(link, byId)) });
 const fromScreen = (p: Point, zoom: number) => ({ x: (p.x - 25) / zoom, y: (p.y + 42) / zoom });
 
 test("marquee overlaps shape bounds in all four directions, while nested frames require enclosure", () => {
