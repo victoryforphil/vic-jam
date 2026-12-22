@@ -1,5 +1,5 @@
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
-import { createBoard, validateBoard, type Board } from "../../app/src/board/model.ts";
+import { validateBoard, type Board } from "../../app/src/board/model.ts";
 import { webBoardId } from "../../app/src/board/web-board-path.ts";
 import { bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
@@ -97,7 +97,7 @@ async function route(request: Request, env: Bindings) {
   }
   if (id !== board.id) return { status: 400, error: "Board ID must match the request." };
   if (request.method === "POST") {
-    if (edit && JSON.stringify(board) !== JSON.stringify(createBoard(undefined, id))) {
+    if (edit && (board.revision !== 0 || board.nodes.length || board.edges.length)) {
       return { status: 400, error: "New web boards must start blank." };
     }
     return room.create(access, board);

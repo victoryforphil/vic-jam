@@ -71,7 +71,7 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
     const images = imageIds(board);
     if (images.size && data.revision === undefined) {
       // Reserve an owner-only room. No viewer gets the snapshot until every image exists.
-      await service.create(createBoard("Untitled", id), data.owner);
+      await service.create(createBoard(board.title, id), data.owner);
       data.revision = 0;
       remember(data);
     }

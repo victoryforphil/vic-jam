@@ -8,6 +8,7 @@ const OUTBOX = "vic-jam:web-outbox:";
 export type Journal = {
   board: Board;
   baseRevision: number | null;
+  createTitle?: string;
   attempt?: { board: Board; requestId: string };
   conflict?: boolean;
 };
@@ -50,6 +51,9 @@ export function webBoardStore(storage: Storage = localStorage) {
       if (!webBoardId.test(entry.board.id) || (id && id !== entry.board.id)) throw new Error("Recovery board ID mismatch.");
       if (entry.baseRevision !== null && (!Number.isSafeInteger(entry.baseRevision) || entry.baseRevision < 0 || entry.board.revision <= entry.baseRevision)) {
         throw new Error("Invalid recovery revision.");
+      }
+      if (entry.createTitle !== undefined && (entry.baseRevision !== null || typeof entry.createTitle !== "string")) {
+        throw new Error("Invalid recovery title.");
       }
       if (entry.attempt) {
         entry.attempt.board = validateBoard(entry.attempt.board);
