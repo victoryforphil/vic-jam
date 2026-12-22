@@ -13,7 +13,7 @@
     { "id": "saw", "from": "keeper", "to": "boat", "fromSide": "top", "toSide": "left", "route": "yarn", "label": "Saw at 01:50", "fromPin": { "x": 0.82, "y": 0.16 }, "toPin": { "x": 0.24, "y": 0.3 } },
     { "id": "sold", "from": "boat", "to": "shop", "fromSide": "right", "toSide": "top", "route": "yarn", "label": "", "fromPin": { "x": 0.8, "y": 0.32 }, "toPin": { "x": 0.14, "y": 0.17 } },
     { "id": "stolen", "from": "keeper", "to": "lens", "fromSide": "bottom", "toSide": "left", "route": "yarn", "label": "", "fromPin": { "x": 0.55, "y": 0.84 } },
-    { "id": "paid", "from": "shop", "to": "ledger", "fromSide": "bottom", "toSide": "top", "route": "yarn", "color": "#2f6fb3", "label": "Paid cash", "fromPin": { "x": 0.6, "y": 0.86 }, "toPin": { "x": 0.5, "y": 0.13 } },
+    { "id": "paid", "from": "shop", "to": "ledger", "fromSide": "bottom", "toSide": "top", "route": "yarn", "color": "#3d6896", "label": "Paid cash", "fromPin": { "x": 0.6, "y": 0.86 }, "toPin": { "x": 0.5, "y": 0.13 } },
     { "id": "left", "from": "ticket", "to": "lens", "fromSide": "right", "toSide": "bottom", "route": "yarn", "label": "", "fromPin": { "x": 0.86, "y": 0.2 }, "toPin": { "x": 0.42, "y": 0.8 } },
     { "id": "next", "from": "lens", "to": "ledger", "fromSide": "right", "toSide": "left", "route": "bent", "label": "Check entry" }
   ]

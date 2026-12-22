@@ -63,10 +63,10 @@ test("yarn: pin, dock, move, recolor, swing, settle and stay still on request", 
   close(await pinAt(id, 1), { x: 816, y: 300 });
 
   // Tool and status return to normal, and the thread is selected with yarn controls.
-  await page.getByRole("button", { name: "Yarn color #3f8f5b" }).click();
+  await page.getByRole("button", { name: "Yarn color #4f7d5b" }).click();
   await settled();
-  assert.equal((await edges())[0].color, "#3f8f5b");
-  assert.equal(await page.locator("[data-yarn-art] path:nth-child(3)").getAttribute("stroke"), "#3f8f5b");
+  assert.equal((await edges())[0].color, "#4f7d5b");
+  assert.equal(await page.locator("[data-yarn-art] path:nth-child(3)").getAttribute("stroke"), "#4f7d5b");
   await keyboard.press("Control+z");
   await settled();
   assert.equal((await edges())[0].color, undefined);

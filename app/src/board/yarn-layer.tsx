@@ -129,7 +129,7 @@ export function YarnLayer({ threads, moves, zoom, onGrab }: {
             <g key={end} className="yarn-pin" data-held={held === end || undefined}
               transform={`translate(${ends[end].x} ${ends[end].y})`}
               onPointerDown={onGrab && (event => onGrab(event, id, end))}>
-              {selected && <circle r={7.4 + 4 / zoom} className="pin-ring" />}
+              {selected && <circle r={6.4 + 4 / zoom} className="pin-ring" />}
               <Pushpin color={threadColor(color)} />
               {onGrab && <circle r={Math.max(9, 11 / zoom)} className="pin-hit" />}
             </g>

@@ -1,7 +1,7 @@
 import type { Point } from "./geometry.ts";
 
-export const yarnRed = "#c4262e";
-export const yarnColors = [yarnRed, "#d9902f", "#3f8f5b", "#2f6fb3", "#7d55b8", "#33363b", "#ece7db"];
+export const yarnRed = "#a82f36";
+export const yarnColors = [yarnRed, "#b9853f", "#4f7d5b", "#3d6896", "#715a8e", "#3c3e42", "#d9d1bf"];
 
 /** Cubic Bézier: start, two controls a third of the way in from each end, end. */
 export type Curve = readonly [Point, Point, Point, Point];
@@ -71,7 +71,7 @@ function plies(curve: Curve) {
     const y = s * s * (c.y - a.y) + 2 * s * t * (d.y - c.y) + t * t * (b.y - d.y);
     const size = Math.hypot(x, y) || 1;
     // Half a mark: back along the thread and across it.
-    const u = (1.7 * x - 1.5 * y) / size, v = (1.7 * y + 1.5 * x) / size;
+    const u = (1.5 * x - 1.2 * y) / size, v = (1.5 * y + 1.2 * x) / size;
     marks += `M ${at(p.x - u, p.y - v)} L ${at(p.x + u, p.y + v)}`;
   }
   return marks || curveData(curve);
@@ -81,22 +81,19 @@ function plies(curve: Curve) {
 export function yarnStrokes(curve: Curve, color: string) {
   const d = curveData(curve);
   return [
-    { d, stroke: "#000000", strokeWidth: 5, opacity: 0.2, transform: "translate(1.5 3.5)" },
-    { d, stroke: mix(color, "#000000", 0.42), strokeWidth: 5.4 },
-    { d, stroke: color, strokeWidth: 4 },
-    { d: plies(curve), stroke: mix(color, "#ffffff", 0.42), strokeWidth: 1.1, opacity: 0.8 },
+    { d, stroke: "#000000", strokeWidth: 4, opacity: 0.12, transform: "translate(1 2.5)" },
+    { d, stroke: mix(color, "#000000", 0.2), strokeWidth: 4.2 },
+    { d, stroke: color, strokeWidth: 3 },
+    { d: plies(curve), stroke: mix(color, "#ffffff", 0.3), strokeWidth: 0.9, opacity: 0.55 },
   ];
 }
 
-/** A pushpin seen from above, centered on the attachment point. */
+/** A matte pushpin seen from above, centered on the attachment point. */
 export function pinDiscs(color: string) {
   return [
-    { cx: 1.8, cy: 3.6, r: 7.4, fill: "#000000", opacity: 0.26 },
-    { cx: 0, cy: 0, r: 7.4, fill: mix(color, "#000000", 0.5) },
-    { cx: 0, cy: 0, r: 6.3, fill: color },
-    { cx: -0.5, cy: -0.7, r: 4.3, fill: mix(color, "#000000", 0.32) },
-    { cx: -0.8, cy: -1.2, r: 3.7, fill: mix(color, "#ffffff", 0.2) },
-    { cx: -1.9, cy: -2.4, r: 1.2, fill: "#ffffff", opacity: 0.85 },
+    { cx: 1.2, cy: 2.8, r: 6.4, fill: "#000000", opacity: 0.16 },
+    { cx: 0, cy: 0, r: 6.4, fill: mix(color, "#000000", 0.28) },
+    { cx: -0.3, cy: -0.5, r: 4.4, fill: mix(color, "#ffffff", 0.08) },
   ];
 }
 

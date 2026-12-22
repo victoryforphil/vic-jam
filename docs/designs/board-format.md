@@ -31,7 +31,7 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 
 - Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
 - Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. No image bytes, URLs or grants are embedded. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
-- Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight` or `bent`. Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
+- Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight`, `bent` or [`yarn`](#yarn). Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
 - Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
 
 Node and edge labels may also have a `marks` array, for example `["Bold", "Italic"]`. Use unique values from `Bold`, `Italic`, `Underline`, `Strikethrough` and `Uppercase`. These affect the whole label. Uppercase changes display only. Remove all styles with an empty array. Writers omit empty marks and read existing unstyled version 1 documents unchanged. Older strict readers reject files containing this optional field. Keep the original text intact for search, agents and exports. Appearance preferences are local and never enter the document.
@@ -67,6 +67,21 @@ Every successful batch advances the nonnegative safe integer revision once. The 
 ## Current status
 
 Version 1 validates documents and applies typed local edits. Storage and user interface work are separate. Any future network or MCP adapter must authorize the board and validate incoming commands before calling the model. The service must compare revisions and persist atomically. No public agent endpoint is introduced here.
+
+### Yarn
+
+A `yarn` edge may add three optional fields. Other routes reject them, so clear them when changing a yarn edge to an ordinary route.
+
+```json
+{ "id": "saw", "from": "keeper", "to": "boat", "fromSide": "top", "toSide": "left", "route": "yarn",
+  "label": "Saw at 01:50", "color": "#3d6896", "fromPin": { "x": 0.82, "y": 0.16 } }
+```
+
+- `color` is a six-digit hex color. Absent means the default red, `#a82f36`.
+- `fromPin` and `toPin` are free pins: fractions from 0 to 1 of the element's width and height, from its top left. They follow moves and resizes without edits. An absent pin means that end is docked to the middle of `fromSide` or `toSide`.
+- A free pin still stores its nearest side. Readers without pins, and the ordinary routes, dock there.
+
+Sag comes from the two end positions alone. See `hang` in [yarn.ts](../../app/src/board/yarn.ts). Swing is a local effect and is never saved. The motion preference stays on the device. Static renderers call `yarnSvg(from, to, color)` for the resting thread and pins. Older strict readers reject the new route and fields.
 
 ### Canvas typography
 

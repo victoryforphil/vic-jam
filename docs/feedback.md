@@ -56,3 +56,9 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 For [nested sections #14](https://github.com/victoryforphil/vic-jam/issues/14), use a subtle lighter gray over the dark canvas by default. Keep the grid and crossing connectors visible through overlapping sections. Titles, boundaries and selection should remain distinct three levels deep without washing out the background or requiring a shade adjustment.
 
 The user liked the current direction. Keep the quiet frames and attached title tabs shown in the [light](verification/sections.png) and [dark](verification/sections-dark.png) examples.
+
+### 2026-12-21 · F13 detective-board yarn
+
+The user wants the feel of a detective board: red yarn held by pushpins that can go anywhere on an element, beside the familiar arrows rather than instead of them. It should feel physical, sag naturally and settle gently when something moves, take custom colors, and let people turn the motion off. Existing connector habits and shortcuts stay as they are. [#86 Yarn connectors](https://github.com/victoryforphil/vic-jam/issues/86)
+
+After seeing the first version the user asked for it to be a little less shiny and cartoonish. Keep pins and thread matte: no highlights, heavy outlines or candy colors.
