@@ -6,12 +6,18 @@ Press **R**, click and type. Use **Ctrl/⌘ + Enter** to add a connected box, or
 
 **Save** writes an editable JSON copy. Send the file to a reviewer who can use **Open** in the browser or desktop app. Drafts autosave to the current browser origin or desktop profile. Keep a file backup before switching profiles or clearing site data. Copies are independent.
 
-Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file. The **Appearance** icon at the top right switches between System, Light and Dark for this device.
+Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U** toggles bold, italic or underline. The toolbar also offers strike and uppercase. These styles travel with the file.
+
+Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
 
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
 <details>
-<summary>Night canvas, narrow layout and desktop views</summary>
+<summary>Settings, night canvas, narrow layout and desktop views</summary>
+
+![Document settings and appearance preferences](docs/verification/settings.png)
+
+[Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
 ![Night appearance and grid](docs/verification/board-dark.png)
 

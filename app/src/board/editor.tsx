@@ -39,7 +39,8 @@ import { useDocument } from "./use-document";
 import { LabelEditor } from "./label-editor";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
-import { AppearanceButton, readableInk } from "./appearance";
+import { readableInk } from "./appearance";
+import { BoardSettings } from "./settings";
 
 const tools = [
   ["select", MousePointer2, "Select", "V"],
@@ -642,7 +643,7 @@ export function Editor() {
           <Share2 />
           <span>Share</span>
         </Button>
-        <AppearanceButton />
+        <BoardSettings board={board} onRename={(title) => commit({ type: "title", title })} />
       </header>
       {share && (
         <aside className="surface share">
