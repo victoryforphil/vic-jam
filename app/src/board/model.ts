@@ -1,0 +1,230 @@
+const nodeTypes = ["box", "diamond", "ellipse", "section"] as const;
+const sides = ["top", "bottom", "left", "right"] as const;
+const routes = ["straight", "bent"] as const;
+
+export type Side = typeof sides[number];
+
+export interface BoardNode {
+  id: string;
+  type: typeof nodeTypes[number];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+  parentId?: string;
+  fill?: string;
+}
+
+export interface BoardEdge {
+  id: string;
+  from: string;
+  to: string;
+  fromSide: Side;
+  toSide: Side;
+  route: typeof routes[number];
+  label: string;
+}
+
+export interface Board {
+  formatVersion: 1;
+  id: string;
+  title: string;
+  revision: number;
+  nodes: BoardNode[];
+  edges: BoardEdge[];
+}
+
+export type Edit =
+  | { type: "create"; node: BoardNode }
+  | { type: "connect"; edge: BoardEdge }
+  | { type: "move"; id: string; x: number; y: number }
+  | { type: "label"; id: string; label: string }
+  | { type: "delete"; id: string }
+  | { type: "updateNode"; id: string; patch: Partial<Omit<BoardNode, "id">> }
+  | { type: "updateEdge"; id: string; patch: Partial<Omit<BoardEdge, "id">> }
+  | { type: "title"; title: string };
+
+export interface EditBatch {
+  baseRevision: number;
+  edits: readonly Edit[];
+}
+
+export function createBoard(title = "Untitled", id: string = crypto.randomUUID()): Board {
+  return validateBoard({ formatVersion: 1, id, title, revision: 0, nodes: [], edges: [] });
+}
+
+function record(value: unknown, path: string, fields: string[]): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${path} must be an object`);
+  for (const key of Object.keys(value)) {
+    if (!fields.includes(key)) throw new Error(`Unsupported field ${path}.${key}`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, path: string): string {
+  if (typeof value !== "string") throw new Error(`${path} must be text`);
+  return value;
+}
+
+function identifier(value: unknown, path: string): string {
+  const id = text(value, path);
+  if (!id.trim()) throw new Error(`${path} cannot be empty`);
+  return id;
+}
+
+function choice<T extends string>(value: unknown, path: string, options: readonly T[]): T {
+  const match = options.find(option => option === value);
+  if (!match) throw new Error(`${path} must be one of ${options.join(", ")}`);
+  return match;
+}
+
+function coordinate(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${path} must be finite`);
+  return value;
+}
+
+function readNode(value: unknown, index: number): BoardNode {
+  const path = `nodes[${index}]`;
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "label", "parentId", "fill"]);
+  const node: BoardNode = {
+    id: identifier(raw.id, path + ".id"),
+    type: choice(raw.type, path + ".type", nodeTypes),
+    x: coordinate(raw.x, path + ".x"),
+    y: coordinate(raw.y, path + ".y"),
+    width: coordinate(raw.width, path + ".width"),
+    height: coordinate(raw.height, path + ".height"),
+    label: text(raw.label, path + ".label"),
+  };
+  if (node.width <= 0 || node.height <= 0) throw new Error(`${path} needs positive width and height`);
+  if (raw.parentId !== undefined) node.parentId = identifier(raw.parentId, path + ".parentId");
+  if (raw.fill !== undefined) node.fill = text(raw.fill, path + ".fill");
+  return node;
+}
+
+function readEdge(value: unknown, index: number): BoardEdge {
+  const path = `edges[${index}]`;
+  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "label"]);
+  return {
+    id: identifier(raw.id, path + ".id"),
+    from: identifier(raw.from, path + ".from"),
+    to: identifier(raw.to, path + ".to"),
+    fromSide: choice(raw.fromSide, path + ".fromSide", sides),
+    toSide: choice(raw.toSide, path + ".toSide", sides),
+    route: choice(raw.route, path + ".route", routes),
+    label: text(raw.label, path + ".label"),
+  };
+}
+
+function checkParents(nodes: Map<string, BoardNode>) {
+  // Avoid recursive traversal of arbitrarily deep section trees in imported files.
+  const checked = new Set<string>();
+  for (const start of nodes.values()) {
+    const path = new Set<string>();
+    let node = start;
+    while (node.parentId && !checked.has(node.id)) {
+      if (path.has(node.id)) throw new Error(`Section cycle at ${node.id}`);
+      path.add(node.id);
+      const parent = nodes.get(node.parentId);
+      if (parent?.type !== "section") throw new Error(`${node.id} needs a section parent, found ${node.parentId}`);
+      node = parent;
+    }
+    for (const id of path) checked.add(id);
+  }
+}
+
+export function validateBoard(value: unknown): Board {
+  const raw = record(value, "board", ["formatVersion", "id", "title", "revision", "nodes", "edges"]);
+  if (raw.formatVersion !== 1) throw new Error("Unsupported board formatVersion. Expected 1.");
+  const id = identifier(raw.id, "board.id");
+  const title = text(raw.title, "board.title");
+  const revision = coordinate(raw.revision, "board.revision");
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error("Invalid board revision");
+  if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) throw new Error("Expected nodes and edges arrays");
+  const nodes = Array.from(raw.nodes, readNode);
+  const edges = Array.from(raw.edges, readEdge);
+  const ids = new Set<string>();
+  for (const item of [...nodes, ...edges]) {
+    if (ids.has(item.id)) throw new Error(`Duplicate object ID ${item.id}`);
+    ids.add(item.id);
+  }
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  checkParents(byId);
+  for (const edge of edges) {
+    for (const endpoint of [edge.from, edge.to]) {
+      if (!byId.has(endpoint)) throw new Error(`Edge ${edge.id} has missing endpoint ${endpoint}`);
+    }
+    if (edge.from === edge.to) throw new Error(`Edge ${edge.id} connects a node to itself`);
+  }
+  return { formatVersion: 1, id, title, revision, nodes, edges };
+}
+
+function required<T>(items: Map<string, T>, id: string): T {
+  const item = items.get(id);
+  if (!item) throw new Error(`Unknown object ID ${id}`);
+  return item;
+}
+
+// Apply to private maps and validate the resulting graph before returning anything.
+export function applyBatch(board: Board, batch: EditBatch): Board {
+  if (batch.baseRevision !== board.revision) {
+    throw new Error(`Stale board revision ${batch.baseRevision}. Current revision is ${board.revision}.`);
+  }
+  if (!batch.edits.length) throw new Error("An edit batch cannot be empty");
+  const nodes = new Map(board.nodes.map(node => [node.id, node]));
+  const edges = new Map(board.edges.map(edge => [edge.id, edge]));
+  let title = board.title;
+
+  for (const edit of batch.edits) {
+    switch (edit.type) {
+      case "create":
+      case "connect": {
+        const id = edit.type === "create" ? edit.node.id : edit.edge.id;
+        if (nodes.has(id) || edges.has(id)) throw new Error(`Duplicate object ID ${id}`);
+        if (edit.type === "create") nodes.set(id, edit.node);
+        else edges.set(id, edit.edge);
+        break;
+      }
+      case "move":
+        nodes.set(edit.id, { ...required(nodes, edit.id), x: edit.x, y: edit.y });
+        break;
+      case "label":
+        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label });
+        else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label });
+        break;
+      case "updateNode":
+        nodes.set(edit.id, { ...required(nodes, edit.id), ...edit.patch, id: edit.id });
+        break;
+      case "updateEdge":
+        edges.set(edit.id, { ...required(edges, edit.id), ...edit.patch, id: edit.id });
+        break;
+      case "delete": {
+        if (edges.delete(edit.id)) break;
+        const removed = required(nodes, edit.id);
+        nodes.delete(edit.id);
+        for (const edge of edges.values()) {
+          if (edge.from === edit.id || edge.to === edit.id) edges.delete(edge.id);
+        }
+        for (const child of nodes.values()) {
+          if (child.parentId === edit.id) nodes.set(child.id, { ...child, parentId: removed.parentId });
+        }
+        break;
+      }
+      case "title":
+        title = edit.title;
+        break;
+      default:
+        throw new Error("Unknown board edit");
+    }
+  }
+  return validateBoard({
+    ...board, title, revision: board.revision + 1, nodes: [...nodes.values()], edges: [...edges.values()],
+  });
+}
+
+export function undoBatch(current: Board, previous: Board): Board {
+  if (current.id !== previous.id || current.revision !== previous.revision + 1) {
+    throw new Error("Undo requires the immediately preceding revision of this board");
+  }
+  return validateBoard({ ...previous, revision: current.revision + 1 });
+}
