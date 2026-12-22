@@ -1,11 +1,14 @@
 import { useState, type MouseEvent } from "react";
 import {
-  ArrowUpRight, Check, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
+  ArrowUpRight, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
   PenTool, RotateCcw, Shapes, Square, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarGroup, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
 import { CustomFill } from "./custom-fill";
+import { ColorSwatches, fillColors } from "./color-swatches";
+import { creationFill } from "./creation-style";
+import type { ResolvedAppearance } from "./theme";
 import "./compact.css";
 
 export const tools = [
@@ -23,21 +26,24 @@ export const tools = [
 ] as const;
 const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
 export type Tool = (typeof tools)[number][0];
-export const colors = ["#ffffff", "#ffefac", "#fdd2c0", "#ffcfdf", "#e0d6ff", "#c9e5ff", "#bdeedd"];
 const sizes = [
   { label: "Large", width: 224, height: 128 },
   { label: "Medium", width: 168, height: 96 },
   { label: "Small", width: 112, height: 64 },
 ];
-export const defaults = { fill: colors[0], size: sizes[1] };
-const flyoutColors = [...colors].reverse();
+type ShapeOptions = { fill?: string; size: (typeof sizes)[number] };
+export const defaults: ShapeOptions = { size: sizes[1] };
+const flyoutColors = [...fillColors].reverse();
 
 interface Props {
   compact: boolean;
   tool: Tool;
   choose: (tool: Tool, focus?: "canvas" | "options") => void;
-  shape: typeof defaults;
-  setShape: (value: typeof defaults) => void;
+  shape: ShapeOptions;
+  setShape: (value: ShapeOptions) => void;
+  appearance: ResolvedAppearance;
+  recentColors: readonly string[];
+  rememberColor: (color: string) => void;
   fit: () => void;
   resetZoom: () => void;
 }
@@ -65,8 +71,14 @@ function dismiss(event: MouseEvent<HTMLButtonElement>) {
   event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
 }
 
-export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, resetZoom }: Props) {
+export function DrawingToolbar({ compact, tool, choose, shape, setShape, appearance, recentColors, rememberColor, fit, resetZoom }: Props) {
   const [preview, setPreview] = useState<string>();
+  function applyFill(fill: string) {
+    if (shape.fill === fill) return;
+    setShape({ ...shape, fill });
+    rememberColor(fill);
+  }
+
   function drawButton([value, Glyph, label, shortcut]: (typeof tools)[number]) {
     if (!compact) return (
       <Button key={value} variant="ghost" aria-label={label} title={label + " (" + shortcut + ")"}
@@ -87,6 +99,8 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
     const navigation = value === "select" || value === "hand";
     const dimensions = `${shape.size.width} × ${shape.size.height}`;
     const title = `${label} (${shortcut})` + (navigation || connector ? "" : ` · ${dimensions}`);
+    const automaticFill = creationFill(value, appearance);
+    const fill = shape.fill ?? automaticFill;
     return (
       <ToolbarPopover key={value} label={label} pressed={value === tool} side="above" anchor="toolbar"
         aria-keyshortcuts={shortcut}
@@ -120,15 +134,11 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, fit, re
               ))}
             </div>
             <div className="tool-fills" role="group" aria-label="New shape fill">
-              <CustomFill fill={shape.fill} custom={!colors.includes(shape.fill)}
-                preview={setPreview} apply={fill => setShape({ ...shape, fill })} />
-              {flyoutColors.map(fill => (
-                <Button key={fill} variant="ghost" pressed={shape.fill === fill}
-                  title={fill} aria-label={"Use fill " + fill} style={{ background: fill }}
-                  onClick={() => setShape({ ...shape, fill })}>
-                  {shape.fill === fill && <Check />}
-                </Button>
-              ))}
+              <ColorSwatches recent={recentColors} base={flyoutColors} value={shape.fill} label="Use fill" apply={applyFill} />
+              <Button variant="ghost" iconOnly icon={<RotateCcw />} pressed={shape.fill === undefined}
+                aria-label="Use theme default fill" title="Use theme default fill"
+                onClick={() => setShape({ ...shape, fill: undefined })} />
+              <CustomFill fill={fill} custom={!!fill && !fillColors.includes(fill)} preview={setPreview} apply={applyFill} />
             </div>
           </>
         )}

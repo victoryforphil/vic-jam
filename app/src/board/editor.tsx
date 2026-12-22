@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   BookmarkPlus,
   BringToFront,
-  Check,
   ChevronDown,
   ChevronUp,
   CircleHelp,
@@ -46,7 +45,6 @@ import {
   frameWidth,
   makeEdge,
   makeNode,
-  makeShape,
   opposite,
   sides,
   vectors,
@@ -88,13 +86,16 @@ import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
-import { readableInk } from "./appearance";
+import { useAppearance } from "./appearance";
+import { readableInk } from "./theme";
+import { creationYarn, styledShape } from "./creation-style";
+import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { corners, resized, type Corner } from "./resize";
 import type { ImageUpload } from "./sharing";
 import { BoardSettings } from "./settings";
-import { DrawingToolbar, colors, defaults, tools, type Tool } from "./drawing-toolbar";
+import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
 import { DrawingArt, ShapeArt, ShapeLibrary, SymbolArt, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
 import { captureDrawing, drawingKey, drawingSources } from "./custom-drawings";
@@ -144,6 +145,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 }) {
   const doc = useDocument(review, cloud);
   const { board, commit } = doc;
+  const appearance = useAppearance();
+  const { recent: recentColors, remember: rememberColor } = useRecentColors();
+  const yarnDefault = creationYarn(appearance.resolved);
   const [cam, setCam] = useState<Camera>(home);
   const fileTrigger = useRef<HTMLButtonElement>(null);
   const actionRole = compact ? "menuitem" : undefined;
@@ -200,18 +204,39 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const moved = crossedThreshold(delta, cam.zoom);
   const hasLayers = board.nodes.some(node => selection.has(node.id));
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
+  const committedNode = board.nodes.find(node => node.id === selected);
+  const pathPaint = committedNode?.path?.closed ? painting : "stroke";
+  const paintKey = committedNode?.path ? pathPaint : "fill";
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + delta.x, y: n.y + delta.y };
-    if (fillPreview && selected === n.id) return { ...n, fill: fillPreview };
+    if (fillPreview && selected === n.id) return { ...n, [paintKey]: fillPreview };
     if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resized(drag.node, delta, drag.corner) };
     return n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = selected ? byId.get(selected) : undefined;
   const pathBeingEdited = tool === "select" ? byId.get(reshaping) : undefined;
-  const pathPaint = active?.path?.closed ? painting : "stroke";
-  const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
+  const paintValue = committedNode?.[paintKey];
+  const paintLabel = paintKey === "stroke" ? "Line" : "Fill";
+  const paintColors = paintKey === "stroke" ? yarnColors : fillColors;
+
+  function applyNodeColor(color: string | undefined) {
+    if (!committedNode || paintValue?.toLowerCase() === color) return;
+    if (commit({ type: "updateNode", id: committedNode.id, patch: { [paintKey]: color } }) && color) rememberColor(color);
+  }
+
+  function applyNodeSwatch(color: string) {
+    const reset = committedNode?.path && paintValue?.toLowerCase() === color ||
+      committedNode?.type === "section" && color === "#ffffff";
+    applyNodeColor(reset ? undefined : color);
+  }
+
+  function applyYarnColor(color: string) {
+    if (edge && threadColor(edge.color) !== color && commit({ type: "updateEdge", id: edge.id, patch: { color } })) {
+      rememberColor(color);
+    }
+  }
   const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
   const formatTarget = active?.assetId || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
@@ -304,7 +329,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }, []);
 
   // Compact presets apply to shapes; sections keep their own size and translucent fill.
-  function draftShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">) {
+  function draftShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, source?: BoardNode) {
     const drawing = board.customDrawings?.find(item => drawingKey(item.id) === type);
     if (drawing) {
       const factor = size ? Math.min(size.width / drawing.width, size.height / drawing.height) : 1;
@@ -314,9 +339,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const presets = compact && type !== "section";
     // Library shapes have natural sizes of their own.
     if (presets && ["box", "ellipse", "diamond"].includes(type)) size ??= shape.size;
-    const node = type === "section" ? makeNode(type, at, size?.width, size?.height) : makeShape(type, at, size);
-    if (presets) node.fill = shape.fill;
-    return node;
+    const fill = source ? source.fill : presets ? shape.fill : undefined;
+    return styledShape(type, at, size, appearance.resolved, fill);
   }
 
   function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, instant = false) {
@@ -356,8 +380,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const destination = end
       ? { x: end.x + v.x * width / 2, y: end.y + v.y * height / 2 }
       : adjacentCenter(nodes, source, side, { width, height });
-    const node = { ...makeShape(type, destination, { width, height }), fill: source.fill };
-    add(node, { ...makeEdge(source.id, side, node.id, opposite[side], route), fromPin });
+    const authored = doc.current.nodes.find(node => node.id === source.id) ?? source;
+    const node = draftShape(type, destination, { width, height }, authored);
+    add(node, { ...newEdge(source.id, side, node.id, opposite[side], route), fromPin });
+  }
+
+  function newEdge(...args: Parameters<typeof makeEdge>) {
+    const edge = makeEdge(...args);
+    return edge.route === "yarn" && yarnDefault ? { ...edge, color: yarnDefault } : edge;
   }
 
   function label(item: BoardNode | BoardEdge) {
@@ -524,7 +554,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (edge) commit({
       type: "updateEdge",
       id: edge.id,
-      patch: route === "yarn" ? { route } : { route, color: undefined, fromPin: undefined, toPin: undefined },
+      patch: route === "yarn" ? { route, color: yarnDefault } : { route, color: undefined, fromPin: undefined, toPin: undefined },
     });
   }
   const otherRoutes = (["straight", "bent", "yarn"] as const).filter(route => route !== edge?.route);
@@ -1067,7 +1097,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const existing = source && hit && !fromPin && !toPin && board.edges.find(link =>
         link.from === from && link.fromSide === fromSide && link.to === to && link.toSide === toSide &&
         link.route === route && !link.fromPin && !link.toPin);
-      const edge = existing || { ...makeEdge(from, fromSide, to, toSide, route), fromPin, toPin };
+      const edge = existing || { ...newEdge(from, fromSide, to, toSide, route), fromPin, toPin };
       if (!existing) commit({ type: "connect", edge });
       select(edge.id);
       done?.();
@@ -1094,7 +1124,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     held: connection?.reconnect?.edge !== link ? undefined : connection.reconnect.end === "from" ? 0 : 1,
   }));
   if (preview && !connection?.reconnect && (connection ?? picker)?.route === "yarn") {
-    threads.push({ id: drawing, ends: preview.ends, held: connection && 1 });
+    threads.push({ id: drawing, ends: preview.ends, held: connection && 1, color: yarnDefault });
   }
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
@@ -1440,7 +1470,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         action={exportAction} close={() => setExportAction(undefined)} />}
       {review && section && <LinkTarget target={linked} revision={board.revision}
         fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
-      {review ? <ReviewBar board={board} /> : (
+      {review ? <ReviewBar board={board} appearance={appearance} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
           <Waypoints size={21} />
@@ -1493,7 +1523,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
-          <BoardSettings compact={compact} board={board} onRename={(title) => commit({ type: "title", title })} />
+          <BoardSettings compact={compact} board={board} appearance={appearance}
+            onRename={(title) => commit({ type: "title", title })} />
         </FileActions>
       </header>
       )}
@@ -1571,29 +1602,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   { type: "updateNode", id: node.id, patch: { preview } });
               }} />
           ) : <>
-            {active.path ? <>
-              {active.path.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"
-                onClick={() => paint(pathPaint === "fill" ? "stroke" : "fill")}>{pathPaint === "fill" ? "Fill" : "Line"}</Button>}
-              {(pathPaint === "fill" ? colors : yarnColors).map(color => {
-                const on = active[pathPaint]?.toLowerCase() === color;
-                return <Button variant="ghost" key={color} aria-label={`${pathPaint === "fill" ? "Fill" : "Line"} ${color}`}
-                  aria-pressed={on} style={{ background: color, color: readableInk(color) }}
-                  onClick={() => commit({ type: "updateNode", id: active.id, patch: { [pathPaint]: on ? undefined : color } })}>
-                  {on && <Check size={12} />}
-                </Button>;
-              })}
-            </> : <>
-              {colors.map(fill => (
-                <Button variant="ghost" aria-label={"Fill " + fill} key={fill} style={{ background: fill }}
-                  onClick={() => commit({ type: "updateNode", id: active.id,
-                    patch: { fill: active.type === "section" && fill === "#ffffff" ? undefined : fill } })}>
-                  {fill === (active.fill ?? "#ffffff").toLowerCase() && <Check size={12} />}
-                </Button>
-              ))}
-              <CustomFill key={active.id} fill={originalFill} preview={setFillPreview}
-                custom={!!active.fill && !colors.includes(active.fill.toLowerCase())}
-                apply={fill => commit({ type: "updateNode", id: active.id, patch: { fill } })} />
-            </>}
+            {active.path?.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"
+              onClick={() => paint(pathPaint === "fill" ? "stroke" : "fill")}>{paintLabel}</Button>}
+            <ColorSwatches recent={recentColors} base={paintColors} label={paintLabel}
+              value={active.path ? paintValue : paintValue ?? "#ffffff"} apply={applyNodeSwatch} />
+            <CustomFill key={`${active.id}:${paintKey}`} label={paintKey === "stroke" ? "Custom line color" : undefined}
+              fill={paintValue} preview={setFillPreview} custom={!!paintValue && !paintColors.includes(paintValue.toLowerCase())}
+              apply={applyNodeColor} />
             <span className="change-shape">{active.path ? (
               <Button variant="ghost" title="Edit points (Enter)" aria-label="Edit points"
                 onClick={() => { reshape(active.id); canvas.current?.focus({ preventScroll: true }); }}><Spline /></Button>
@@ -1631,16 +1646,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           ))}
           {edge.route === "yarn" && (
             <div className="thread-colors" role="group" aria-label="Yarn color">
-              {yarnColors.map(color => (
-                <Button variant="ghost" key={color} aria-label={"Yarn color " + color}
-                  style={{ background: color, color: readableInk(color) }}
-                  onClick={() => commit({ type: "updateEdge", id: edge.id, patch: { color } })}>
-                  {color === threadColor(edge.color) && <Check size={12} />}
-                </Button>
-              ))}
+              <ColorSwatches recent={recentColors} base={yarnColors} value={threadColor(edge.color)}
+                label="Yarn color" apply={applyYarnColor} />
               <CustomFill key={edge.id} label="Yarn color" fill={threadColor(edge.color)} preview={setFillPreview}
-                custom={!yarnColors.includes(threadColor(edge.color))}
-                apply={color => commit({ type: "updateEdge", id: edge.id, patch: { color } })} />
+                custom={!yarnColors.includes(threadColor(edge.color))} apply={applyYarnColor} />
             </div>
           )}
           <Button variant="ghost" onClick={remove} aria-label="Delete">
@@ -1711,8 +1720,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <Redo2 />
         </Button>
       </Toolbar>
-      <DrawingToolbar compact={compact} tool={tool} choose={switchTool}
-        shape={shape} setShape={setShape} fit={() => fit()} resetZoom={() => zoom(1 / cam.zoom)} />
+      <DrawingToolbar compact={compact} tool={tool} choose={switchTool} appearance={appearance.resolved}
+        shape={shape} setShape={setShape} recentColors={recentColors} rememberColor={rememberColor}
+        fit={() => fit()} resetZoom={() => zoom(1 / cam.zoom)} />
       </>}
       <Toolbar label="Zoom" className="surface zoom" onClick={event => {
         if (event.detail && (event.target as Element).closest("button:not([aria-haspopup])"))

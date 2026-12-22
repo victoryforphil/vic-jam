@@ -179,7 +179,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function commit(...edits: Edit[]) {
-    apply(edits);
+    return apply(edits);
   }
 
   function createConnected(placement: Edit[], edge: BoardEdge) {

@@ -4,7 +4,7 @@ import { FileText, Settings, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
-import { AppearanceButton, appearanceOptions, useAppearance } from "./appearance";
+import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./appearance";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import type { Board } from "./model";
 import "./settings.css";
@@ -17,11 +17,11 @@ const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
 interface SettingsProps {
   compact: boolean;
   board: Board;
+  appearance: AppearanceSettings;
   onRename: (title: string) => void;
 }
 
-export function BoardSettings({ board, onRename, compact }: SettingsProps) {
-  const appearance = useAppearance();
+export function BoardSettings({ board, onRename, compact, appearance }: SettingsProps) {
   const yarn = useYarnPhysics();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);

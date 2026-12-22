@@ -6,6 +6,14 @@ Vic Jam uses the published [Instrument UI fields item](https://instrument-ui.vic
 
 [Light canvas](../verification/color-light.png) · [Narrow browser](../verification/color-narrow.png) · [Tauri](../verification/native-fill.png) · [Narrow Tauri](../verification/native-fill-narrow.png)
 
+## Creation defaults and recent colors
+
+Only placement resolves the current Light or Dark appearance into a default fill. A tool override or an inherited fill wins, and custom drawings keep their original artwork. New Dark yarn connectors get a subdued rose thread. Ordinary arrows and unpainted Pen lines still use the board’s neutral wire color on screen and the export’s neutral ink in SVG and PNG. Section fills are authored like shape fills, but the frames stay translucent. Changing appearance does not modify the document; exports use the stored fills and thread color.
+
+The four most recently committed colors are remembered in this browser or WebView profile, not in board JSON. Reusing a color moves it to the front without duplicating its preset. The original palette and Instrument picker stay available. An edit or an explicit tool preset choice can update this list; preview, cancel, selection, automatic defaults and undo do not.
+
+[Dark board with a recent custom fill and preset](../verification/dark-recent-swatches.png)
+
 ## Registry verification
 
 On 2026-12-21 the [workspace item](https://instrument-ui.victoryforphil.workers.dev/r/instrument-workspace.json) shipped the shared fields and form styles. The separate fields item also shipped `color-picker.tsx`. We ran both installs in an isolated checkout using the repo’s pinned CLI.
