@@ -12,7 +12,7 @@ Select a shape or connector to format its label. **Ctrl/⌘ + B**, **I** or **U*
 
 Open **Settings** in the top bar (the gear on small screens). Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name and returns focus to Settings. Under **Preferences**, choose System, Light or Dark. Appearance changes immediately on this device and stays out of shared files and undo history. The **Appearance** icon beside Settings offers the same choices.
 
-Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the hue slider and color field, or enter six hex digits. Preview on the canvas before saving. **Apply** changes the fill in one undo step. [Desktop example](docs/verification/native-fill.png).
+Select a shape and choose the multicolor swatch beside the presets to [pick a custom fill](docs/verification/color-dialog.png) with the Instrument UI color field, adjust hue, saturation and brightness with the arrow keys, or enter six hex digits. Changes preview on the canvas. **Esc** cancels and **Apply** commits one undo step. [Desktop example](docs/verification/native-fill.png) · [Narrow layout](docs/verification/color-narrow.png)
 
 ![Vic Jam showing a styled request diagram in daylight](docs/verification/board.png)
 
