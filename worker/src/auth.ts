@@ -10,8 +10,13 @@ const encoder = new TextEncoder();
 let issuerKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
 let cachedIssuer: string | undefined;
 
-// Access establishes the right to create. Individual board grants authorize subsequent requests.
-export async function mayCreate(request: Request, env: AuthSettings): Promise<boolean> {
+export const boardGrantPattern = /^[0-9a-f]{64}$/;
+
+export function bearerGrant(request: Request) {
+  return /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+}
+
+export async function hasSiteAccess(request: Request, env: AuthSettings): Promise<boolean> {
   const url = new URL(request.url);
   if (env.LOCAL_AUTH === "loopback" && url.protocol === "http:" &&
       (url.hostname === "127.0.0.1" || url.hostname === "localhost")) return true;

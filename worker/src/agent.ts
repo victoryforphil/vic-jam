@@ -1,5 +1,8 @@
 import type { Board, Edit } from "../../app/src/board/model.ts";
 import { readGraph, type GraphV1 } from "../../app/src/board/graph-export.ts";
+import { boardGrantPattern, digest } from "./auth.ts";
+import { safeBoardId } from "./http.ts";
+import type { BoardRoom } from "./room.ts";
 
 export interface AgentBatch {
   baseRevision: number;
@@ -7,20 +10,32 @@ export interface AgentBatch {
   actor: string;
   edits: Edit[];
   preview: boolean;
-  reviewToken: string;
 }
 
-export function agentBatch(value: unknown): AgentBatch {
+function batchObject(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an agent batch.");
-  const body = value as Record<string, unknown>;
-  if (Object.keys(body).some(key => !["baseRevision", "requestId", "actor", "edits", "preview", "reviewToken"].includes(key))) {
+  return value as Record<string, unknown>;
+}
+
+export function httpAgentBatch(value: unknown) {
+  const { reviewToken, ...body } = batchObject(value);
+  if (typeof reviewToken !== "string" || !boardGrantPattern.test(reviewToken)) {
+    throw new Error("Supply an active independent reviewToken for the review link.");
+  }
+  return { batch: agentBatch(body), reviewToken };
+}
+
+export function agentBatch(value: unknown, preview?: boolean): AgentBatch {
+  const body = batchObject(value);
+  if (Object.keys(body).some(key => !["baseRevision", "requestId", "actor", "edits"].includes(key) &&
+      !(key === "preview" && preview === undefined))) {
     throw new Error("Unsupported agent batch field.");
   }
   if (!Number.isSafeInteger(body.baseRevision) || (body.baseRevision as number) < 0) throw new Error("Expected a nonnegative baseRevision.");
-  if (typeof body.requestId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.requestId)) throw new Error("Expected a stable requestId (1–128 letters, digits, _ or -).");
+  if (typeof body.requestId !== "string" || !safeBoardId.test(body.requestId)) throw new Error("Expected a stable requestId (1–128 letters, digits, _ or -).");
   if (typeof body.actor !== "string" || !body.actor.trim() || body.actor.length > 128 || /[\x00-\x1f\x7f]/.test(body.actor)) throw new Error("Expected an actor label up to 128 characters.");
-  if (typeof body.preview !== "boolean") throw new Error("Set preview to true for a dry run or false to commit.");
-  if (typeof body.reviewToken !== "string" || !/^[a-f0-9]{64}$/.test(body.reviewToken)) throw new Error("Supply an active independent reviewToken for the review link.");
+  const mode = preview ?? body.preview;
+  if (typeof mode !== "boolean") throw new Error("Set preview to true for a dry run or false to commit.");
   if (!Array.isArray(body.edits) || !body.edits.length || body.edits.length > 256) throw new Error("Expected 1–256 edits.");
   const fields: Record<string, string[]> = {
     create: ["node"], connect: ["edge"], move: ["id", "x", "y"], label: ["id", "label"],
@@ -40,7 +55,15 @@ export function agentBatch(value: unknown): AgentBatch {
       }
     }
   }
-  return body as unknown as AgentBatch;
+  return { ...body, preview: mode } as unknown as AgentBatch;
+}
+
+export async function submitAgentBatch(room: DurableObjectStub<BoardRoom>, grant: string, reviewToken: string, batch: AgentBatch) {
+  const reviewGrant = await digest(reviewToken);
+  const fingerprint = await digest(JSON.stringify({
+    baseRevision: batch.baseRevision, requestId: batch.requestId, actor: batch.actor, edits: batch.edits, reviewGrant,
+  }));
+  return room.agent(grant, reviewGrant, batch, fingerprint);
 }
 
 export interface AgentAcknowledgment {
