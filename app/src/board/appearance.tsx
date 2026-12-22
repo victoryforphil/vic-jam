@@ -7,7 +7,7 @@ import "./appearance.css";
 export { readableInk } from "./theme";
 
 const preference = "vic-jam:appearance";
-const options = [
+export const appearanceOptions = [
   { value: "system", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
@@ -23,14 +23,8 @@ function initialChoice(): Appearance {
   return "system";
 }
 
-export function AppearanceButton() {
+export function useAppearance() {
   const [choice, setChoice] = useState(initialChoice);
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const current = options.find(option => option.value === choice) ?? options[0];
-  const Icon = current.icon;
 
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -42,6 +36,26 @@ export function AppearanceButton() {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [choice]);
+
+  function choose(value: Appearance) {
+    setChoice(value);
+    try {
+      localStorage.setItem(preference, value);
+    } catch {
+      // Keep the selected appearance for this visit even without storage.
+    }
+  }
+
+  return { choice, choose };
+}
+
+export function AppearanceButton({ choice, choose }: ReturnType<typeof useAppearance>) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const current = appearanceOptions.find(option => option.value === choice) ?? appearanceOptions[0];
+  const Icon = current.icon;
 
   useEffect(() => {
     if (!open) return;
@@ -57,16 +71,6 @@ export function AppearanceButton() {
   function close() {
     setOpen(false);
     trigger.current?.focus();
-  }
-
-  function choose(value: Appearance) {
-    setChoice(value);
-    try {
-      localStorage.setItem(preference, value);
-    } catch {
-      // Keep the selected appearance for this visit even without storage.
-    }
-    close();
   }
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -110,9 +114,9 @@ export function AppearanceButton() {
       {open && (
         <div ref={menu} id={id} className="appearance-menu" role="menu" aria-label="Appearance"
           onMouseDown={event => event.preventDefault()} onKeyDown={navigate}>
-          {options.map(({ value, label, icon: OptionIcon }) => (
+          {appearanceOptions.map(({ value, label, icon: OptionIcon }) => (
             <Button key={value} variant="ghost" role="menuitemradio" aria-checked={choice === value}
-              tabIndex={-1} icon={<OptionIcon />} onClick={() => choose(value)}>
+              tabIndex={-1} icon={<OptionIcon />} onClick={() => { choose(value); close(); }}>
               {label}
               {choice === value && <Check aria-hidden="true" />}
             </Button>

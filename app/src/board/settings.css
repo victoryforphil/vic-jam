@@ -1,0 +1,72 @@
+.board-settings {
+  width: min(468px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  color: var(--iu-text-1);
+  background: var(--iu-surface-chrome);
+  border: 1px solid var(--iu-line-control);
+  border-radius: 12px;
+  box-shadow: 0 18px 60px #0004;
+  line-height: 1.4;
+  overscroll-behavior: contain;
+}
+
+.board-settings::backdrop { background: rgb(4 10 20 / 34%) }
+.board-settings header, .board-settings form, .settings-actions, .board-settings h3,
+.settings-appearance, .board-settings .iu-segments > label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-settings header { justify-content: space-between; padding: 12px 14px 12px 20px }
+.board-settings h2, .board-settings h3 { margin: 0; font-size: 18px; font-weight: 600 }
+.board-settings h3 { font-size: 15px; margin-bottom: 12px }
+.board-settings h3 svg { color: #9ad5ff }
+.board-settings section { padding: 18px 20px 20px; border-top: 1px solid var(--iu-line-control) }
+.board-settings .iu-button, .board-settings .iu-input { border-radius: 6px; height: 32px; font-size: 13px }
+.board-settings .iu-button:focus-visible { outline: 2px solid #9ad5ff; outline-offset: 1px }
+.board-settings form { align-items: flex-end }
+.board-settings .iu-field { flex: 1 }
+.board-settings dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0 0;
+}
+.board-settings dt, .settings-appearance, .board-settings p, .board-settings .iu-field-label {
+  color: var(--iu-text-2);
+  font-size: 13px;
+}
+.board-settings dd { margin: 5px 0 0; font: 12px var(--iu-font-data) }
+.settings-appearance { justify-content: space-between }
+.board-settings .iu-segments { --iu-segment-height: 34px; width: 294px; border-radius: 6px }
+.board-settings .iu-segments > label { flex: 1 }
+.board-settings .iu-segments svg { flex: none }
+.board-settings .iu-segments > label > span {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  font: 500 13px var(--iu-font-ui);
+  text-transform: none;
+  letter-spacing: 0;
+  padding-inline: 12px;
+  border-radius: 4px;
+}
+.board-settings .iu-segments > label > input:checked + span {
+  color: #142b42;
+  background: #b6dcff;
+  font-weight: 600;
+}
+.board-settings .iu-segments > label > input:focus-visible + span { outline: 2px solid #315f88 }
+.board-settings p { margin: 12px 0 0; line-height: 1.5 }
+@media (max-width: 465px) {
+  .board-settings form, .settings-appearance { flex-direction: column; align-items: stretch }
+  .board-settings .iu-field { flex: auto }
+  .settings-actions { justify-content: flex-end }
+  .board-settings .iu-segments { width: 100% }
+  .board-settings .iu-segments > label > span { padding-inline: 2px; gap: 4px }
+}
+@media (max-width: 660px) {
+  .jam .filebar > .settings-trigger .iu-button-label span { display: none }
+}
