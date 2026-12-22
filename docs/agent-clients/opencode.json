@@ -1,0 +1,16 @@
+{
+  "mcp": {
+    "servers": {
+      "vicjam": {
+        "type": "remote",
+        "url": "http://127.0.0.1:48765/mcp",
+        "oauth": false,
+        "timeout": 8000,
+        "headers": {
+          "X-Vic-Jam-Board-ID": "{env:VICJAM_MCP_BOARD_ID}",
+          "Authorization": "{env:VICJAM_MCP_AUTHORIZATION}"
+        }
+      }
+    }
+  }
+}
