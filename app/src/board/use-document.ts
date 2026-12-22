@@ -137,6 +137,7 @@ export function useDocument(review?: Board) {
   } | undefined>(undefined);
 
   function apply(edits: Edit[], amend = false) {
+    if (review) return;
     flush();
     const previous = current.current;
     try {

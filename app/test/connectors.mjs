@@ -102,8 +102,9 @@ test("reconnect either end without losing direction, label or undo history", asy
     await drag(box.x + 40, box.y + 40, box.x + 60, box.y + 75);
     await mouse.up();
     await attached(2, 3);
-    const grip = await page.locator(".resize").boundingBox();
-    await drag(grip.x + 4, grip.y + 4, grip.x + 34, grip.y + 24);
+    const grip = await page.locator(".resize-handle.se").boundingBox();
+    const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+    await drag(x, y, x + 30, y + 20);
     await mouse.up();
     const changed = await shapes.nth(index).boundingBox();
     assert.ok(changed.x > box.x && changed.y > box.y && changed.width > box.width && changed.height > box.height);
