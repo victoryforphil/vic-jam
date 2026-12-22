@@ -37,6 +37,8 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Side, type LabelMark, type Typography } from "./model";
 import { SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
+import { connectorPreview, snapTarget } from "./connectors";
+import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { LocalDrafts } from "./local-drafts";
@@ -129,18 +131,8 @@ export function Editor({ review }: { review?: Board }) {
   }
 
   const connecting = tool === "straight" || tool === "bent";
-  const over = (p: Point, except: string) =>
-    [...nodes]
-      .reverse()
-      .find(
-        (n) =>
-          n.id !== except &&
-          p.x >= n.x - 12 &&
-          p.x <= n.x + n.width + 12 &&
-          p.y >= n.y - 12 &&
-          p.y <= n.y + n.height + 12,
-      );
-  const target = drag?.kind === "connect" ? over(pos, drag.node.id) : undefined;
+  const connection = drag?.kind === "connect" ? drag : undefined;
+  const target = connection && snapTarget(nodes, connection.node.id, pos, cam.zoom);
 
   function choose(next: Tool = "select") {
     setTool(next);
@@ -211,7 +203,10 @@ export function Editor({ review }: { review?: Board }) {
     const p = end ?? anchor(source, side, 96);
     const destination = { x: p.x + (v.x * width) / 2, y: p.y + (v.y * height) / 2 };
     if (!end) {
-      for (let i = 0; i < nodes.length && over(destination, source.id); i++) {
+      const occupied = (n: BoardNode) => n.id !== source.id &&
+        destination.x >= n.x - 12 && destination.x <= n.x + n.width + 12 &&
+        destination.y >= n.y - 12 && destination.y <= n.y + n.height + 12;
+      for (let i = 0; i < nodes.length && nodes.some(occupied); i++) {
         destination.x += v.x * (width + 96);
         destination.y += v.y * (height + 96);
       }
@@ -295,7 +290,10 @@ export function Editor({ review }: { review?: Board }) {
         return;
       }
       if (e.altKey) return;
-      if (k === "escape") choose();
+      if (k === "escape") {
+        if (connection?.reconnect) setDrag(undefined);
+        else choose();
+      }
       if (k === "?") setHelp(!help);
       if (k === "!" || (e.code === "Digit1" && e.shiftKey)) fit();
       if (k === " " && !(e.target instanceof HTMLButtonElement)) {
@@ -327,7 +325,8 @@ export function Editor({ review }: { review?: Board }) {
     if (e.button !== 0 && e.button !== 1) return;
     e.stopPropagation();
     canvas.current?.focus({ preventScroll: true });
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // Endpoint rings disappear during a reconnect. Capture on the stable canvas instead.
+    (reconnect ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
     setPicker(undefined);
     setHelp(false);
     setShare(false);
@@ -342,7 +341,7 @@ export function Editor({ review }: { review?: Board }) {
           node,
           start,
           side: side ?? nearest(node, start),
-          route: connecting ? tool : (reconnect?.route ?? "bent"),
+          route: reconnect?.route ?? (connecting ? tool : "bent"),
           reconnect,
         });
       else setDrag({ kind: resize ? "resize" : "move", start, node });
@@ -380,16 +379,17 @@ export function Editor({ review }: { review?: Board }) {
     }
     if (drag.kind === "connect") {
       const { node, side, route, reconnect } = drag;
-      const hit = over(end, node.id);
+      if (reconnect && !moved) return;
+      const hit = snapTarget(nodes, node.id, end, cam.zoom);
       if (hit) {
         const toSide = nearest(hit, end);
-        if (reconnect)
-          commit({
-            type: "updateEdge",
-            id: reconnect.id,
-            patch: node.id === reconnect.from ? { to: hit.id, toSide } : { from: hit.id, fromSide: toSide },
-          });
-        else {
+        if (reconnect) {
+          const movingStart = node.id === reconnect.to;
+          const patch = movingStart ? { from: hit.id, fromSide: toSide } : { to: hit.id, toSide };
+          if (hit.id === (movingStart ? reconnect.from : reconnect.to) &&
+              toSide === (movingStart ? reconnect.fromSide : reconnect.toSide)) return;
+          commit({ type: "updateEdge", id: reconnect.id, patch });
+        } else {
           const edge = makeEdge(node.id, side, hit.id, toSide, route);
           commit({ type: "connect", edge });
           select(edge.id);
@@ -410,11 +410,20 @@ export function Editor({ review }: { review?: Board }) {
       });
   }
 
-  const pending = drag?.kind === "connect" ? { source: drag.node, side: drag.side, end: pos } : picker;
+  const preview = connection
+    ? connectorPreview(connection.node, connection.side, connection.route, pos, target, connection.reconnect)
+    : picker && connectorPreview(picker.source, picker.side, picker.route, picker.end);
+  const paths = board.edges.map(link => {
+    const a = anchor(byId.get(link.from)!, link.fromSide);
+    const b = anchor(byId.get(link.to)!, link.toSide);
+    const original = edgePath(link, a, b);
+    const path = preview && connection?.reconnect === link ? preview.path : original;
+    return { link, path, original };
+  });
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
-  const menuPos = active ? screen(anchor(active, "top")) : undefined;
+  const fillPosition = useFillPosition(canvas);
   return (
     <main className="jam">
       <div
@@ -452,6 +461,7 @@ export function Editor({ review }: { review?: Board }) {
                 markerUnits="userSpaceOnUse"
               >
                 <path
+                  id="arrow-tip"
                   d="M1 1 L8 5 L1 9"
                   stroke="var(--wire, #474557)"
                   fill="none"
@@ -460,15 +470,19 @@ export function Editor({ review }: { review?: Board }) {
                   strokeLinejoin="round"
                 />
               </marker>
+              <marker id="ring-arrow" refX={8 + 7 / cam.zoom} refY="5" orient="auto"
+                markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10">
+                <use href="#arrow-tip" />
+              </marker>
             </defs>
-            {board.edges.map((link) => {
-              const a = anchor(byId.get(link.from)!, link.fromSide, 2);
-              const b = anchor(byId.get(link.to)!, link.toSide, 4);
-              const path = edgePath(link, a, b);
+            {paths.map(({ link, path, original }) => {
               const chosen = link.id === selected;
               return (
                 <g key={link.id} className={chosen ? "chosen" : ""}>
-                  <path d={path.d} className="line" markerEnd="url(#arrow)" />
+                  {path !== original && <path d={original.d} className="previous-route" />}
+                  <path d={path.d} className="line"
+                    markerEnd={chosen && !editing && (!connection || target && connection.node.id === link.from)
+                      ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
                     className="hit"
@@ -483,44 +497,11 @@ export function Editor({ review }: { review?: Board }) {
                       edit(link.id);
                     }}
                   />}
-                  {chosen &&
-                    !editing &&
-                    [a, b].map((p, i) => (
-                      <circle
-                        key={i}
-                        cx={p.x}
-                        cy={p.y}
-                        r={6}
-                        className="end"
-                        onPointerDown={(e) =>
-                          begin(
-                            e,
-                            byId.get(i ? link.from : link.to),
-                            i ? link.fromSide : link.toSide,
-                            false,
-                            link,
-                          )
-                        }
-                      />
-                    ))}
                 </g>
               );
             })}
-            {pending && (
-              <path
-                className="line preview"
-                markerEnd="url(#arrow)"
-                d={
-                  "M " +
-                  anchor(pending.source, pending.side).x +
-                  " " +
-                  anchor(pending.source, pending.side).y +
-                  " L " +
-                  pending.end.x +
-                  " " +
-                  pending.end.y
-                }
-              />
+            {preview && !connection?.reconnect && (
+              <path className="line preview" markerEnd={target ? "url(#ring-arrow)" : "url(#arrow)"} d={preview.path.d} />
             )}
           </svg>
           {nodes.map((node) => (
@@ -603,14 +584,9 @@ export function Editor({ review }: { review?: Board }) {
               )}
             </div>
           ))}
-          {board.edges
-            .filter((e) => e.label || e.id === editing)
-            .map((e) => {
-              const p = edgePath(
-                e,
-                anchor(byId.get(e.from)!, e.fromSide, 2),
-                anchor(byId.get(e.to)!, e.toSide, 4),
-              );
+          {paths
+            .filter(({ link }) => link.label || link.id === editing)
+            .map(({ link: e, path: p }) => {
               return (
                 <div
                   key={e.id}
@@ -628,6 +604,31 @@ export function Editor({ review }: { review?: Board }) {
                 </div>
               );
             })}
+          {edge && !editing && !connection && (
+            <svg className="wires" width="1" height="1">
+              {[edge.from, edge.to].map(id => {
+                const start = id === edge.from;
+                const p = anchor(byId.get(id)!, start ? edge.fromSide : edge.toSide);
+                return (
+                  <g key={id} onPointerDown={e => begin(e, byId.get(start ? edge.to : edge.from),
+                    start ? edge.toSide : edge.fromSide, false, edge)}>
+                    <circle cx={p.x} cy={p.y} r={14 / cam.zoom} className="end-hit" />
+                    <circle cx={p.x} cy={p.y} r={6 / cam.zoom} className="end" />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+          {target && preview && (
+            <svg className="wires" width="1" height="1">
+              {sides.map(side => {
+                const p = anchor(target, side);
+                return <circle key={side} className="end" cx={p.x} cy={p.y} r={4 / cam.zoom} />;
+              })}
+              <circle className="snap-halo" cx={preview.moving.x} cy={preview.moving.y} r={12 / cam.zoom} />
+              <circle className="snap" cx={preview.moving.x} cy={preview.moving.y} r={6 / cam.zoom} />
+            </svg>
+          )}
           {drag?.kind === "create" && (
             <div
               className="ghost"
@@ -727,16 +728,8 @@ export function Editor({ review }: { review?: Board }) {
           onTypography={changeTypography}
         />
       )}
-      {active && menuPos && !editing && !drag && !picker && (
-        <div
-          className="surface colors"
-          style={{
-            left: Math.max(152, Math.min(innerWidth - 152, menuPos.left)),
-            top: menuPos.top < 192
-              ? Math.min(innerHeight - 170, menuPos.top + active.height * cam.zoom + 40)
-              : menuPos.top - 82,
-          }}
-        >
+      {active && !editing && !drag && !picker && (
+        <div className="surface colors" ref={fillPosition}>
           {colors.map((fill) => (
             <Button
               variant="ghost"
