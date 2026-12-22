@@ -14,12 +14,13 @@ if (!browser) throw new Error("Set CHROMIUM_PATH to a Chromium executable.");
 await mkdir(".wrangler", { recursive: true });
 const dir = await mkdtemp(resolve(".wrangler", "clients-"));
 const token = newOwnerToken();
+const viewer = newOwnerToken();
 const id = crypto.randomUUID();
 
 async function exercise(origin: string, shell: "browser" | "tauri", stage: "create" | "save" | "reopen") {
   const bundle = await build({
     entryPoints: ["../app/test/board-probe.ts"], bundle: true, write: false, format: "esm",
-    define: { FIXTURE: JSON.stringify({ origin, id, token, stage, shell }) },
+    define: { FIXTURE: JSON.stringify({ origin, id, token: stage === "reopen" ? viewer : token, viewer, stage, shell }) },
   });
   const { promise, resolve: report } = Promise.withResolvers<string>();
   const page = createServer((req, res) => {

@@ -32,9 +32,11 @@ async function payload(request: Request) {
 }
 
 async function route(request: Request, env: Bindings) {
-  const id = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})$/.exec(new URL(request.url).pathname)?.[1];
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/viewer)?$/.exec(new URL(request.url).pathname);
+  const id = match?.[1];
+  const viewer = match?.[2];
   if (!id) return { status: 404, error: "Unknown board route." };
-  if (!["GET", "POST", "PUT"].includes(request.method)) return { status: 405, error: "Method not allowed." };
+  if (!["GET", "PUT", viewer ? "DELETE" : "POST"].includes(request.method)) return { status: 405, error: "Method not allowed." };
   const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
   if (!token) return { status: 401, error: "Missing or invalid board grant." };
   if (request.method === "POST" && !(await mayCreate(request, env))) {
@@ -42,7 +44,8 @@ async function route(request: Request, env: Bindings) {
   }
   const grant = await digest(token);
   const room = env.BOARDS.getByName(id);
-  if (request.method === "GET") return room.read(grant);
+  if (request.method === "GET") return viewer ? room.view(grant) : room.read(grant);
+  if (request.method === "DELETE") return room.setViewer(grant, null);
   if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") {
     return { status: 415, error: "Send an application/json document." };
   }
@@ -52,6 +55,12 @@ async function route(request: Request, env: Bindings) {
   try {
     body = await payload(request);
     if (body === null) return { status: 413, error: "Expected a board body up to 1 MiB." };
+    if (viewer) {
+      if (typeof body.viewerToken !== "string" || !/^[0-9a-f]{64}$/.test(body.viewerToken) || body.viewerToken === token) {
+        return { status: 400, error: "Expected an independent viewer grant." };
+      }
+      return room.setViewer(grant, await digest(body.viewerToken));
+    }
     board = validateBoard(body.board);
   } catch {
     return { status: 400, error: "Invalid board document." };
@@ -76,7 +85,7 @@ export default {
       if (!localClients.has(origin)) return Response.json({ error: "Origin denied." }, { status: 403, headers });
       headers.set("Access-Control-Allow-Origin", origin);
       headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
-      headers.set("Access-Control-Allow-Methods", "GET, POST, PUT");
+      headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     try {
