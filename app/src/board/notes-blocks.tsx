@@ -1,20 +1,19 @@
 import "@blocknote/mantine/style.css";
-import { BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs, formatKeyboardShortcut, getBlockInfoFromSelection, type BlockNoteEditor } from "@blocknote/core";
+import { BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs, formatKeyboardShortcut, type BlockNoteEditor } from "@blocknote/core";
 import { filterSuggestionItems } from "@blocknote/core/extensions";
 import { BlockNoteView } from "@blocknote/mantine";
 import {
   BlockNoteViewEditor, BlockTypeSelect, CreateLinkButton, PortalElementOverride, SuggestionMenuController,
   blockTypeSelectItems, getDefaultReactSlashMenuItems, useComponentsContext, useCreateBlockNote, useEditorState,
 } from "@blocknote/react";
-import { Menu } from "@mantine/core";
-import { Bold, ChevronDown, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table, Trash2 } from "lucide-react";
-import { closeHistory } from "prosemirror-history";
-import { NodeSelection } from "prosemirror-state";
+import { Bold, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
 import { blockMarkdown, notesWebLink } from "./notes-blocks-markdown";
 import type { NotesEditorProps } from "./notes-editor";
+import { selectedNotesTable } from "./notes-table-selection";
+import { NotesTables } from "./notes-tables";
 import "./notes-blocks.css";
 
 const appearanceRoot = document.documentElement;
@@ -26,7 +25,7 @@ const schema = BlockNoteSchema.create({
   blockSpecs: { paragraph, heading, quote, bulletListItem, numberedListItem, checkListItem, codeBlock, table },
   styleSpecs: { bold, italic, strike, code },
 });
-type Editor = BlockNoteEditor<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>;
+export type NotesBlockEditor = BlockNoteEditor<typeof schema.blockSchema, typeof schema.inlineContentSchema, typeof schema.styleSchema>;
 const marks = [["bold", "Bold", Bold], ["italic", "Italic", Italic],
   ["strike", "Strikethrough", Strikethrough], ["code", "Inline code", Code]] as const;
 const listTools = [["bulletListItem", "Bulleted list", List], ["numberedListItem", "Numbered list", ListOrdered],
@@ -38,52 +37,14 @@ const subscribeNarrow = (callback: () => void) => {
   return () => narrowNotes.removeEventListener("change", callback);
 };
 
-function tableAtSelection(editor: Editor) {
-  const state = editor.prosemirrorState;
-  const info = getBlockInfoFromSelection(state);
-  if (info.blockNoteType !== "table" || !info.hasContent) return;
-  const { selection } = state;
-  const selected = selection instanceof NodeSelection && selection.from === info.block.beforePos;
-  if (selected || selection.from >= info.contentStart && selection.to <= info.contentEnd) {
-    return { id: info.block.node.attrs.id as string, pos: info.block.beforePos, selected };
-  }
-}
-
-function deleteTable(editor: Editor, id: string) {
-  if (!editor.isEditable) return;
-  const block = editor.getBlock(id);
-  if (block?.type !== "table") return;
-  const next = editor.getNextBlock(id);
-  const prev = editor.getPrevBlock(id);
-  editor.transact(tr => {
-    closeHistory(tr);
-    if (block.children.length) {
-      editor.replaceBlocks([id], block.children);
-      editor.setTextCursorPosition(block.children[0]);
-    } else {
-      const neighbor = next ?? prev;
-      if (neighbor) {
-        editor.removeBlocks([id]);
-        editor.setTextCursorPosition(neighbor, next ? "start" : "end");
-      } else {
-        const { insertedBlocks: [paragraph] } = editor.replaceBlocks([id], [{ type: "paragraph" }]);
-        editor.setTextCursorPosition(paragraph);
-      }
-    }
-    tr.scrollIntoView();
-  });
-  editor.focus();
-}
-
-function NotesFormattingToolbar({ editor }: { editor: Editor }) {
+function NotesFormattingToolbar({ editor }: { editor: NotesBlockEditor }) {
   const { FormattingToolbar } = useComponentsContext()!;
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [more, setMore] = useState(false);
   const moreId = useId();
   const narrow = useSyncExternalStore(subscribeNarrow, () => narrowNotes.matches);
-  const { picked, active, table } = useEditorState({ editor, selector: ({ editor }) => ({
+  const { picked, active } = useEditorState({ editor, selector: ({ editor }) => ({
     picked: editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block], active: editor.getActiveStyles(),
-    table: tableAtSelection(editor),
   }) });
   const inline = picked.filter(block => Array.isArray(block.content) && block.type !== "codeBlock");
   const items = useMemo(() => blockTypeSelectItems(editor).filter(item =>
@@ -100,13 +61,6 @@ function NotesFormattingToolbar({ editor }: { editor: Editor }) {
       type, content: { type: "tableContent", headerRows: 1, rows: [{ cells: ["", ""] }, { cells: ["", ""] }] },
     } : { type }], picked[picked.length - 1], "after");
     editor.setTextCursorPosition(block);
-    editor.focus();
-  }
-
-  function selectTable() {
-    const table = tableAtSelection(editor);
-    if (!editor.isEditable || !table) return;
-    editor.transact(tr => tr.setSelection(NodeSelection.create(tr.doc, table.pos)).scrollIntoView());
     editor.focus();
   }
 
@@ -134,28 +88,12 @@ function NotesFormattingToolbar({ editor }: { editor: Editor }) {
             {narrow && <Button variant="ghost" iconOnly icon={<Ellipsis size={16} />} aria-label="More formatting" title="More formatting"
               aria-expanded={more} aria-controls={more ? moreId : undefined} onClick={() => setMore(!more)} />}
           </div>
-          {(!narrow || more || table) && <div className="notes-block-tools">
-            {(!narrow || more) && <div id={moreId} className="notes-insert-tools">
-              {listTools.map(([type, label, Icon]) => toggleTool(type, label, Icon))}
-              {toggleTool("quote", "Quote", Quote)}
-              <FormattingToolbar.Button label="Insert code block" mainTooltip="Insert code block" icon={<SquareCode size={16} strokeWidth={1.5} />} onClick={() => insert("codeBlock")} />
-              <FormattingToolbar.Button label="Insert table" mainTooltip="Insert table" icon={<Table size={16} strokeWidth={1.5} />} onClick={() => insert("table")} />
-            </div>}
-            {table && anchor && <Menu position="bottom-end" offset={4} returnFocus={false} portalProps={{ target: anchor }}
-              middlewares={{ flip: true, shift: { padding: 8 }, size: { padding: 8 } }}>
-              <Menu.Target>
-                <Button className="notes-table-trigger" size="sm" variant="ghost" icon={<ChevronDown size={14} />}>
-                  {table.selected ? "Table selected" : "Table actions"}
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown className="notes-table-menu" aria-label="Table actions" onKeyDown={event => {
-                if (event.key === "Escape") event.stopPropagation();
-              }}>
-                <Menu.Item leftSection={<Table size={16} />} rightSection={<kbd>Backspace / Delete</kbd>}
-                  onClick={selectTable}>Select table</Menu.Item>
-                <Menu.Item leftSection={<Trash2 size={16} />} onClick={() => deleteTable(editor, table.id)}>Delete table</Menu.Item>
-              </Menu.Dropdown>
-            </Menu>}
+          {(!narrow || more) && <div id={moreId} className="notes-insert-tools">
+            {listTools.map(([type, label, Icon]) => toggleTool(type, label, Icon))}
+            {toggleTool("quote", "Quote", Quote)}
+            <FormattingToolbar.Button label="Insert code block" mainTooltip="Insert code block" icon={<SquareCode size={16} strokeWidth={1.5} />} onClick={() => insert("codeBlock")} />
+            <FormattingToolbar.Button label="Insert table" mainTooltip="Insert table" secondaryTooltip="Table menu in a cell: Shift+F10"
+              icon={<Table size={16} strokeWidth={1.5} />} onClick={() => insert("table")} />
           </div>}
         </PortalElementOverride>
       </Toolbar>
@@ -172,7 +110,8 @@ export default function NotesBlocks({ id, label, source, readOnly, takeFocus, on
     // BlockNote otherwise deletes an empty table when all its cells are selected.
     disableExtensions: ["table-keyboard-delete"],
     links: { isValidLink: notesWebLink },
-    domAttributes: { editor: { "aria-label": `Notes for ${label}`, "aria-keyshortcuts": "Escape Alt+F10" } },
+    domAttributes: { editor: { "aria-label": `Notes for ${label}`, "aria-keyshortcuts": "Escape Alt+F10 Shift+F10 ContextMenu",
+      "aria-description": "In a table cell, press Shift+F10 for the table menu." } },
   });
   // The text the blocks currently represent. Undefined while loading.
   const shown = useRef<{ editor: typeof editor; source: string; markdown: string }>(undefined);
@@ -236,7 +175,12 @@ export default function NotesBlocks({ id, label, source, readOnly, takeFocus, on
     </p>}
     {mode === "source" && <pre ref={fallback} tabIndex={0} className="notes-doc notes-waiting notes-source-fallback">{source}</pre>}
     <div className="notes-doc notes-blocks" data-opaque={mode === "source" || undefined} aria-busy={!mode || undefined}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onBlur(); }}
+      onBlur={event => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        const selected = editable && selectedNotesTable(editor.prosemirrorState);
+        if (selected) editor.setTextCursorPosition(selected);
+        onBlur();
+      }}
       onKeyDown={event => {
         if (event.altKey && event.key === "F10" && editable) {
           event.preventDefault();
@@ -252,26 +196,16 @@ export default function NotesBlocks({ id, label, source, readOnly, takeFocus, on
         event.preventDefault();
         onSave();
       }}>
-      <BlockNoteView editor={editor} editable={editable} theme={theme} formattingToolbar={false} slashMenu={false} renderEditor={false}
-        onChange={changed}>
+      <BlockNoteView editor={editor} editable={editable} theme={theme} formattingToolbar={false} slashMenu={false} tableHandles={false}
+        renderEditor={false} onChange={changed}>
         {editable && <NotesFormattingToolbar editor={editor} />}
-        <div className="notes-blocks-scroll" data-loading={!mode || undefined} onKeyDownCapture={event => {
-          if (!editable || event.defaultPrevented || event.nativeEvent.isComposing ||
-              event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-              (event.key !== "Backspace" && event.key !== "Delete") ||
-              !editor.prosemirrorView.dom.contains(event.target as Node)) return;
-          const table = tableAtSelection(editor);
-          if (!table?.selected) return;
-          event.preventDefault();
-          event.stopPropagation();
-          deleteTable(editor, table.id);
-        }}>
+        <NotesTables editor={editor} loading={!mode} editable={editable}>
           <BlockNoteViewEditor>
             {editable && <SuggestionMenuController triggerCharacter="/" getItems={async query => filterSuggestionItems(
               getDefaultReactSlashMenuItems(editor).filter(item => !("key" in item && typeof item.key === "string" && item.key.startsWith("toggle_"))), query,
             )} />}
           </BlockNoteViewEditor>
-        </div>
+        </NotesTables>
       </BlockNoteView>
     </div>
   </>;
