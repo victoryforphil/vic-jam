@@ -103,7 +103,7 @@ export function numberFieldError(value: string, min?: number, max?: number): str
 }
 
 function decimals(value: number) {
-  const [mantissa, exponent = "0"] = String(value).split("e");
+  const [mantissa = "", exponent = "0"] = String(value).split("e");
   return Math.min(100, Math.max(0, (mantissa.split(".")[1]?.length ?? 0) - Number(exponent)));
 }
 
