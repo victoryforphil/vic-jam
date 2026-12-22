@@ -220,6 +220,7 @@ a[data-link]:hover { text-decoration-style:double }
 @media(max-width:560px) {
   .jam:has(.help) :is(.colors,.edge-menu,.formatting) { display:none }
 }
+.iu-command-label::highlight(command-path) { color:var(--iu-text-3) }
 /* The global input ring would spill past the command palette's edge. */
 .jam .iu-command input:focus-visible { outline-offset:-2px }
 .jam .iu-command .command-shape { width:16px; height:14px; overflow:visible; fill:transparent; stroke:currentColor; stroke-width:1.4 }

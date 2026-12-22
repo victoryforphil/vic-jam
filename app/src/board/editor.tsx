@@ -102,9 +102,8 @@ import { captureDrawing, drawingKey, drawingSources } from "./custom-drawings";
 import { DrawingName } from "./drawing-name";
 import { isIcon, libraryAsset, replacement, shapeAsset, shapeId, searchShapes, shapeSize } from "./shapes";
 import { ShortcutHelp } from "./shortcut-help";
-import type { Command } from "../components/instrument/command-palette";
 import { CommandMenu } from "./command-menu";
-import { paletteShortcut } from "./command-search";
+import { paletteShortcut, type Entry } from "./command-search";
 import { appearanceOptions, chooseAppearance } from "./appearance";
 
 type Camera = Point & { zoom: number };
@@ -155,6 +154,13 @@ const actionAliases: Record<string, string> = {
   "Copy section review link": "share url", "Change shape…": "replace swap symbol",
   "Connect right": "quick connect", "Edit label": "rename text", "Delete": "remove",
 };
+// Category of each context menu action. The rest are edits.
+const actionCategories: Record<string, string> = {
+  "Copy as PNG": "Export", "Save as PNG": "Export", "Save as SVG": "Export", "Export graph JSON": "Export",
+  "Copy section review link": "File", "Fit section": "View", "Edit notes": "Notes", "Add notes": "Notes",
+  "Connect right": "Connect", "Start arrow here": "Connect", "Start yarn here": "Connect",
+  ...Object.fromEntries(layerCommands.map(({ label }) => [label, "Arrange"])),
+};
 const layerIcons = { forward: ChevronUp, backward: ChevronDown, front: BringToFront, back: SendToBack };
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
@@ -167,7 +173,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const fileTrigger = useRef<HTMLButtonElement>(null);
   const [palette, setPalette] = useState(false);
   const [recent, setRecent] = useState<BoardChoice[]>([]);
-  const commandsRef = useRef<() => Command[]>(() => []);
+  const commandsRef = useRef<() => Entry[]>(() => []);
   const settings = useRef<{ open: () => void }>(null);
   const draftList = useRef<{ show: () => void }>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -804,11 +810,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (!paletteShortcut(event, mac)) return;
-      // Ctrl/⌘+K belongs to text editing and to an open dialog.
+      // K and Ctrl/⌘+K stay with text editing, menus and open dialogs.
       const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable ||
-          target.closest("input, textarea, select, [role=textbox]"))) return;
-      if (document.querySelector("dialog[open]")) return;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+      if (target instanceof Element && target.closest("input, textarea, select, [role=textbox], [role=menu], [popover]")) return;
+      if (document.querySelector("dialog[open], .context-menu, .appearance-menu, :popover-open")) return;
       event.preventDefault();
       if (!event.repeat) openPalette();
     }
@@ -816,10 +822,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return () => window.removeEventListener("keydown", key);
   });
 
-  function commandList(): Command[] {
-    const list: Command[] = [];
-    const add = (group: string, label: string, run: () => void, extra: Partial<Command> = {}) =>
-      list.push({ group, label, run, ...extra, id: `${group}:${extra.id ?? label}` });
+  function commandList(): Entry[] {
+    const list: Entry[] = [];
+    // Labels carry the whole category path. Headings use its first part.
+    const add = (path: string, name: string, run: () => void, extra: Partial<Entry> = {}) => list.push({ name, run, ...extra,
+      id: `${path}:${extra.id ?? name}`, label: `${path} / ${name}`, group: path.split(" / ")[0] });
     const click = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click();
     const current = () => canvas.current?.focus({ preventScroll: true });
     const sections = nodes.filter(node => node.type === "section");
@@ -828,49 +835,49 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (!review) {
       const menu = contextActions(center());
       for (const action of menu?.actions ?? []) {
-        add(menu!.label, action.label, () => { current(); action.run(); }, {
+        add(actionCategories[action.label] ?? "Edit", action.label, () => { current(); action.run(); }, {
           keywords: actionAliases[action.label], icon: <action.icon />,
           ..."shortcut" in action && (action.label === "Delete Section + Content"
             ? { detail: action.shortcut } : { shortcut: [action.shortcut] }),
         });
       }
       if (active && !active.assetId && active.type !== "section") for (const side of sides) {
-        if (side !== "right") add("Quick connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
+        if (side !== "right") add("Connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
       }
       if (active && !active.assetId && active.type !== "drawing") {
         if (active.type === "link") {
-          add("Link actions", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
+          add("Link", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
           document.querySelectorAll<HTMLButtonElement>(".link-actions button:not([aria-label=Delete])").forEach(button =>
-            add("Link actions", button.textContent!, () => button.click(), { disabled: button.disabled, keywords: "website card" }));
+            add("Link", button.textContent!, () => button.click(), { disabled: button.disabled, keywords: "website card" }));
         } else {
-          if (active.path) yarnColors.forEach((color, i) => add("Color", `Line color: ${lineNames[i]}`,
+          if (active.path) yarnColors.forEach((color, i) => add("Color / Line", lineNames[i],
             () => commit({ type: "updateNode", id: active.id, patch: { stroke: color } }), { keywords: "stroke" }));
           if (!active.path || active.path.closed) {
-            colors.forEach((fill, i) => add("Color", `Fill: ${fillNames[i]}`, () => commit({ type: "updateNode", id: active.id,
+            colors.forEach((fill, i) => add("Color / Fill", fillNames[i], () => commit({ type: "updateNode", id: active.id,
               patch: { fill: active.type === "section" && fill === "#ffffff" ? undefined : fill } }), { keywords: "color background" }));
           }
-          if (!active.path) add("Color", "Custom fill…", click(".colors .custom-fill > button"), { keywords: "color picker hex" });
+          if (!active.path) add("Color / Fill", "Custom…", click(".colors .custom-fill > button"), { keywords: "color picker hex" });
         }
       }
       if (edge?.route === "yarn") {
-        yarnColors.forEach((color, i) => add("Color", `Yarn color: ${lineNames[i]}`,
+        yarnColors.forEach((color, i) => add("Color / Yarn", lineNames[i],
           () => commit({ type: "updateEdge", id: edge.id, patch: { color } }), { keywords: "thread" }));
-        add("Color", "Custom yarn color…", click(".edge-menu .custom-fill > button"), { keywords: "thread picker hex" });
+        add("Color / Yarn", "Custom…", click(".edge-menu .custom-fill > button"), { keywords: "thread picker hex" });
       }
       if (formatTarget) for (const mark of labelMarks) {
         add("Text", mark, () => formatLabel(mark), { keywords: "format label text style" });
       }
 
-      add("Board", "New board", () => void open(true), { keywords: "create file blank", icon: <Plus /> });
-      add("Board", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
-      add("Board", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
-      add("Board", web ? "Recent boards…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      add("File", "New board", () => void open(true), { keywords: "create file blank", icon: <Plus /> });
+      add("File", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
+      add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
+      add("File", web ? "Recent boards…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
       for (const choice of recent) {
         const open = choice.kind === "recovery" ? choice.key === web?.key
           : choice.id === board.id && (choice.kind === "cloud") === !!cloud;
         if (open || choice.kind === "local" && choice.revision === null) continue;
         const detail = choice.kind === "cloud" ? "Cloud board" : choice.kind === "recovery" ? "Unsynced recovery draft" : `Draft ${choice.number}`;
-        add("Recent boards", `Open: ${choice.title || "Untitled"}`, () => {
+        add("File / Open recent", choice.title || "Untitled", () => {
           openBoard(choice).catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
         }, { id: choice.kind === "recovery" ? choice.key : choice.kind + choice.id, detail, keywords: "recent file draft reopen board" });
       }
@@ -880,28 +887,30 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
           () => void (doc.sync?.unsafe ? doc.save() : keepLocal()), { keywords: "recovery offline" });
       }
-      add("Board", "Rename board", () => titleInput.current?.focus(), { keywords: "title name" });
-      add("Board", "Share…", () => setShare({ sectionId: active?.type === "section" ? active.id : undefined }),
+      add("File", "Rename board", () => titleInput.current?.focus(), { keywords: "title name" });
+      add("File", "Share…", () => setShare({ sectionId: active?.type === "section" ? active.id : undefined }),
         { keywords: "review link publish invite", icon: <Share2 /> });
-      add("Board", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
+      add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
 
       add("Edit", "Undo", () => history(), { disabled: !doc.canUndo, shortcut: [mac ? "⌘ Z" : "Ctrl Z"], icon: <Undo2 /> });
       add("Edit", "Redo", () => history(true), { disabled: !doc.canRedo, shortcut: [mac ? "⌘ ⇧ Z" : "Ctrl Shift Z"], icon: <Redo2 /> });
 
       for (const [value, Icon, name, key] of tools) {
-        add("Tools", `${name} tool`, () => switchTool(value), { keywords: toolAliases[value], shortcut: [key], icon: <Icon /> });
+        add("Tool", name, () => switchTool(value), { keywords: toolAliases[value], shortcut: [key], icon: <Icon /> });
       }
-      const place = (id: string, name: string, keywords: string, icon: Command["icon"]) =>
-        add("Add to canvas", `Add ${name}`, () => { current(); placeShape(id, local(center(), cam)); }, { id, keywords, icon });
+      const place = (category: string, id: string, name: string, keywords: string, icon: Entry["icon"]) =>
+        add(`Place / ${category}`, name, () => { current(); placeShape(id, local(center(), cam)); },
+          { id, keywords: `add new ${keywords}`, icon });
       const [, BoxIcon] = tools[2], [, SectionIcon] = tools[9];
-      place("box", "Box", "new shape rectangle square", <BoxIcon />);
-      place("section", "Section", "new frame area", <SectionIcon />);
+      place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
+      place("Sections", "section", "Section", "frame area", <SectionIcon />);
       for (const group of searchShapes("")) for (const asset of group.assets) {
-        place(asset.id, asset.name, ["shape symbol", group.name, ...asset.aliases, ...asset.aws ?? []].join(" "), <ShapeArt asset={asset} className="command-shape" />);
+        place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
+          <ShapeArt asset={asset} className="command-shape" />);
       }
 
       for (const drawing of pickerEntries(board).drawings) {
-        if ("drawing" in drawing) place(drawing.id, drawing.name, "custom drawing shape", <DrawingArt drawing={drawing.drawing} />);
+        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} />);
       }
 
       // Unavailable exports stay listed, so it is clear what they need.
@@ -917,7 +926,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }, { disabled: !notesTarget, detail: notesTarget ? undefined : "Open a section’s notes", keywords: "notes md download" });
     for (const node of sections) {
       if (review && !node.notes) continue;
-      add("Notes", `Notes: ${node.label || "Section"}`, () => openNotes(node.id, true), { id: node.id, keywords: "section open read edit" });
+      add("Notes", node.label || "Section", () => openNotes(node.id, true), { id: node.id, keywords: "section open read edit" });
     }
     if (noted) {
       add("Notes", "Close notes", () => leaveNotes(true), { keywords: "sidebar panel hide" });
@@ -934,9 +943,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     add("View", "Zoom out", () => zoom(0.8), { icon: <Minus /> });
     add("View", "Actual size", () => zoom(1 / cam.zoom), { keywords: "reset zoom 100%" });
     for (const { value, label, icon: Icon } of appearanceOptions) {
-      add("Appearance", `${label} theme`, () => chooseAppearance(value), { keywords: "appearance mode color scheme", icon: <Icon /> });
+      add("View / Theme", label, () => chooseAppearance(value), { keywords: "appearance mode color scheme", icon: <Icon /> });
     }
-    if (review) add("Board", "Refresh shared board", () => location.reload(), { keywords: "reload update" });
+    if (review) add("File", "Refresh shared board", () => location.reload(), { keywords: "reload update" });
     else {
       add("View", `Turn yarn physics ${yarn.physics ? "off" : "on"}`, () => setYarnPhysics(!yarn.physics),
         { id: "yarn-physics", keywords: "motion animation settings" });
@@ -1927,8 +1936,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <Plus />
         </Button>
         <ToolbarSeparator />
-        <Button variant="ghost" aria-label="Command palette" title={`Command palette (${mac ? "⌘" : "Ctrl "}K)`}
-          aria-haspopup="dialog" aria-keyshortcuts={mac ? "Meta+K" : "Control+K"} onClick={openPalette}>
+        <Button variant="ghost" aria-label="Command palette" title={`Command palette (K or ${mac ? "⌘" : "Ctrl "}K)`}
+          aria-haspopup="dialog" aria-keyshortcuts={mac ? "K Meta+K" : "K Control+K"} onClick={openPalette}>
           <Search />
         </Button>
         <Button variant="ghost" aria-label="Fit board" title="Fit board (Shift+1)" aria-keyshortcuts="Shift+1" onClick={() => fit()}>
