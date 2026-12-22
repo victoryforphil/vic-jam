@@ -8,6 +8,7 @@ import { parseReview, sectionLink, sharing } from "../../app/src/board/sharing.t
 import { imageId } from "../../app/src/board/image-data.ts";
 import { applyBatch, createBoard, type Board, type Edit } from "../../app/src/board/model.ts";
 import { moveEdits, sectionBounds, subtree } from "../../app/src/board/sections.ts";
+import { layerOrder } from "../../app/src/board/layers.ts";
 
 
 function status(code: number) {
@@ -77,6 +78,28 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
       assert.equal((await put({ ...thread, ...patch })).status, 400);
     }
     assert.deepEqual((await client.read(board.id, owner)).edges, [thread]);
+  });
+
+  await t.test("publishes the new sibling paint order without changing nodes or attached pins", async () => {
+    const frame = { id: "frame", type: "section", x: 0, y: 0, width: 200, height: 200, label: "Layers" } as const;
+    const front = { id: "front", type: "box", x: 30, y: 15, width: 50, height: 50, label: "Front", parentId: frame.id } as const;
+    const back = { ...front, id: "back", x: 10, label: "Back" };
+    const thread = { id: "thread", from: back.id, to: front.id, fromSide: "right", toSide: "top", route: "yarn",
+      fromPin: { x: 0.25, y: 0.1 }, label: "Attached" } as const;
+    const board = applyBatch(createBoard("Stack"), { baseRevision: 0, edits: [
+      { type: "create", node: frame }, { type: "create", node: back }, { type: "create", node: front },
+      { type: "connect", edge: thread },
+    ] });
+    const order = layerOrder(board.nodes, new Set([back.id]), "forward")!;
+    const next = applyBatch(board, { baseRevision: board.revision, edits: [{ type: "reorderNodes", ids: order }] });
+    const viewer = newOwnerToken();
+    await client.create(board, owner);
+    await client.allowViewer(board.id, owner, viewer);
+    assert.deepEqual((await client.view(board.id, viewer)).nodes, [frame, back, front]);
+    await client.save(next, owner, board.revision, "layer-order");
+    const shared = await client.view(board.id, viewer);
+    assert.deepEqual(shared.nodes, [frame, front, back]);
+    assert.deepEqual(shared.edges, [thread]);
   });
 
   await t.test("isolates boards and rejects the wrong grant on every operation", async () => {
@@ -190,9 +213,8 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     assert.equal(grant.section, target);
     assert.equal(JSON.stringify([...store]), before);
 
-    const node = board.nodes.find(item => item.id === target)!;
     board = edit(board, { type: "label", id: target, label: "Validation" },
-      ...moveEdits(board, node, subtree(board, target), { x: 700, y: 20 }));
+      ...moveEdits(board, subtree(board, target), { x: 700, y: 20 }));
     const moved = await panel.publish(board, published);
     assert.equal(moved.url, published.url);
     const seen = await client.view(grant.id, grant.token);

@@ -29,7 +29,7 @@ Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the 
 }
 ```
 
-- Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
+- Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save, reopen and publish. The editor paints nodes back to front in array order within each band: section backgrounds (by depth) and foreground shapes. Layer commands permute sibling node slots within the same band without changing section ownership. Arrows remain between those bands and yarn remains pinned on top; connectors retain their own order.
 - Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse`, `image`, `link` or `section`. Only an `image` requires and accepts `assetId`, the 64 lowercase hex characters of the stored PNG’s SHA-256 digest. Image nodes embed no bytes, URLs or grants. Local images live in IndexedDB so undo, previous drafts and same-profile copies can resolve the same bytes. Use a [review link](board-service.md#images) for another profile. An `image` may set `framed` to `true` to appear on a card. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
 - A `link` keeps its HTTP(S) URL without credentials in `label`. Optional `preview` holds plain `title` (160 characters), `description` (320) and a base64 JPEG `image` data URL (up to 65,536 characters). Never load remote images on open. Older strict readers reject link nodes.
 - Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight`, `bent` or [`yarn`](#yarn). Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
@@ -59,7 +59,7 @@ Use `applyBatch(board, batch)` in a trusted caller. The typed edit union also su
 
 `parentId` names the immediate container. Never infer membership on load. Drawing, dropping or resizing uses the full rectangle, including shared boundaries. A partial overlap is outside. Prefer the deepest enclosing section, then the last in array order at the same depth. A section cannot drop into its own subtree.
 
-Drawing a frame encloses fully covered siblings. Resizing within the same parent captures covered siblings and promotes children that no longer fit. Moving changes only the dragged root's membership, not objects along the path. Descendants retain their offsets and IDs. Logical section bounds include descendants and internal route bends, not crossing edges or camera state.
+Drawing a frame encloses fully covered siblings. Resizing within the same parent captures covered siblings and promotes children that no longer fit. Moving changes only the moving roots' membership, not objects along the path. Selected descendants of a moving section move once with that section, retaining their offsets and IDs. Logical section bounds include descendants and internal route bends, not crossing edges or camera state.
 
 ### Section notes
 

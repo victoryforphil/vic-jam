@@ -1,5 +1,6 @@
 import { Button } from "../components/instrument/button";
 import { XIcon } from "../components/instrument/icons";
+import { layerCommands } from "./layers";
 
 const mod = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
 
@@ -53,6 +54,11 @@ export function ShortcutHelp({ tools, close }: {
             ["Section notes", "N"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
             ["Paste image", mod, "V"], ["Frame image", "F"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
+          ])}
+          {group("Selection", [
+            ["Toggle item", "Shift", "Click"], ["Add with marquee", "Shift", "Drag"],
+            ["Nudge / nudge 10", "Arrows", "Shift + Arrows"],
+            ...layerCommands.map(({ label, key, step }) => step ? [label, mod, key] : [label, key]),
           ])}
           {group("While editing text", [
             ["Inline code", mod, "E"], ["Link selection", mod, "K"],
