@@ -10,7 +10,8 @@ interface ButtonBaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant | "accent" | "default";
   size?: ButtonSize;
   icon?: ReactNode;
-  pressed?: boolean;
+  /** Use "mixed" when a toggle covers items in different states. */
+  pressed?: boolean | "mixed";
   loading?: boolean;
 }
 

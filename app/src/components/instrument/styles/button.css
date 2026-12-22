@@ -169,6 +169,21 @@
   background-color: transparent;
 }
 
+/* A border keeps the mark visible in forced colors. */
+.iu-button[aria-pressed="mixed"]::after {
+  position: absolute;
+  bottom: 1px;
+  left: calc(50% - 5px);
+  width: 10px;
+  border-bottom: 2px solid currentColor;
+  pointer-events: none;
+  content: "";
+}
+
+.iu-button:enabled[aria-pressed="mixed"] {
+  color: var(--iu-text-1);
+}
+
 .iu-button:focus-visible {
   outline: var(--iu-focus-ring);
   outline-offset: var(--iu-focus-offset);
