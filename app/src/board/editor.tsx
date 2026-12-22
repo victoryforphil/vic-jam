@@ -128,6 +128,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const active = byId.get(selected);
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
+  const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
   const formatTarget = active?.assetId || active?.type === "link" ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
