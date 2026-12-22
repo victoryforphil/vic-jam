@@ -26,8 +26,8 @@ A successful upload must challenge signed-out visitors at both the stable and co
 
 ## Setup and trade-offs
 
-1. Reserve a dedicated `vic-jam-preview` Worker. Disable the production hostname, enable Preview URLs and leave all bindings empty. Use [Cloudflare Access](https://developers.cloudflare.com/workers/previews/custom-domains/) to restrict `*-vic-jam-preview.<subdomain>.workers.dev` to authorized reviewers. Keep a tiny, public-safe `guard` preview for the preflight challenge. Never use a private board for this probe.
-2. Restrict the GitHub environment `vic-jam-previews` to **branch main only**. Store `CLOUDFLARE_ACCOUNT_ID` and the account's bare `WORKERS_SUBDOMAIN` in its variables. Store an [Individual Workers Editor](https://developers.cloudflare.com/workers/authorization/workers/) token scoped to that Worker in the environment secret `CLOUDFLARE_API_TOKEN`. Keep general credentials out of Actions.
+1. Reserve a dedicated `vic-jam-preview` Worker. Disable the production hostname, enable Preview URLs and leave all bindings empty. Use [Cloudflare Access](https://developers.cloudflare.com/workers/previews/custom-domains/) to restrict `*-vic-jam-preview.<subdomain>.workers.dev` to authorized reviewers. Deploy a tiny, public-safe static placeholder without production routes, then use `wrangler preview --name guard --ignore-base-config` with the same static configuration for the preflight challenge. Never use a private board for this probe.
+2. Restrict the GitHub environment `vic-jam-previews` to **branch main only**. Store `CLOUDFLARE_ACCOUNT_ID` and the account's bare `WORKERS_SUBDOMAIN` in its variables. Store an [Individual Workers Admin](https://developers.cloudflare.com/workers/authorization/workers/) token scoped to that Worker in the environment secret `CLOUDFLARE_API_TOKEN`. Deleting a named preview requires Admin on that Worker. Keep account-wide credentials out of Actions.
 3. Confirm both guard addresses redirect unsigned requests to the Cloudflare Access login. Set the repository variable `VIC_JAM_PREVIEWS_ENABLED` to `true` only after the checks. Missing or false leaves credential-free builds active. To pause publishing, turn this switch off. Retry any pending cleanups after restoring it.
 4. The publisher must first land on main. Exercise an eligible PR, a second push, a closed PR, manual cleanup, and reopen. Verify the reported SHA, both Access challenges, denied fork publication, removal of only the PR addresses and continuity of main.
 
@@ -38,3 +38,5 @@ This is a static-asset review path. It deliberately omits untrusted Worker code,
 [First artifact build](https://github.com/victoryforphil/vic-jam/actions/runs/50951445426) on 2026-12-21 passed app tests, the production build, preview lifecycle tests, file checks and upload. Its downloaded artifact was deployed to an isolated PR preview. Both review addresses redirected signed-out requests to Access.
 
 ![Credential-free GitHub Actions build and upload checks](../verification/preview-ci.jpg)
+
+A second successful build updated the same review address with a new deployment URL. A cleanup test removed a temporary preview for a closed PR and left the active review and guard previews intact. The automated publisher requires the workflow to be on main.
