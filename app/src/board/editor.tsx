@@ -13,6 +13,7 @@ import {
   FolderOpen,
   Frame,
   Hand,
+  FileJson,
   Maximize,
   Minus,
   MousePointer2,
@@ -48,6 +49,8 @@ import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
 import { ContextMenu } from "./context-menu";
+import { downloadFile } from "./files";
+import { exportGraph } from "./graph-export";
 import { LocalDrafts } from "./local-drafts";
 import { CustomFill } from "./custom-fill";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
@@ -292,6 +295,14 @@ export function Editor({ review }: { review?: Board }) {
     if (context) (context.origin.isConnected ? context.origin : canvas.current)?.focus({ preventScroll: true });
   }
 
+  async function downloadGraph(sectionId: string) {
+    try {
+      await downloadFile("section.graph.json", exportGraph(board, sectionId));
+    } catch {
+      doc.setError("Could not export section graph.");
+    }
+  }
+
   function contextMenu(at: Point) {
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
@@ -302,6 +313,7 @@ export function Editor({ review }: { review?: Board }) {
     if (active?.type === "section") return <ContextMenu at={at} label="Section actions" close={closeContext} actions={[
       { ...editLabel, label: "Rename section" },
       { label: "Fit section", icon: Maximize, shortcut: "Shift 2", run: fitSection },
+      { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[

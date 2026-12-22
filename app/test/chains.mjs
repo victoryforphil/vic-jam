@@ -107,6 +107,8 @@ test("canceling the next step preserves a mixed label and its section through un
   });
   assert.equal(await editor.textContent(), "Check API");
   assert.equal(await page.locator(".hit").count(), 1);
+  // ProseMirror treats Enter within 200 ms of compositionend as IME confirmation on Safari.
+  if (process.env.WEBKIT === "1") await page.waitForTimeout(220);
   await keyboard.press("Control+Enter");
   await keyboard.type("Discard");
   assert.equal(await page.locator(".hit").count(), 2);

@@ -29,7 +29,7 @@ function fileName(title: string) {
   return (stem || "Board") + ".vicjam.json";
 }
 
-async function downloadJson(name: string, contents: string) {
+export async function downloadFile(name: string, contents: string) {
   if (isTauri()) return invoke<boolean>("save_board_file", { name, contents });
   const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
   try {
@@ -191,6 +191,6 @@ export function createBoardFiles<T extends Document>(
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
     drafts, activate, save, open, pick, serialize,
-    download: (board: T) => downloadJson(fileName(board.title), serialize(board)),
+    download: (board: T) => downloadFile(fileName(board.title), serialize(board)),
   };
 }
