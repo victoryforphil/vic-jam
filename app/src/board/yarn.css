@@ -1,0 +1,29 @@
+.yarns path { fill:none; stroke-linecap:round }
+.pin-hit { fill:transparent }
+.pin-ring { fill:none; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke }
+/* Pins are handles only while selecting. Drawing tools, panning and text editing pass through. */
+.canvas[data-mode=select] .yarns:not([data-inert]) .pin-hit { pointer-events:all; cursor:grab }
+.canvas:has(.yarn-pin[data-held]) { cursor:grabbing }
+/* Under the thread, so highlighting never changes its color. */
+.jam .wires .line.thread { stroke:transparent; stroke-width:13; stroke-linecap:round }
+.jam .wires .chosen .line.thread { stroke:color-mix(in srgb, var(--accent) 38%, transparent) }
+.jam .wires g:has(.hit:hover) .line.thread { stroke:color-mix(in srgb, var(--accent) 28%, transparent) }
+.yarn-pin[data-held] .pin-head { transform:translate(-1px,-3px) scale(1.16) }
+.yarn-pin[data-held] .pin-shadow { transform:translate(2px,3px); opacity:.18 }
+@media(prefers-reduced-motion:no-preference) {
+  .yarn-pin .pin-head, .yarn-pin .pin-shadow { transition:transform 120ms ease-out }
+}
+
+.jam .edge-menu { max-width:calc(100vw - 16px); flex-wrap:wrap; justify-content:center }
+.edge-menu .thread-colors { display:flex; align-items:center; gap:7px; padding:0 9px; border-inline:1px solid var(--jam-divider) }
+.jam .thread-colors > .iu-button {
+  width:21px; height:21px; min-width:0; padding:2px; border:1px solid #23243526; border-radius:50%;
+  box-shadow:inset 0 0 0 1px #ffffff30;
+}
+.jam .thread-colors > .iu-button:hover { outline:1px solid var(--iu-text-1); outline-offset:2px }
+
+.settings-yarn { margin-top:14px }
+.board-settings .settings-yarn .iu-field-help { margin:4px 0 0 }
+@media(max-width:560px) {
+  .edge-menu .thread-colors { order:1; flex-basis:100%; justify-content:center; border:0; padding:4px 0 }
+}

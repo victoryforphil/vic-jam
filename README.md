@@ -16,6 +16,8 @@ Click a section title to [write its notes](docs/verification/notes.png) beside t
 
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 
+Press **Y** for [detective-board yarn](docs/verification/yarn-flow.gif). Drag from any spot on an element to any other: the pins stay at those spots as elements move and resize. Drop near the middle of a side to dock there instead. Drag a pin to move or reattach it, and select the thread to recolor it or switch to an ordinary route. Turn off **Yarn physics** in Settings to keep yarn still. Your system’s reduced motion setting does the same.
+
 Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.
 
 Paste one HTTP(S) URL on the canvas to add a [movable link card](docs/verification/link-cards.png). Drag the card or use its arrow to open the source. Paste in a label still inserts text. A copied image takes precedence over its source URL. **The full URL, including query and fragment, travels with the editable board.** Remove private information before sharing.

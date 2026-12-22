@@ -2,7 +2,7 @@ import { previewText, storedImage, website, type LinkPreview } from "./links.ts"
 
 const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link"] as const;
 const sides = ["top", "bottom", "left", "right"] as const;
-const routes = ["straight", "bent"] as const;
+const routes = ["straight", "bent", "yarn"] as const;
 
 export const labelMarks = ["Bold", "Italic", "Underline", "Strikethrough", "Uppercase"] as const;
 export type LabelMark = typeof labelMarks[number];
@@ -47,6 +47,12 @@ export interface BoardNode extends Label {
   preview?: LinkPreview;
 }
 
+/** A spot on an element, as fractions of its width and height from the top left. */
+export interface Pin {
+  x: number;
+  y: number;
+}
+
 export interface BoardEdge extends Label {
   id: string;
   from: string;
@@ -54,6 +60,11 @@ export interface BoardEdge extends Label {
   fromSide: Side;
   toSide: Side;
   route: typeof routes[number];
+  /** Yarn only. Absent means the default red. */
+  color?: string;
+  /** Yarn only. A free pin replaces that end's side anchor; absent means docked. */
+  fromPin?: Pin;
+  toPin?: Pin;
 }
 
 export interface Board {
@@ -220,9 +231,31 @@ function readNode(value: unknown, index: number): BoardNode {
   return node;
 }
 
+function readPin(value: unknown, path: string): Pin {
+  const raw = record(value, path, ["x", "y"]);
+  const pin = { x: coordinate(raw.x, path + ".x"), y: coordinate(raw.y, path + ".y") };
+  if (Math.min(pin.x, pin.y) < 0 || Math.max(pin.x, pin.y) > 1) throw new Error(`${path} must lie within its element, from 0 to 1`);
+  return pin;
+}
+
+// Pins and thread colors mean nothing on ordinary arrows. Reject them there instead of saving hidden state.
+function readYarn(raw: Record<string, unknown>, path: string): Pick<BoardEdge, "color" | "fromPin" | "toPin"> {
+  const yarn: Pick<BoardEdge, "color" | "fromPin" | "toPin"> = {};
+  for (const key of ["color", "fromPin", "toPin"] as const) {
+    if (raw[key] === undefined) continue;
+    if (raw.route !== "yarn") throw new Error(`${path}.${key} needs the yarn route`);
+    if (key !== "color") yarn[key] = readPin(raw[key], `${path}.${key}`);
+    else {
+      yarn.color = text(raw.color, path + ".color");
+      if (!/^#[0-9a-f]{6}$/i.test(yarn.color)) throw new Error(`${path}.color must be a six-digit hex color`);
+    }
+  }
+  return yarn;
+}
+
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
-  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", ...labelFields]);
+  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "color", "fromPin", "toPin", ...labelFields]);
   return {
     id: identifier(raw.id, path + ".id"),
     from: identifier(raw.from, path + ".from"),
@@ -230,6 +263,7 @@ function readEdge(value: unknown, index: number): BoardEdge {
     fromSide: choice(raw.fromSide, path + ".fromSide", sides),
     toSide: choice(raw.toSide, path + ".toSide", sides),
     route: choice(raw.route, path + ".route", routes),
+    ...readYarn(raw, path),
     ...readLabel(raw, path),
   };
 }

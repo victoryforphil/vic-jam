@@ -1,4 +1,5 @@
-import { anchor, bounds as painted, edgePath, frameWidth } from "./geometry.ts";
+import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts";
+import { yarnSvg } from "./yarn.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
@@ -158,7 +159,7 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   }
 
   const sections: { depth: number; svg: string }[] = [];
-  const shapes: string[] = [], paths: string[] = [], labels: string[] = [];
+  const shapes: string[] = [], paths: string[] = [], threads: string[] = [], pins: string[] = [], labels: string[] = [];
   const images = new Map<string, string>();
   for (const node of nodes) {
     const { x, y, width, height, assetId } = node;
@@ -180,9 +181,14 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   for (const edge of board.edges) {
     const from = byId.get(edge.from), to = byId.get(edge.to);
     if (!from || !to) continue;
-    const path = edgePath(edge, anchor(from, edge.fromSide), anchor(to, edge.toSide));
+    const ends = edgeEnds(edge, from, to);
+    const path = edgePath(edge, ...ends);
     const id = stableId(edge.id);
-    paths.push(`<path id="edge-${id}" d="${path.d}" fill="none" stroke="${wire}" stroke-width="2" marker-end="url(#arrow)"/>`);
+    if (edge.route === "yarn") {
+      const yarn = yarnSvg(...ends, edge.color);
+      threads.push(`<g id="edge-${id}">${yarn.thread}</g>`);
+      pins.push(`<g id="pins-${id}">${yarn.pins}</g>`);
+    } else paths.push(`<path id="edge-${id}" d="${path.d}" fill="none" stroke="${wire}" stroke-width="2" marker-end="url(#arrow)"/>`);
     if (edge.label) labels.push(`<g id="label-${id}">${label(edge, path.x, path.y)}</g>`);
   }
   const width = right - left + 16, height = bottom - top + 16;
@@ -190,6 +196,6 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${left - 8} ${top - 8} ${width} ${height}" stroke-linejoin="round">`,
     `<defs><marker id="arrow" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" stroke="${wire}" fill="none" stroke-width="2" stroke-linecap="round"/></marker></defs>`,
-    ...sections.sort((a, b) => a.depth - b.depth).map(section => section.svg), ...paths, ...shapes, ...labels, "</svg>",
+    ...sections.sort((a, b) => a.depth - b.depth).map(section => section.svg), ...paths, ...shapes, ...threads, ...pins, ...labels, "</svg>",
   ].join("\n");
 }

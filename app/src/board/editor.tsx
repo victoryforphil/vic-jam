@@ -16,6 +16,7 @@ import {
   NotebookPen,
   Workflow,
   Pencil,
+  Pin as Pushpin,
   Share2,
   Redo2,
   SquareSquare,
@@ -27,22 +28,25 @@ import {
   adjacentCenter,
   anchor,
   bounds,
+  edgeEnds,
   edgePath,
   frameWidth,
   makeEdge,
   makeNode,
-  nearest,
   opposite,
   sides,
   vectors,
   type Point,
 } from "./geometry";
-import { type Board, type BoardEdge, type BoardNode, type Side, type Label } from "./model";
+import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { RichLabel } from "./rich-label";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { useDocument } from "./use-document";
-import { connectorPreview, snapTarget } from "./connectors";
+import { attach, connectorPreview, snapTarget } from "./connectors";
+import { YarnLayer, drawing, type Thread } from "./yarn-layer";
+import { useYarnPhysics } from "./yarn-preference";
+import { threadColor, yarnColors } from "./yarn";
 import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, subtree } from "./sections";
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
@@ -79,9 +83,17 @@ type Drag =
       start: Point;
       node: BoardNode;
       side: Side;
+      pin?: Pin;
       route: BoardEdge["route"];
       reconnect?: BoardEdge;
+      /** From the pointer to the center of the pin it grabbed. */
+      grip: Point;
     };
+const routeActions = {
+  bent: { name: "Bent", icon: Workflow },
+  straight: { name: "Straight", icon: ArrowUpRight },
+  yarn: { name: "Yarn", icon: Pushpin },
+};
 const zero = { x: 0, y: 0 };
 const home = { ...zero, zoom: 1 };
 const difference = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y });
@@ -105,6 +117,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const [picker, setPicker] = useState<{
     source: BoardNode;
     side: Side;
+    pin?: Pin;
     end: Point;
     route: BoardEdge["route"];
   }>();
@@ -157,9 +170,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     applyLabel(formatTarget, packLabel(runs.map(formatter(runs, change))));
   }
 
-  const connecting = tool === "straight" || tool === "bent";
+  const connecting = tool === "straight" || tool === "bent" || tool === "yarn";
   const connection = drag?.kind === "connect" ? drag : undefined;
-  const target = connection && snapTarget(nodes, connection.node.id, pos, cam.zoom);
+  const tip = connection ? { x: pos.x + connection.grip.x, y: pos.y + connection.grip.y } : pos;
+  const target = connection && snapTarget(nodes, connection.node.id, tip, cam.zoom, connection.route === "yarn");
+  const { moves } = useYarnPhysics();
 
   function choose(next: Tool = "select", focus: "canvas" | "options" = "canvas") {
     if (focus === "canvas") canvas.current?.focus({ preventScroll: true });
@@ -251,6 +266,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     end?: Point,
     type: Shape = "box",
     route: BoardEdge["route"] = "bent",
+    fromPin?: Pin,
   ) {
     const { width, height } = source;
     const v = vectors[side];
@@ -258,7 +274,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       ? { x: end.x + v.x * width / 2, y: end.y + v.y * height / 2 }
       : adjacentCenter(nodes, source, side);
     const node = { ...makeNode(type, destination, width, height), fill: source.fill };
-    add(node, makeEdge(source.id, side, node.id, opposite[side], route));
+    add(node, { ...makeEdge(source.id, side, node.id, opposite[side], route), fromPin });
   }
 
   function label(item: BoardNode | BoardEdge) {
@@ -295,13 +311,15 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     if (active?.assetId) commit({ type: "updateNode", id: active.id, patch: { framed: active.framed ? undefined : true } });
   }
 
-  function toggleRoute() {
+  // Each free pin keeps its nearest side, so ordinary routes dock there once the pin goes.
+  function setRoute(route: BoardEdge["route"]) {
     if (edge) commit({
       type: "updateEdge",
       id: edge.id,
-      patch: { route: edge.route === "bent" ? "straight" : "bent" },
+      patch: route === "yarn" ? { route } : { route, color: undefined, fromPin: undefined, toPin: undefined },
     });
   }
+  const otherRoutes = (["straight", "bent", "yarn"] as const).filter(route => route !== edge?.route);
 
   function showContext(id: string, at: Point, origin: HTMLElement | SVGElement) {
     setDrag(undefined);
@@ -394,8 +412,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     ]} />;
     if (edge) return <ContextMenu at={at} label="Connector actions" close={closeContext} actions={[
       editLabel,
-      { label: edge.route === "bent" ? "Make straight" : "Make bent",
-        icon: edge.route === "bent" ? ArrowUpRight : Workflow, run: toggleRoute },
+      ...otherRoutes.map(route => ({
+        label: "Make " + route, icon: routeActions[route].icon, run: () => setRoute(route),
+      })),
       deleteItem,
     ]} />;
     return <ContextMenu at={at} label="Canvas actions" close={closeContext} actions={[
@@ -551,6 +570,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     setShare(false);
     const start = local(point(e), cam);
     setPos(start);
+    // Only a section's title takes the pointer. Its open surface can still hold a pin.
+    if (tool === "yarn" && !node) node = snapTarget(nodes, "", start, cam.zoom, true);
     if (review || space || tool === "hand" || e.button === 1) setDrag({ kind: "pan", start: point(e), origin: cam });
     else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse") {
       select("");
@@ -558,15 +579,20 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     }
     else if (node) {
       select(reconnect?.id ?? node.id);
-      if (side || connecting)
+      if (side || connecting) {
+        const route = reconnect?.route ?? (connecting ? tool : "bent");
+        const movingStart = reconnect?.to === node.id;
+        const held = reconnect && edgeEnds(reconnect, byId.get(reconnect.from)!, byId.get(reconnect.to)!)[movingStart ? 0 : 1];
         setDrag({
           kind: "connect",
           node,
           start,
-          side: side ?? nearest(node, start),
-          route: reconnect?.route ?? (connecting ? tool : "bent"),
+          ...(side ? { side, pin: movingStart ? reconnect?.toPin : reconnect?.fromPin } : attach(node, start, cam.zoom, route)),
+          route,
           reconnect,
+          grip: held && route === "yarn" ? difference(held, start) : zero,
         });
+      }
       else if (corner) setDrag({ kind: "resize", start, node, corner });
       else setDrag({ kind: "move", start, node, ids: node.type === "section" ? subtree(board, node.id) : new Set([node.id]) });
     } else select("");
@@ -596,30 +622,33 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       } else placeShape(drag.shape, end);
     }
     if (drag.kind === "connect") {
-      const { node, side, route, reconnect } = drag;
+      const { node, side, pin, route, reconnect, grip } = drag;
       if (!moved) {
-        if (!reconnect) extend(node, side, undefined, "box", route);
+        if (!reconnect) extend(node, side, undefined, "box", route, pin);
         return;
       }
-      const hit = snapTarget(nodes, node.id, end, cam.zoom);
+      const drop = { x: end.x + grip.x, y: end.y + grip.y };
+      const hit = snapTarget(nodes, node.id, drop, cam.zoom, route === "yarn");
       if (hit) {
-        const toSide = nearest(hit, end);
+        const { side: toSide, pin: toPin } = attach(hit, drop, cam.zoom, route);
         if (reconnect) {
           const movingStart = node.id === reconnect.to;
-          const patch = movingStart ? { from: hit.id, fromSide: toSide } : { to: hit.id, toSide };
+          const patch = movingStart
+            ? { from: hit.id, fromSide: toSide, fromPin: toPin } : { to: hit.id, toSide, toPin };
           if (hit.id === (movingStart ? reconnect.from : reconnect.to) &&
-              toSide === (movingStart ? reconnect.fromSide : reconnect.toSide)) return;
+              toSide === (movingStart ? reconnect.fromSide : reconnect.toSide) &&
+              !toPin && !(movingStart ? reconnect.fromPin : reconnect.toPin)) return;
           commit({ type: "updateEdge", id: reconnect.id, patch });
         } else {
-          const existing = board.edges.find(link => link.from === node.id && link.fromSide === side &&
-            link.to === hit.id && link.toSide === toSide && link.route === route);
-          const edge = existing ?? makeEdge(node.id, side, hit.id, toSide, route);
+          const existing = !pin && !toPin && board.edges.find(link => link.from === node.id && link.fromSide === side &&
+            link.to === hit.id && link.toSide === toSide && link.route === route && !link.fromPin && !link.toPin);
+          const edge = existing || { ...makeEdge(node.id, side, hit.id, toSide, route), fromPin: pin, toPin };
           if (!existing) commit({ type: "connect", edge });
           select(edge.id);
         }
         setTool("select");
-      } else if (!reconnect && !snapTarget([node], undefined, end, cam.zoom)) {
-        setPicker({ source: node, side, end, route });
+      } else if (!reconnect && !snapTarget([node], undefined, end, cam.zoom, route === "yarn")) {
+        setPicker({ source: node, side, pin, end, route });
       }
     }
     if (drag.kind === "move" && !moved && drag.node.type === "section") openNotes(drag.node.id);
@@ -628,15 +657,22 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   const preview = connection
-    ? connectorPreview(connection.node, connection.side, connection.route, pos, target, connection.reconnect)
-    : picker && connectorPreview(picker.source, picker.side, picker.route, picker.end);
+    ? connectorPreview(connection.node, connection, connection.route, tip, cam.zoom, target, connection.reconnect)
+    : picker && connectorPreview(picker.source, picker, picker.route, picker.end, cam.zoom);
   const paths = board.edges.map(link => {
-    const a = anchor(byId.get(link.from)!, link.fromSide);
-    const b = anchor(byId.get(link.to)!, link.toSide);
-    const original = edgePath(link, a, b);
-    const path = preview && connection?.reconnect === link ? preview.path : original;
-    return { link, path, original };
+    const ends = edgeEnds(link, byId.get(link.from)!, byId.get(link.to)!);
+    const original = edgePath(link, ...ends);
+    const moving = preview && connection?.reconnect === link ? preview : undefined;
+    return { link, path: moving?.path ?? original, original, ends: moving?.ends ?? ends };
   });
+  const threads: Thread[] = paths.filter(({ link }) => link.route === "yarn").map(({ link, ends }) => ({
+    id: link.id, ends, selected: link.id === selected,
+    color: fillPreview && link.id === selected ? fillPreview : link.color,
+    held: connection?.reconnect !== link ? undefined : connection.node.id === link.to ? 0 : 1,
+  }));
+  if (preview && !connection?.reconnect && (connection ?? picker)?.route === "yarn") {
+    threads.push({ id: drawing, ends: preview.ends, held: connection && 1 });
+  }
   const screen = (p: Point) => ({ left: cam.x + p.x * cam.zoom, top: cam.y + p.y * cam.zoom });
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
@@ -716,17 +752,20 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             </defs>
             {paths.map(({ link, path, original }) => {
               const chosen = link.id === selected;
+              // The yarn layer draws the thread above the shapes. This is its highlight and hit area.
+              const yarn = link.route === "yarn" ? link.id : undefined;
               return (
                 <g key={link.id} data-item={link.id} className={chosen ? "chosen" : ""}>
                   {path !== original && <path d={original.d} className="previous-route" />}
-                  <path d={path.d} className="line"
-                    markerEnd={chosen && !editing && (!connection || target && connection.node.id === link.from)
+                  <path d={path.d} className={yarn === undefined ? "line" : "line thread"} data-yarn={yarn}
+                    markerEnd={yarn !== undefined ? undefined : chosen && !editing && (!connection || target && connection.node.id === link.from)
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
                     tabIndex={0}
                     onFocus={() => select(link.id)}
                     className="hit"
+                    data-yarn={yarn}
                     d={path.d}
                     onPointerDown={(e) => {
                       e.stopPropagation();
@@ -741,7 +780,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                 </g>
               );
             })}
-            {preview && !connection?.reconnect && (
+            {preview && !connection?.reconnect && (connection ?? picker)?.route !== "yarn" && (
               <path className="line preview" markerEnd={target ? "url(#ring-arrow)" : "url(#arrow)"} d={preview.path.d} />
             )}
           </svg>
@@ -850,6 +889,11 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               </>}
             </div>;
           })}
+          {!!threads.length && <YarnLayer threads={threads} moves={moves} zoom={cam.zoom}
+            onGrab={review || editing ? undefined : (event, id, end) => {
+              const link = board.edges.find(item => item.id === id);
+              if (link) begin(event, byId.get(end ? link.from : link.to), end ? link.fromSide : link.toSide, undefined, link);
+            }} />}
           {paths
             .filter(({ link }) => link.label || link.id === editing)
             .map(({ link: e, path: p }) => {
@@ -858,6 +902,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                   key={e.id}
                   className="edge-label"
                   data-item={e.id}
+                  data-yarn={e.route === "yarn" ? e.id : undefined}
                   data-format={editing === e.id ? undefined : e.marks?.join(" ")}
                   style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
                   data-typeface={editing === e.id ? undefined : e.typeface}
@@ -871,7 +916,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                 </div>
               );
             })}
-          {edge && !editing && !connection && (
+          {edge && edge.route !== "yarn" && !editing && !connection && (
             <svg className="wires" data-item={edge.id} width="1" height="1">
               {[edge.from, edge.to].map(id => {
                 const start = id === edge.from;
@@ -893,7 +938,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                 return <circle key={side} className="end" cx={p.x} cy={p.y} r={4 / cam.zoom} />;
               })}
               <circle className="snap-halo" cx={preview.moving.x} cy={preview.moving.y} r={12 / cam.zoom} />
-              <circle className="snap" cx={preview.moving.x} cy={preview.moving.y} r={6 / cam.zoom} />
+              {connection?.route !== "yarn" && <circle className="snap" cx={preview.moving.x} cy={preview.moving.y} r={6 / cam.zoom} />}
             </svg>
           )}
           {drag?.kind === "create" && (
@@ -1067,9 +1112,23 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           <Button variant="ghost" onClick={() => edit(edge.id)}>
             Edit label
           </Button>
-          <Button variant="ghost" onClick={toggleRoute}>
-            {edge.route === "bent" ? "Straight" : "Bent"}
-          </Button>
+          {otherRoutes.map(route => (
+            <Button key={route} variant="ghost" onClick={() => setRoute(route)}>{routeActions[route].name}</Button>
+          ))}
+          {edge.route === "yarn" && (
+            <div className="thread-colors" role="group" aria-label="Yarn color">
+              {yarnColors.map(color => (
+                <Button variant="ghost" key={color} aria-label={"Yarn color " + color}
+                  style={{ background: color, color: readableInk(color) }}
+                  onClick={() => commit({ type: "updateEdge", id: edge.id, patch: { color } })}>
+                  {color === threadColor(edge.color) && <Check size={12} />}
+                </Button>
+              ))}
+              <CustomFill key={edge.id} label="Yarn color" fill={threadColor(edge.color)} preview={setFillPreview}
+                custom={!yarnColors.includes(threadColor(edge.color))}
+                apply={color => commit({ type: "updateEdge", id: edge.id, patch: { color } })} />
+            </div>
+          )}
           <Button variant="ghost" onClick={remove} aria-label="Delete">
             <Trash2 />
           </Button>
@@ -1089,7 +1148,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               key={kind}
               title={name}
               aria-label={"Add " + name}
-              onClick={() => extend(picker.source, picker.side, picker.end, kind as Shape, picker.route)}
+              onClick={() => extend(picker.source, picker.side, picker.end, kind as Shape, picker.route, picker.pin)}
             >
               <Icon />
             </Button>
