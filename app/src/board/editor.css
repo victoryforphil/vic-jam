@@ -138,7 +138,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .jam .wires g:has(.hit:hover) .line { stroke:var(--accent) }
 .jam .edge-label { border-radius:5px; line-height:1.3 }
 .jam .iu-statusbar { padding-inline:12px }
-.jam .help { line-height:1.5; width:min(335px,93vw); padding:18px }
+.jam .help { z-index:8; line-height:1.5; width:min(335px,93vw); max-height:calc(100vh - 208px); overflow:auto; padding:18px }
 .jam .help strong, .jam .share strong { font-size:15px; font-weight:600 }
 .jam .help p, .jam .share p { color:var(--iu-text-2); margin:9px 0 }
 @media(prefers-reduced-motion:no-preference) {
@@ -157,4 +157,7 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
   .jam .filebar .iu-button { padding-inline:5px }
   .jam .zoom .iu-button, .jam .undo .iu-button { width:30px }
   .jam .zoom .iu-button:nth-child(2) { width:48px }
+}
+@media(max-width:560px) {
+  .jam:has(.help) :is(.colors,.edge-menu,.formatting) { display:none }
 }
