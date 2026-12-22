@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { decodeJwt, SignJWT } from "jose";
-import { notionModes, notionPageId, notionRef, notionSource, type NotionPage } from "../../app/src/board/notion.ts";
+import { website } from "../../app/src/board/links.ts";
+import { isNotionHost, notionModes, notionPageId, notionRef, notionSource, type NotionPage } from "../../app/src/board/notion.ts";
 import { applyBatch, createBoard, keepNotes, omitSectionNotes, validateBoard } from "../../app/src/board/model.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
 import { exportSvg } from "../../app/src/board/svg-export.ts";
@@ -13,6 +14,17 @@ import { startWebRuntime } from "./web-runtime.ts";
 const origin = "https://vicjam.test";
 const connectPath = "/api/notion/connect", callbackPath = "/api/notion/callback";
 const page = "abcd".repeat(8), unknown = "4".repeat(32), nested = "3".repeat(32);
+const browserLink = "https://app.notion.com/Synthetic-page-ABCDABCD-ABCD-ABCD-ABCD-ABCDABCDABCD?pvs=4#ignored";
+const canonicalLink = `https://www.notion.so/${page}`;
+const invalidBrowserLinks = [
+  `https://app.notion.com.example.test/${page}`,
+  `https://other.app.notion.com/${page}`,
+  `https://notion.com/${page}`,
+  "https://app.notion.com/not-a-page-id",
+  `http://app.notion.com/${page}`,
+  `https://app.notion.com:8443/${page}`,
+  `https://user@app.notion.com/${page}`,
+];
 const secret = "42".repeat(32);
 const start = (entryPoint?: URL) => startWebRuntime({ origin, entryPoint, bindings: {
   NOTION_CLIENT_ID: "fixture-id", NOTION_CLIENT_SECRET: "fixture-secret", NOTION_KEY: secret,
@@ -209,6 +221,21 @@ test("Notion consent survives Access and Notion navigations without relaxing Ori
   assert.equal(await exchanges(), 1);
 });
 
+test("Canvas paste and linked Notes recognize official Notion browser links", () => {
+  for (const source of [browserLink, canonicalLink]) {
+    const pasted = website(source);
+    assert.ok(pasted && isNotionHost(pasted), "canvas paste must choose Notion over generic preview");
+    assert.equal(notionPageId(pasted.href), page);
+    assert.equal(notionPageId(source), page, "linked Notes source form");
+  }
+  assert.equal(notionSource(page), canonicalLink);
+  for (const invalid of invalidBrowserLinks) {
+    assert.equal(notionPageId(invalid), undefined, invalid);
+    const pasted = website(invalid);
+    if (pasted) assert.equal(notionPageId(pasted.href), undefined, invalid);
+  }
+});
+
 test("Notion OAuth and board reads isolate readers, references, permissions and native content", { timeout: 40_000 }, async t => {
   const runtime = await start();
   t.after(runtime.stop);
@@ -229,11 +256,13 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
   assert.equal(notionPageId(`http://www.notion.so/${page}`), undefined);
   assert.equal((await api("link", "invalid-access", { url, pending: true })).status, 401);
   assert.equal((await call("/api/notion/link", alice, { body: { url }, source: "https://untrusted.test" })).status, 403);
-  const awaiting = await api("link", alice, { url, pending: true });
+  const awaiting = await api("link", alice, { url: canonicalLink, pending: true });
   const { ref: unconnected } = await awaiting.json() as { ref: string };
   assert.match(unconnected, notionRef);
   assert.equal((await api("read", alice, { ref: unconnected, mode: "full" })).status, 401);
-  assert.equal((await api("link", alice, { url: `https://external.test/${page}`, pending: true })).status, 400);
+  for (const invalid of [`https://external.test/${page}`, ...invalidBrowserLinks]) {
+    assert.equal((await api("link", alice, { url: invalid, pending: true })).status, 400, invalid);
+  }
 
   async function oauth(reader: string, auth: string) {
     const begin = await api("connect", auth, {});
@@ -264,8 +293,11 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
   const readerA = await oauth("alice", alice), readerB = await oauth("bob", bob), readerOther = await oauth("other", other);
   assert.equal((await (await runtime.upstream("/counts")).json() as { exchangeCount: number }).exchangeCount, 3);
   const first = await api("read", alice, { ref: unconnected, mode: "title" }, readerA);
-  assert.equal((await first.json() as NotionPage).title, "Synthetic private title");
-  const linked = await api("link", alice, { url }, readerA);
+  const canonical = await first.json() as NotionPage;
+  assert.equal(canonical.title, "Synthetic private title");
+  assert.equal(canonical.page, page);
+  const linked = await api("link", alice, { url: browserLink }, readerA);
+  assert.equal(linked.status, 200);
   const { ref } = await linked.json() as { ref: string };
   assert.match(ref, notionRef);
   for (const [principal, cookie] of [[bob, readerB], [other, readerOther]]) {
@@ -279,6 +311,7 @@ test("Notion OAuth and board reads isolate readers, references, permissions and 
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     const body = await response.json() as NotionPage;
+    assert.equal(body.page, canonical.page);
     assert.equal(body.title, "Synthetic private title");
     assert.equal(body.subtitle, mode === "subtitle" ? "Fixture summary" : undefined);
     assert.equal(body.excerpt?.includes("Nested fixture text") ?? false, mode === "excerpt");
