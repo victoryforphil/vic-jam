@@ -3,7 +3,7 @@
 - [Editor decision](editor-decision.md) records the trials and fallback criteria.
 
 - [Scaffold and verification](scaffold.md) records the original template setup.
-- [Preview delivery](previews.md) describes the protected static main and PR builds.
+- [Preview delivery](previews.md) describes the protected main app and isolated PR builds.
 - [Visual RFC implementation plan](visual-rfc.md) describes proposed changes and the GitHub backlog.
 - [Portable board format](board-format.md) defines versioned JSON and edit batches.
 - [Local files](portable-files.md) covers autosave and user-owned copies.

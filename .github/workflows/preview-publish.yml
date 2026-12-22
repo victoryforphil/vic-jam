@@ -77,5 +77,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          JAM_CONTROL_ID: ${{ env.TARGET != 'main' && secrets.JAM_CONTROL_ID || '' }}
+          JAM_CONTROL_SECRET: ${{ env.TARGET != 'main' && secrets.JAM_CONTROL_SECRET || '' }}
           WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
         run: node scripts/preview/publish.mjs
+      - name: Prepare trusted board service and validated assets
+        if: env.TARGET == 'main'
+        run: |
+          npm --prefix worker ci --ignore-scripts --no-audit --no-fund
+          test ! -e app/dist
+          cp -R "$RUNNER_TEMP/site" app/dist
+      - name: Deploy the current main app with its isolated Worker token
+        if: env.TARGET == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.JAM_MAIN_API_TOKEN }}
+        run: node scripts/preview/main.mjs
