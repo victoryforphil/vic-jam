@@ -90,7 +90,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   const [fillPreview, setFillPreview] = useState<string>();
   const [share, setShare] = useState(false);
   const shareButton = useRef<HTMLButtonElement>(null);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
@@ -128,10 +128,11 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   const target = connection && snapTarget(nodes, connection.node.id, pos, cam.zoom);
 
   function choose(next: Tool = "select") {
+    canvas.current?.focus({ preventScroll: true });
     setTool(next);
     setPicker(undefined);
     setDrag(undefined);
-    setHelp(false);
+    setHelp(undefined);
     setShare(false);
     edit("");
     select("");
@@ -158,6 +159,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   useEffect(() => {
     if (board.nodes.length) fit(board);
     const el = canvas.current!;
+    if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
       e.preventDefault();
       setContext(undefined);
@@ -256,7 +258,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
   function showContext(id: string, at: Point, origin: HTMLElement | SVGElement) {
     setDrag(undefined);
     setPicker(undefined);
-    setHelp(false);
+    setHelp(undefined);
     setShare(false);
     select(id);
     setContext({ at, origin });
@@ -271,10 +273,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     const editLabel = { label: "Edit label", icon: Pencil, shortcut: "Enter", run: () => edit(selected) };
     const deleteItem = {
       label: "Delete", icon: Trash2, shortcut: "Delete", separate: true,
-      run: () => {
-        canvas.current?.focus({ preventScroll: true });
-        remove();
-      },
+      run: remove,
     };
     if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
       editLabel,
@@ -298,66 +297,71 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
 
   useEffect(() => {
     if (review) return;
+    const el = canvas.current!;
     function down(e: KeyboardEvent) {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
-      if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) &&
-          (e.target === document.body || canvas.current?.contains(e.target as Node)) &&
-          !(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) {
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.altKey) return;
+      const origin = e.target;
+      if (!(origin instanceof HTMLElement || origin instanceof SVGElement) || !el.contains(origin)) return;
+      const onBoard = origin === el || origin.matches(".shape, .hit");
+      if (!onBoard && !(origin instanceof HTMLTextAreaElement && editing)) return;
+      if (onBoard && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
         e.preventDefault();
-        const origin = e.target instanceof HTMLElement || e.target instanceof SVGElement ? e.target : canvas.current!;
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
         const at = rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : center();
-        showContext(selected, at, origin === document.body ? canvas.current! : origin);
+        showContext(selected, at, origin);
         return;
       }
       const mark = markShortcut(e);
-      if (mark && formatTarget && !(e.target instanceof HTMLInputElement)) {
+      if (mark && formatTarget) {
         e.preventDefault();
         if (!e.repeat) toggleFormat(mark);
         return;
       }
+      if (!onBoard) return;
       const k = e.key.toLowerCase();
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-        if ((e.ctrlKey || e.metaKey) && k === "s") {
-          e.preventDefault();
-          e.target.blur();
-          void doc.save();
-        }
-        return;
-      }
-      if (k === "enter" && selected && !e.altKey && !(e.target instanceof HTMLButtonElement)) {
-        // Consume the opening key before its default newline reaches the new textarea.
+      const mod = e.ctrlKey || e.metaKey;
+      if (k === "?" && (!mod || e.shiftKey)) {
         e.preventDefault();
-        if (e.repeat) return;
-        if (e.ctrlKey || e.metaKey) {
-          if (active) extend(active, "right");
-        } else edit(selected);
+        if (!e.repeat) setHelp(origin);
         return;
       }
-      if (e.ctrlKey || e.metaKey) {
-        if (["s", "o", "z", "y"].includes(k)) e.preventDefault();
+      if (k === "enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (e.repeat || drag) return;
+        if (mod && active) extend(active, "right");
+        else if (!mod && selected) edit(selected);
+        else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond"))
+          add(makeNode(tool, local(center(), cam)));
+        return;
+      }
+      if (mod) {
+        if (e.shiftKey ? k !== "z" : !["s", "o", "z", "y"].includes(k)) return;
+        e.preventDefault();
         if (k === "s") void doc.save();
-        if (k === "o") void open();
-        if (k === "z" || k === "y") {
+        else if (k === "o") void open();
+        else {
           choose();
           doc.history(k === "y" || e.shiftKey);
         }
         return;
       }
-      if (e.altKey) return;
-      if (k === "escape") {
-        if (connection?.reconnect) setDrag(undefined);
-        else choose();
+      if (e.shiftKey) {
+        if (e.code === "Digit1" || k === "!") fit();
+        if ((e.code === "Digit2" || k === "@") && active) fit({ ...board, nodes: [active] });
+        return;
       }
-      if (k === "?") setHelp(!help);
-      if (k === "!" || (e.code === "Digit1" && e.shiftKey)) fit();
-      if (k === " " && !(e.target instanceof HTMLButtonElement)) {
+      if (k === " ") {
         e.preventDefault();
         setSpace(true);
+        return;
       }
-      if (k === "delete" || k === "backspace") remove();
       const match = tools.find((t) => t[3].toLowerCase() === k);
-      if (match) choose(match[0]);
+      if (!match && !["escape", "delete", "backspace"].includes(k)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (k === "escape" && connection?.reconnect) setDrag(undefined);
+      else if (k === "delete" || k === "backspace") remove();
+      else choose(match?.[0]);
     }
     const up = (e: KeyboardEvent) => {
       if (e.key === " ") setSpace(false);
@@ -384,7 +388,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
     // Endpoint rings disappear during a reconnect. Capture on the stable canvas instead.
     (reconnect ? canvas.current! : e.currentTarget).setPointerCapture(e.pointerId);
     setPicker(undefined);
-    setHelp(false);
+    setHelp(undefined);
     setShare(false);
     const start = local(point(e), cam);
     setPos(start);
@@ -736,7 +740,9 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           defaultValue={board.title}
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            if (e.key === "Escape") e.currentTarget.value = board.title;
+            if (e.key === "Enter" || e.key === "Escape") canvas.current?.focus({ preventScroll: true });
           }}
           onBlur={(e) => {
             const title = e.target.value.trim() || "Untitled";
@@ -888,6 +894,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           variant="ghost"
           aria-label="Undo"
           title="Undo"
+          aria-keyshortcuts="Control+Z Meta+Z"
           disabled={!doc.canUndo}
           onClick={() => {
             choose();
@@ -900,6 +907,7 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
           variant="ghost"
           aria-label="Redo"
           title="Redo"
+          aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
           disabled={!doc.canRedo}
           onClick={() => {
             choose();
@@ -912,7 +920,10 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
       <DrawingToolbar compact={compact} tool={tool} choose={choose}
         shape={shape} setShape={setShape} fit={() => fit()} resetZoom={() => zoom(1 / cam.zoom)} />
       </>}
-      <Toolbar label="Zoom" className="surface zoom">
+      <Toolbar label="Zoom" className="surface zoom" onClick={event => {
+        if (event.detail && (event.target as Element).closest("button:not([aria-haspopup])"))
+          canvas.current?.focus({ preventScroll: true });
+      }}>
         <Button variant="ghost" aria-label="Zoom out" onClick={() => zoom(0.8)}>
           <Minus />
         </Button>
@@ -926,22 +937,21 @@ export function Editor({ review, compact = false }: { review?: Board; compact?: 
         <Button variant="ghost" aria-label="Fit board" title="Fit board" onClick={() => fit()}>
           <Maximize />
         </Button>
-        {!review && <Button variant="ghost" aria-label="Help" title="Help" onClick={() => setHelp(!help)}>
+        {!review && <Button variant="ghost" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"
+          aria-expanded={!!help} aria-haspopup="dialog" aria-keyshortcuts="?" aria-controls={help ? "shortcuts" : undefined}
+          onPointerDown={event => { if (help) event.preventDefault(); }}
+          onClick={event => {
+            if (help) event.currentTarget.focus();
+            setHelp(help ? undefined : event.currentTarget);
+          }}>
           <CircleHelp />
         </Button>}
       </Toolbar>
       {help && (
-        <aside className="surface help">
-          <strong>Drawing shortcuts</strong>
-          <p>R · Box &nbsp; O · Ellipse &nbsp; D · Decision</p>
-          <p>X · Bent arrow &nbsp; L · Straight arrow</p>
-          <p>Drag a + to connect. Click it to extend.</p>
-          <p>Enter · Edit label &nbsp; Shift+Enter · New line</p>
-          <p>Ctrl / ⌘ + Enter · Add connected box</p>
-          <p>Space + drag · Pan &nbsp; Shift+1 · Fit</p>
-          <p>Ctrl / ⌘ + B, I or U · Format label</p>
-          <p>Save downloads editable JSON. Local drafts stay in this browser or desktop profile.</p>
-        </aside>
+        <ShortcutHelp tools={tools.map(([, , name, key]) => [name, key])} close={(restore) => {
+          setHelp(undefined);
+          if (restore) (help.isConnected ? help : canvas.current)?.focus({ preventScroll: true });
+        }} />
       )}
     </main>
   );
