@@ -1,5 +1,26 @@
 /* Text sits on the board's paper; menus follow the Instrument appearance. */
-.notes .notes-blocks { overflow:auto; padding:12px 16px 80px 0 }
+.notes-blocks > .bn-container { display:flex; flex-direction:column; height:100% }
+.notes-blocks-scroll { flex:1; min-height:0; overflow:auto; padding:12px 0 80px; overscroll-behavior:contain }
+.notes-blocks-scroll[data-loading] { visibility:hidden }
+.notes-blocks-bar { position:relative; z-index:1; flex:none }
+.jam .notes .notes-blocks-tools { min-height:36px; padding:3px 8px; overflow:visible; box-shadow:none }
+.notes-block-tools { display:flex; align-items:center; gap:2px }
+.notes-blocks-tools .bn-toolbar-button {
+  height:28px; min-height:28px; border-radius:4px; --ai-size:28px;
+  background:transparent; color:var(--iu-text-1);
+}
+.notes-blocks-tools .bn-toolbar-button svg { width:16px; height:16px }
+.notes-blocks-tools .bn-toolbar-button.mantine-Button-root { padding-inline:6px }
+.notes-blocks-tools .bn-toolbar-button .mantine-Button-section { margin-inline:2px }
+.jam .notes-blocks-tools .iu-toolbar-separator { margin-inline:2px }
+.notes-blocks-tools .bn-toolbar-button[data-selected] {
+  background:color-mix(in srgb, var(--jam-focus) 20%, var(--iu-surface-chrome)); color:var(--iu-text-1);
+}
+.notes-blocks-tools .bn-toolbar-button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
+@media (max-width:379px) {
+  .notes-block-tools { flex-basis:100% }
+  .notes-block-tools > :first-child { display:none }
+}
 :root[data-appearance] .bn-root {
   --bn-background-color-editor:var(--paper); --bn-text-color-primary:var(--ink);
   --bn-background-color-menu:var(--iu-surface-chrome); --bn-text-color-menu:var(--iu-text-1);
@@ -9,7 +30,7 @@
   --bn-border-color:var(--jam-divider); --bn-text-color-muted:var(--muted-ink);
   --bn-font-family-default:var(--iu-font-ui);
 }
-.notes-blocks .bn-editor { background:transparent; padding-inline:52px 8px; font-size:14px }
+.notes-blocks .bn-editor { background:transparent; padding-inline:44px 16px; font-size:14px; line-height:22px }
 .notes-blocks [data-content-type="heading"] { --level:1.55em }
 .notes-blocks [data-content-type="heading"][data-level="2"] { --level:1.28em }
 .notes-blocks [data-content-type="heading"][data-level="3"] { --level:1.1em }
