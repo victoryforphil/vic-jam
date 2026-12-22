@@ -5,6 +5,7 @@ import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view
 import { classHighlighter } from "@lezer/highlight";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { adoptBlockedStyles } from "./cm-styles";
 import {
   insertLink, lineBreak, linkAt, markdown, nest, newline, setHeading, toggleInline, toggleList, toggleTask, webLink,
 } from "./notes-markdown";
@@ -23,18 +24,6 @@ export interface NotesEditorProps {
   onExit: () => void;
   onSave: () => void;
   onError: (message: string) => void;
-}
-
-// The gateway and desktop CSP block injected <style> elements. The same rules are allowed as
-// a constructed sheet, so adopt the ones the browser refused.
-function adoptBlockedStyles() {
-  for (const tag of document.head.querySelectorAll("style")) {
-    if (tag.sheet || !tag.textContent?.includes(".cm-content") || tag.dataset.adopted) continue;
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(tag.textContent);
-    document.adoptedStyleSheets = [sheet, ...document.adoptedStyleSheets];
-    tag.dataset.adopted = "";
-  }
 }
 
 export default function NotesEditor(props: NotesEditorProps) {
@@ -153,6 +142,7 @@ export default function NotesEditor(props: NotesEditorProps) {
     // Another board or an agent may have replaced the text. Never restore a stale copy over it.
     const current = session && session.state.sliceDoc() === source && session.state.readOnly === readOnly;
     editor.setState(current ? session.state : createState());
+    adoptBlockedStyles();
     editor.scrollDOM.scrollTop = current ? session.top : 0;
   }, [id, readOnly, source]);
 

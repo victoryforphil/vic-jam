@@ -147,3 +147,13 @@ For future PNG (#16), SVG (#17) and Markdown (#23) exports, use this fixture. Ra
 ### Image frames
 
 `framed: true` is a presentation choice. `x`, `y`, `width`, `height` and `assetId` always describe the image itself, so adding or removing a frame never changes them or the stored bytes. The card extends outside that rectangle by 5.5% of the image's shorter side. Renderers and exporters should size the visible object, connector endpoints and crop from `bounds(node)` in the [geometry helpers](../../app/src/board/geometry.ts), then draw the card surface, outline and lightly rounded corners in their own theme. [SVG export](../../app/src/board/svg-export.ts) draws the light card without its shadow. Section membership uses the image rectangle. Writers omit the field when there is no frame. Older documents stay valid, and older strict readers reject files that use it.
+
+### Code panels
+
+A `code` node holds inert `source` text and a `language` (`plain`, `javascript`, `typescript`, `jsx`, `tsx`, `json`, `html`, `css`, `markdown`, `python`, `rust`, `sql`, `yaml`, `shell`). The optional `label` is its title. It takes no fill, typeface or label formatting. Source is stored exactly and never executed or rendered as markup. CRLF is kept when a document uses it throughout.
+
+- **Limits.** 128 KiB per panel and 512 KiB per board, counted as the JSON-encoded bytes. A hosted board must also fit in 1 MiB. An edit or paste past a limit is refused whole, never truncated.
+- **Saving.** Each edit goes to the local draft save, or the cloud recovery journal, from the keystroke itself. It has no typing delay, unlike a local draft's section notes.
+- **Undo.** Typing is not a board undo step, like section notes. The panel has its own undo, and board undo or redo never changes the source of a panel. Changing the language, moving and resizing are board steps.
+- **Older builds** reject a whole board that contains a code panel, so they cannot silently drop or overwrite one. Deploy the Worker before a new client saves panels to the cloud. Desktop installs need this version to open such boards.
+- **Outputs.** Saved files and graph JSON carry the full source. Section Markdown appends it as fenced blocks. SVG and PNG draw the lines that fit, say how much is left out and redact URLs. Cross-board paste copies the source, but skips a panel whose source holds a review link.

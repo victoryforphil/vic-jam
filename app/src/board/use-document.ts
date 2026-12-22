@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
-import { boardFiles as files, DraftConflict } from "./files";
-import { applyBatch, createBoard, keepNotes, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model";
+import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code.ts";
+import { boardFiles as files, DraftConflict } from "./files.ts";
+import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model.ts";
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
@@ -33,7 +34,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     return board ? { board, error: "" } : initial();
   });
   const [local, setBoard] = useState(start.board);
-  const sync = useSyncExternalStore(cloud?.subscribe ?? noSubscription, cloud?.snapshot ?? noSnapshot);
+  const sync = useSyncExternalStore(cloud?.subscribe ?? noSubscription, cloud?.snapshot ?? noSnapshot,
+    cloud?.snapshot ?? noSnapshot);
   const board = sync?.board ?? local;
   const current = useRef(board);
   if (sync) current.current = board;
@@ -141,6 +143,27 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     else setWriting(true);
   }
 
+  // Code goes to the board and its store with the keystroke, so closing or switching right away keeps it.
+  // Like notes, it stays out of canvas history: each panel keeps its own undo.
+  function writeSource(id: string, source: string) {
+    if (review) return;
+    flush();
+    const previous = current.current;
+    const node = previous.nodes.find(item => item.id === id && item.type === "code");
+    if (!node || node.source === source) return;
+    try {
+      replace(applyBatch(previous, { baseRevision: previous.revision, edits: [
+        { type: "updateNode", id, patch: { source } },
+      ] }));
+    } catch (reason) {
+      setError(String(reason));
+      return;
+    }
+    // The cloud journal is written by replace. A local draft doesn't wait for the next render.
+    // The save that follows the render reports any failure.
+    if (!cloud) files.save(current.current).catch(() => {});
+  }
+
   // Keep both sides of a conflict. The other tab's version stays under its original draft.
   function fork() {
     flush();
@@ -199,6 +222,9 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const previous = current.current;
     try {
       const next = applyBatch(previous, { baseRevision: previous.revision, edits });
+      // A pasted or new code panel must still fit the hosted document.
+      if (cloud && edits.some(edit => edit.type === "create" && edit.node.source !== undefined) &&
+          utf8Bytes(JSON.stringify(next)) > maxCloudBoardBytes) throw new Error(codeLimitMessage);
       if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
       extension.current = undefined;
@@ -212,7 +238,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // A copy made after a conflict keeps its new identity when undo reaches older snapshots.
   function restore(snapshot: Board) {
     const { id, revision } = current.current;
-    replace({ ...keepNotes(snapshot, current.current), id, revision: revision + 1 });
+    replace({ ...keepDocuments(snapshot, current.current), id, revision: revision + 1 });
   }
 
   function commit(...edits: Edit[]) {
@@ -338,6 +364,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     drafts: files.drafts,
     openDraft,
     write,
+    writeSource,
     switchNotes,
     attachNotionCard,
     flush,

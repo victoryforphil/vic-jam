@@ -80,6 +80,24 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     assert.deepEqual((await client.read(board.id, owner)).edges, [thread]);
   });
 
+  await t.test("keeps code source exactly, refuses viewer writes and rejects malformed or oversize code", async () => {
+    const source = "const a = 1;\r\n\t// <script>👋🏽</script>  \n\n";
+    const panel = { id: "panel", type: "code", x: 0, y: 0, width: 440, height: 280, label: "", source, language: "typescript" } as const;
+    const board = applyBatch(createBoard("Code"), { baseRevision: 0, edits: [{ type: "create", node: panel }] });
+    const viewer = newOwnerToken();
+    assert.deepEqual(await client.create(board, owner), board);
+    await client.allowViewer(board.id, owner, viewer);
+    assert.deepEqual((await client.view(board.id, viewer)).nodes, [panel]);
+    const changed = applyBatch(board, { baseRevision: 1, edits: [{ type: "updateNode", id: "panel", patch: { source: "gone" } }] });
+    await assert.rejects(client.save(changed, viewer, 1, "viewer-code"), status(403));
+    const put = (node: object) => fetch(url + "/api/boards/" + board.id, { method: "PUT", headers,
+      body: JSON.stringify({ board: { ...board, revision: 2, nodes: [node] }, baseRevision: 1, requestId: "bad-code" }) });
+    for (const patch of [{ language: "cobol" }, { source: 1 }, { fill: "#ffffff" }, { source: "x".repeat(128 * 1024) }]) {
+      assert.equal((await put({ ...panel, ...patch })).status, 400);
+    }
+    assert.equal((await client.read(board.id, owner)).nodes[0].source, source);
+  });
+
   await t.test("keeps known and unknown symbols for owners and reviewers, and rejects malformed ones", async () => {
     const node = (id: string, symbol: unknown, x: number) => ({ id, type: "symbol", symbol, x, y: 0, width: 64, height: 64, label: id });
     const board = validateBoard({ ...createBoard("Symbols"), nodes: [node("api", "server", 0), node("later", "quantum-link", 200)] });

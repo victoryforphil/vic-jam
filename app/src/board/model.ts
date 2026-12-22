@@ -1,3 +1,4 @@
+import { codeBytes, codeLanguages, maxBoardCodeBytes, maxCodeBytes, type CodeLanguage } from "./code.ts";
 import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
@@ -6,7 +7,7 @@ import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, 
 import { libraryAsset, shapeId } from "./shapes.ts";
 import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code"] as const;
 const recentLimit = 20;
 const drawingLimit = 128;
 const sides = ["top", "bottom", "left", "right"] as const;
@@ -53,6 +54,9 @@ export interface BoardNode extends Label {
   symbol?: string;
   /** The board-scoped definition used by a drawing instance. */
   drawingId?: string;
+  /** Exact text of a code panel. Inert: never executed or rendered as markup. */
+  source?: string;
+  language?: CodeLanguage;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
   /** Pen geometry in fractions of the box. */
@@ -233,7 +237,7 @@ function readPath(value: unknown, path: string): VectorPath {
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -261,6 +265,18 @@ function readNode(value: unknown, index: number): BoardNode {
       node.stroke = raw.stroke;
     }
   } else if (raw.path !== undefined || raw.stroke !== undefined) throw new Error(`${path} is not a path`);
+  if (node.type === "code") {
+    // A panel's title is plain text, and its colors come from the theme.
+    if (["fill", "marks", "typeface", "fontSize", "runs"].some(key => raw[key] !== undefined)) {
+      throw new Error(`${path} code panels take a plain label and no fill`);
+    }
+    node.source = text(raw.source, path + ".source");
+    // Never trim or normalize. Whitespace and line endings belong to the author.
+    if (node.source.length > maxCodeBytes || codeBytes(node.source) > maxCodeBytes) {
+      throw new Error(`${path}.source is over the 128 KiB code panel limit`);
+    }
+    node.language = choice(raw.language, path + ".language", codeLanguages);
+  } else if (raw.source !== undefined || raw.language !== undefined) throw new Error(`${path} is not a code panel`);
   if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
@@ -452,6 +468,9 @@ export function validateBoard(value: unknown): Board {
   if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) throw new Error("Expected nodes and edges arrays");
   const nodes = Array.from(raw.nodes, readNode);
   const edges = Array.from(raw.edges, readEdge);
+  if (nodes.reduce((sum, node) => sum + (node.source === undefined ? 0 : codeBytes(node.source)), 0) > maxBoardCodeBytes) {
+    throw new Error("Code panels are limited to 512 KiB per board");
+  }
   const drawings = raw.customDrawings === undefined ? [] : raw.customDrawings;
   if (!Array.isArray(drawings) || drawings.length > drawingLimit) {
     throw new Error(`A board can hold at most ${drawingLimit} custom drawings`);
@@ -576,12 +595,14 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   });
 }
 
-// Section documents are independent of canvas undo. A restored section keeps its own document.
-export function keepNotes(restored: Board, current: Board): Board {
-  const sections = new Map(current.nodes.filter(node => node.type === "section").map(({ id, notes, notion }) => [id, { notes, notion }]));
+// Section notes and code text are independent of canvas undo, which has no record of typing.
+// A section or code panel that still exists keeps its own document.
+export function keepDocuments(restored: Board, current: Board): Board {
+  const documents = new Map(current.nodes.flatMap(({ id, type, notes, notion, source }): [string, Partial<BoardNode>][] =>
+    type === "section" ? [[id, { notes, notion }]] : type === "code" ? [[id, { source }]] : []));
   return {
     ...restored,
-    nodes: restored.nodes.map(node => sections.has(node.id) ? { ...node, ...sections.get(node.id) } : node),
+    nodes: restored.nodes.map(node => documents.has(node.id) ? { ...node, ...documents.get(node.id) } : node),
   };
 }
 

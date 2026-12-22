@@ -17,6 +17,7 @@ import {
   ChevronUp,
   CircleHelp,
   ClipboardPaste,
+  CodeXml,
   Copy,
   Download,
   FolderOpen,
@@ -125,6 +126,8 @@ import { isIcon, libraryAsset, replacement, shapeAsset, shapeId, searchShapes, s
 import { ShortcutHelp } from "./shortcut-help";
 import { CommandMenu } from "./command-menu";
 import { paletteShortcut, type Entry } from "./command-search";
+import { codeAllowance, codeLimitMessage, languageNames, preferLanguage, preferredLanguage } from "./code";
+import { CodePanel } from "./code-panel";
 
 type Camera = Point & { zoom: number };
 type Connection = {
@@ -162,7 +165,7 @@ const saveKey = menuShortcut("S");
 const mac = /Mac/.test(navigator.platform);
 const clipboardShortcut = (key: string) => ({ shortcut: (mac ? "⌘ " : "Ctrl ") + key, keys: menuShortcut(key).keys });
 const editableTarget = (target: EventTarget | null) => target instanceof Element &&
-  (target.closest("input, textarea, select, [role=textbox], [contenteditable]") ||
+  (target.closest("input, textarea, select, [role=textbox], [contenteditable]:not([contenteditable=false])") ||
     (target instanceof HTMLElement && target.isContentEditable));
 const fillNames = ["White", "Yellow", "Peach", "Pink", "Purple", "Blue", "Green"];
 const lineNames = ["Red", "Ochre", "Green", "Blue", "Purple", "Charcoal", "Sand"];
@@ -229,6 +232,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const selected = selection.size === 1 ? selection.values().next().value : undefined;
   const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
+  // Where a double click opened a code panel, to put the caret there.
+  const codeEntry = useRef<Point>(undefined);
   const [drag, setDrag] = useState<Drag>();
   const captured = useRef<number | undefined>(undefined);
   const didDrag = useRef(false);
@@ -272,6 +277,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const cursor = connection?.quick ? local(pos, cam) : pos;
   const delta = drag ? difference(cursor, drag.start) : zero;
   const moved = crossedThreshold(delta, cam.zoom);
+  const layout = useMemo(() => board.nodes.map(node => node.id).join(), [board.nodes]);
   const hasLayers = board.nodes.some(node => selection.has(node.id));
   // Handles would crowd the guides, and none of them apply mid-move.
   const carrying = drag?.kind === "move" && moved;
@@ -317,7 +323,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const notionScope = (node: BoardNode) => cloud || reviewToken ? { board: board.id, node: node.id, viewer: reviewToken } : undefined;
   const notionWaiting = (node: BoardNode) => !!(node.notion?.ref && cloud && !cloud.hasNotionRef(node.id, node.notion.ref));
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
-  const formatTarget = active?.assetId || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
+  const formatTarget = active?.assetId || active?.type === "code" || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
       const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
@@ -395,6 +401,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
     function wheel(e: WheelEvent) {
       if (e.target instanceof Element && e.target.closest("[data-notion-scroll]")) return;
+      // A code panel being edited keeps its wheel. A selected one does while it has somewhere to scroll.
+      // Pinch and Control-wheel still zoom the board.
+      const code = !e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest<HTMLElement>("[data-code-scroll]");
+      if (code) {
+        const scroller = code.querySelector(".cm-scroller, .code-fallback");
+        if (code.dataset.codeScroll === "editing" || (scroller &&
+          (scroller.scrollHeight > scroller.clientHeight || scroller.scrollWidth > scroller.clientWidth))) return;
+      }
       e.preventDefault();
       setContext(undefined);
       if (captured.current !== undefined) endDrag();
@@ -415,6 +429,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       return { ...node, fill: undefined, drawingId: drawing.id };
     }
     const presets = compact && type !== "section";
+    if (type === "code") {
+      // The theme colors a code panel.
+      return { ...makeNode("code", at, 440, 280), fill: undefined, source: "", language: preferredLanguage() };
+    }
     // Library shapes have natural sizes of their own.
     if (presets && ["box", "ellipse", "diamond"].includes(type)) size ??= shape.size;
     const fill = source ? source.fill : presets ? shape.fill : undefined;
@@ -761,7 +779,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const asset = libraryAsset(type === "box" && category ? "rectangle" : type);
       const art = drawing ? <DrawingArt drawing={drawing} /> : asset ? <ShapeArt asset={asset} /> : undefined;
       const label = name ?? asset!.name;
-      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : undefined;
+      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : undefined;
       return {
         id: type, label, action: `Place ${label}`,
         icon: Icon ? <Icon /> : art,
@@ -770,7 +788,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {art}
         </div>,
         run: () => {
-          placeShape(type, origin, undefined, !category && type !== "section");
+          placeShape(type, origin, undefined, !category && type !== "section" && type !== "code");
           if (category) rememberCreated(category, type);
         },
       };
@@ -794,6 +812,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       { ...group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]), mnemonic: "s" },
       { id: "lines", label: "Lines", entries: [lineEntry("straight", "Arrow"), lineEntry("yarn", "Yarn")] },
       shapeEntry("section", "Section"),
+      shapeEntry("code", "Code editor"),
       group("flowchart", "Flowchart", ["document", "predefined-process", "delay"]),
       group("callouts", "Callouts", ["speech-bubble", "note", "annotation"]),
       { id: "recents", label: "Recent shapes", browse: <History />, entries: [
@@ -971,6 +990,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           run: deleteSectionWithContent },
       ] };
     }
+    if (active?.type === "code") return { label: "Code actions", actions: [
+      copy,
+      { label: "Edit code", icon: Pencil, shortcut: "Enter", run: () => edit(active.id) },
+      { label: "Copy source", icon: CodeXml, run: () => {
+        void navigator.clipboard.writeText(active.source ?? "")
+          .catch(() => doc.setError("Couldn’t copy the source. Select it in the panel and copy from the keyboard."));
+      } },
+      ...grouping,
+      { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
+        run: () => extend(active, "right") },
+      ...starts,
+      ...layers,
+      deleteItem,
+    ] };
     if (active) return { label: active.type === "link" ? "Link actions" : "Shape actions", actions: [
       copy,
       ...grouping,
@@ -1029,8 +1062,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (!paletteShortcut(event, mac)) return;
-      // K and Ctrl/⌘+K stay with text editing, menus and open dialogs.
+      // K and Ctrl/⌘+K stay with text editing, code panels, menus and open dialogs.
       const target = event.target;
+      if (target instanceof Element && target.closest(".code-panel")) return;
       if (target instanceof HTMLElement && target.isContentEditable) return;
       if (target instanceof Element && target.closest("input, textarea, select, [role=textbox], [role=menu], [popover]")) return;
       if (document.querySelector("dialog[open], .context-menu, .appearance-menu, :popover-open")) return;
@@ -1063,7 +1097,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (active && !active.assetId && active.type !== "section") for (const side of sides) {
         if (side !== "right") add("Connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
       }
-      if (active && !active.assetId && active.type !== "drawing") {
+      if (active && !active.assetId && active.type !== "drawing" && active.type !== "code") {
         if (active.type === "link") {
           add("Link", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
           document.querySelectorAll<HTMLButtonElement>(".link-actions button:not([aria-label=Delete])").forEach(button =>
@@ -1134,6 +1168,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const [, BoxIcon] = tools[2], [, SectionIcon] = tools[9];
       place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
       place("Sections", "section", "Section", "frame area", <SectionIcon />);
+      place("Code", "code", "Code editor", "panel snippet source program script", <CodeXml />);
       for (const group of searchShapes("")) for (const asset of group.assets) {
         place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
           <ShapeArt asset={asset} className="command-shape" />);
@@ -1445,7 +1480,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     // Otherwise the browser focuses the pressed item after pointerdown and its Tab handler collapses the set.
     e.preventDefault();
     e.stopPropagation();
-    canvas.current?.focus({ preventScroll: true });
+    // Moving or resizing the panel being typed in keeps its caret.
+    if (!(item && "width" in item && item.type === "code" && item.id === editing)) canvas.current?.focus({ preventScroll: true });
     const reconnect = handle && "edge" in handle ? handle : undefined;
     const quickDrop = connection?.quick && !space && e.button === 0;
     const title = (e.target as Element).closest(".section .caption");
@@ -1644,7 +1680,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
-  const resizeBox = active && !review && tool === "select" && !space && !editing && !pathBeingEdited &&
+  const resizeBox = active && !review && tool === "select" && !space &&
+    (!editing || (active.type === "code" && editing === active.id)) && !pathBeingEdited &&
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
@@ -1712,6 +1749,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
         onDoubleClick={(e) => {
+          // A viewer's press pans from the canvas, which also receives the double click. Look under the pointer.
+          const panel = review && document.elementFromPoint(e.clientX, e.clientY)?.closest(".shape.code");
+          if (panel) {
+            codeEntry.current = point(e);
+            edit(panel.getAttribute("data-item")!);
+          }
           if (!review && !space && !e.shiftKey && !didDrag.current && e.target === canvas.current && tool === "select")
             placeShape("box", local(point(e), cam));
         }}
@@ -1786,7 +1829,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             )}
           </svg>
           {nodes.map((node) => {
-            const section = node.type === "section";
+            const section = node.type === "section", code = node.type === "code";
             const hasNotes = section && !!(node.notes?.trim() || node.notion?.ref);
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             const path = node.path && pathData(pathPoints({ ...node, x: 0, y: 0 }), node.path.closed);
@@ -1803,10 +1846,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             return <div
               key={node.id}
               data-item={node.id}
-              role={node.type === "link" || (review && hasNotes) ? "group" : review ? "img" : "button"}
-              tabIndex={review ? undefined : 0}
-              aria-pressed={!review && node.type !== "link" ? selection.has(node.id) : undefined}
-              aria-label={section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
+              role={node.type === "link" || code || (review && hasNotes) ? "group" : review ? "img" : "button"}
+              tabIndex={review && !code ? undefined : 0}
+              aria-pressed={!review && node.type !== "link" && !code ? selection.has(node.id) : undefined}
+              aria-label={code ? `Code panel: ${node.label || languageNames[node.language!]}. Enter edits.` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
                 : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
               className={
                 "shape " +
@@ -1828,6 +1871,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               }}
               onPointerDown={review ? undefined : (e) => begin(e,
                 section && (e.target as Element).closest(".outline") ? undefined : node)}
+              // Viewers have no canvas editing, but still open a panel to select, copy and find.
+              onKeyDown={!review || !code ? undefined : e => {
+                if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+                e.preventDefault();
+                edit(node.id);
+              }}
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
                 if (section && !(e.target as Element).closest(".caption")) return;
@@ -1835,7 +1884,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   cancelNotesClick();
                   const next = withGroups(nodes, new Set([node.id]));
                   setSelection(next);
-                  if (next.size === 1) openItem(node.id);
+                  if (next.size !== 1) return;
+                  if (code) codeEntry.current = point(e);
+                  openItem(node.id);
                 }
               }}
             >
@@ -1844,7 +1895,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
                   upload={share ? upload : undefined} />
               </> : <>
-              {node.type === "link" ? node.notion
+              {code ? <CodePanel node={node} sessionKey={`${board.id}:${node.id}`} source={node.source ?? ""}
+                selected={selected === node.id} active={editing === node.id} readOnly={!!review}
+                entry={codeEntry} view={`${cam.x} ${cam.y} ${cam.zoom}`} layout={layout}
+                onChange={source => doc.writeSource(node.id, source)}
+                onLeave={focus => {
+                  edit(current => current === node.id ? "" : current);
+                  if (focus) canvas.current?.focus({ preventScroll: true });
+                }}
+                onBlur={doc.flush} onSave={() => void doc.save()} onError={doc.setError}
+                onLanguage={language => {
+                  preferLanguage(language);
+                  commit({ type: "updateNode", id: node.id, patch: { language } });
+                }}
+                allowance={() => codeAllowance(doc.current, node.id, !!cloud)}
+                onRefuse={() => doc.setError(codeLimitMessage)} />
+              : node.type === "link" ? node.notion
                 ? <NotionCard node={node} scope={notionScope(node)} wait={notionWaiting(node)} onError={doc.setError} />
                 : <LinkCard node={node} onError={doc.setError} /> : <>
               {drawing ? <DrawingArt drawing={drawing} /> : node.path ? <svg className="path-art" width="100%" height="100%">
@@ -2119,6 +2185,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 commit(...resizeEdits(current, node, { width: node.width, height: linkCardHeight(preview) + extra }),
                   { type: "updateNode", id: node.id, patch: { preview } });
               }} />
+          ) : active.type === "code" ? (
+            <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
+              <Trash2 />
+            </Button>
           ) : <>
             {active.path?.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"
               onClick={() => paint(pathPaint === "fill" ? "stroke" : "fill")}>{paintLabel}</Button>}

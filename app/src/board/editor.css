@@ -187,9 +187,9 @@ a[data-link]:hover { text-decoration-style:double }
 }
 .jam .color-swatch { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--iu-text-1) 24%, transparent) }
 .jam .color-swatch:hover { outline:1px solid var(--iu-text-1); outline-offset:2px }
-.jam .colors > button:last-child { margin-left:8px }
+.jam .colors > button:last-child:not(:only-child) { margin-left:8px }
 .jam .zoom .iu-toolbar-separator { margin:6px 3px; background:var(--jam-divider) }
-.jam :is(.tools button:nth-child(3), .tools button:nth-child(7), .colors > button:last-child)::after {
+.jam :is(.tools button:nth-child(3), .tools button:nth-child(7), .colors > button:last-child:not(:only-child))::after {
   content:""; position:absolute; left:-9px; height:19px; width:1px; background:var(--jam-divider); pointer-events:none
 }
 .jam .filebar .iu-button { padding-inline:10px }

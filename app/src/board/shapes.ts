@@ -49,7 +49,7 @@ export function shapeSize(id: string, like?: BoardNode) {
   if (isIcon(asset)) return { width: 64, height: 64 };
   if (asset?.resize === "proportional") return { width: 96, height: 96 };
   // Keep the size of another stretchable shape.
-  if (like && shapeAsset(like)?.resize !== "proportional" && !["link", "image", "section"].includes(like.type)) {
+  if (like && shapeAsset(like)?.resize !== "proportional" && !["link", "image", "section", "code"].includes(like.type)) {
     return { width: like.width, height: like.height };
   }
   return { width: 168, height: 96 };
