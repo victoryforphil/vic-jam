@@ -1,0 +1,279 @@
+:root {
+  /* size: type scale in px. 10 is the floor. */
+  --iu-size-micro: 10px;
+  --iu-size-label: 11px;
+  --iu-size-small: 12px;
+  --iu-size-body: 13px;
+  --iu-size-title: 15px;
+  --iu-size-value: 20px;
+  --iu-size-value-lg: 28px;
+  --iu-size-display: 40px;
+
+  --iu-leading-tight: 1.15;
+  --iu-leading-ui: 1.4;
+
+  /* Spacing scale. */
+  --iu-space-1: 2px;
+  --iu-space-2: 4px;
+  --iu-space-3: 6px;
+  --iu-space-4: 8px;
+  --iu-space-5: 12px;
+  --iu-space-6: 16px;
+  --iu-space-7: 24px;
+  --iu-space-8: 32px;
+
+  /* radius: square instruments, a hint of softness on keys only */
+  --iu-radius-0: 0px;
+  --iu-radius-1: 1px;
+  --iu-radius-2: 2px;
+
+  /* control heights: one per density */
+  --iu-control-h-compact: 22px;
+  --iu-control-h-default: 26px;
+  --iu-control-h-comfortable: 32px;
+
+  /* focus: 2 px ring, 1 px gap, visible on every surface */
+  --iu-focus-width: 2px;
+  --iu-focus-offset: 1px;
+
+  /* motion: short and functional */
+  --iu-duration: 80ms;
+
+  /* sash */
+  --iu-sash-width: 1px;
+  --iu-sash-hit: 7px;
+}
+
+:root,
+[data-iu-density="default"] {
+  --iu-control-h: var(--iu-control-h-default);
+  --iu-row-h: 24px;
+  --iu-pad-x: 8px;
+  --iu-gap: 6px;
+  --iu-tab-h: 26px;
+  --iu-strip-h: 28px;
+  --iu-appbar-h: 36px;
+  --iu-statusbar-h: 22px;
+  --iu-toolstrip-h: 30px;
+}
+
+[data-iu-density="compact"] {
+  --iu-control-h: var(--iu-control-h-compact);
+  --iu-row-h: 20px;
+  --iu-pad-x: 6px;
+  --iu-gap: 4px;
+  --iu-tab-h: 24px;
+  --iu-strip-h: 24px;
+  --iu-appbar-h: 32px;
+  --iu-statusbar-h: 20px;
+  --iu-toolstrip-h: 26px;
+}
+
+[data-iu-density="comfortable"] {
+  --iu-control-h: var(--iu-control-h-comfortable);
+  --iu-row-h: 30px;
+  --iu-pad-x: 12px;
+  --iu-gap: 8px;
+  --iu-tab-h: 30px;
+  --iu-strip-h: 34px;
+  --iu-appbar-h: 44px;
+  --iu-statusbar-h: 24px;
+  --iu-toolstrip-h: 36px;
+}
+
+:root,
+[data-iu-theme="light"] {
+  color-scheme: light;
+
+  /* surface: four working levels plus the glareshield */
+  --iu-surface-canvas: #C9C9C9;
+  --iu-surface-chrome: #E4E4E4;
+  --iu-surface-panel: #F7F7F7;
+  --iu-surface-raised: #FFFFFF;
+  --iu-surface-glare: #181818;
+  --iu-surface-selected: #D9D9D9;
+  --iu-surface-inverse: #1F1F1F;
+  --iu-surface-inverse-hover: #333333;
+  --iu-surface-inverse-pressed: #000000;
+  --iu-surface-hover: rgb(26 26 26 / 0.06);
+  --iu-surface-pressed: rgb(26 26 26 / 0.13);
+  --iu-surface-scrim: rgb(14 14 14 / 0.42);
+
+  /* line */
+  --iu-line-hairline: #D9D9D9;
+  --iu-line-edge: #B4B4B4;
+  --iu-line-control: #848484;
+  --iu-line-grid: #E5E5E5;
+  --iu-line-grid-major: #C9C9C9;
+
+  /* text */
+  --iu-text-1: #101010;
+  --iu-text-2: #3D3D3D;
+  --iu-text-3: #545454;
+  --iu-text-disabled: #939393;
+  --iu-text-on-inverse: #F5F5F5;
+
+  /* state: text color, lamp fill, text on lamp, quiet wash */
+  --iu-state-normal: #40684B;
+  --iu-state-normal-fill: #6AA377;
+  --iu-state-normal-on: #04150A;
+  --iu-state-normal-wash: #E7EFEA;
+
+  --iu-state-caution: #685B19;
+  --iu-state-caution-fill: #EBD67A;
+  --iu-state-caution-on: #1E1300;
+  --iu-state-caution-wash: #F6F1D9;
+  --iu-state-caution-mark: #95832F;
+
+  --iu-state-warning: #934A41;
+  --iu-state-warning-fill: #A55449;
+  --iu-state-warning-on: #FFFFFF;
+  --iu-state-warning-wash: #F0E4E3;
+
+  --iu-state-select: #3A606B;
+  --iu-state-select-fill: #6FACBA;
+  --iu-state-select-on: #02181D;
+  --iu-state-select-wash: #E1E1E1;
+
+  --iu-state-command: #7F4575;
+  --iu-state-command-fill: #98568D;
+  --iu-state-command-on: #FFFFFF;
+  --iu-state-command-wash: #EEE4ED;
+
+  --iu-state-off: #676767;
+
+  /* signal: six plot traces. They avoid the state hues. */
+  /* ink, solid */
+  --iu-signal-1: #191919;
+  /* blue, solid */
+  --iu-signal-2: #456093;
+  /* violet, dash 6 3 */
+  --iu-signal-3: #715E9B;
+  /* sienna, dash 2 2 */
+  --iu-signal-4: #83604B;
+  /* slate, dash 8 3 2 3 */
+  --iu-signal-5: #636363;
+  /* olive, dash 1 3 */
+  --iu-signal-6: #6B6F4A;
+
+  /* limit bands on plots and bars */
+  --iu-band-caution: rgb(235 214 122 / 0.18);
+  --iu-band-warning: rgb(165 84 73 / 0.08);
+
+  /* invalid data hatch */
+  --iu-hatch: rgb(26 26 26 / 0.09);
+
+  /* attitude display neutrals */
+  --iu-hud-sky: #E0E0E0;
+  --iu-hud-ground: #959595;
+  --iu-hud-line: #101010;
+
+  /* focus */
+  --iu-focus-color: #355863;
+  --iu-focus-ring: var(--iu-focus-width) solid var(--iu-focus-color);
+}
+
+/* The instrument value is a legacy night alias. Remove it at 1.0. */
+[data-iu-theme="dark"],
+[data-iu-theme="instrument"] {
+  color-scheme: dark;
+
+  --iu-surface-canvas: #080808;
+  --iu-surface-chrome: #1D1D1D;
+  --iu-surface-panel: #131313;
+  --iu-surface-raised: #292929;
+  --iu-surface-glare: #0C0C0C;
+  --iu-surface-selected: #313131;
+  --iu-surface-inverse: #EBEBEB;
+  --iu-surface-inverse-hover: #FFFFFF;
+  --iu-surface-inverse-pressed: #CDCDCD;
+  --iu-surface-hover: rgb(235 235 235 / 0.07);
+  --iu-surface-pressed: rgb(235 235 235 / 0.13);
+  --iu-surface-scrim: rgb(0 0 0 / 0.6);
+
+  --iu-line-hairline: #272727;
+  --iu-line-edge: #3A3A3A;
+  --iu-line-control: #747474;
+  --iu-line-grid: #1F1F1F;
+  --iu-line-grid-major: #323232;
+
+  --iu-text-1: #F3F3F3;
+  --iu-text-2: #C5C5C5;
+  --iu-text-3: #9C9C9C;
+  --iu-text-disabled: #616161;
+  --iu-text-on-inverse: #101010;
+
+  --iu-state-normal: #85C796;
+  --iu-state-normal-fill: #76B685;
+  --iu-state-normal-on: #03120A;
+  --iu-state-normal-wash: #17211B;
+
+  --iu-state-caution: #EBD67A;
+  --iu-state-caution-fill: #EBD67A;
+  --iu-state-caution-on: #1E1300;
+  --iu-state-caution-wash: #24210F;
+  --iu-state-caution-mark: #EBD67A;
+
+  --iu-state-warning: #D9897E;
+  --iu-state-warning-fill: #AB594E;
+  --iu-state-warning-on: #FFFFFF;
+  --iu-state-warning-wash: #251716;
+
+  --iu-state-select: #8ECDDA;
+  --iu-state-select-fill: #8ECDDA;
+  --iu-state-select-on: #02181D;
+  --iu-state-select-wash: #272727;
+
+  --iu-state-command: #D697CE;
+  --iu-state-command-fill: #C57EBC;
+  --iu-state-command-on: #1A0418;
+  --iu-state-command-wash: #231621;
+
+  --iu-state-off: #868686;
+
+  /* solid */
+  --iu-signal-1: #F1F1F1;
+  /* solid */
+  --iu-signal-2: #8AA4D2;
+  /* dash 6 3 */
+  --iu-signal-3: #B0A3D7;
+  /* dash 2 2 */
+  --iu-signal-4: #C9A58A;
+  /* dash 8 3 2 3 */
+  --iu-signal-5: #A2A2A2;
+  /* dash 1 3 */
+  --iu-signal-6: #C3C79A;
+
+  --iu-band-caution: rgb(235 214 122 / 0.08);
+  --iu-band-warning: rgb(217 137 126 / 0.07);
+
+  --iu-hatch: rgb(235 235 235 / 0.07);
+
+  --iu-hud-sky: #2F2F2F;
+  --iu-hud-ground: #141414;
+  --iu-hud-line: #F3F3F3;
+
+  --iu-focus-color: #99D7E4;
+  --iu-focus-ring: var(--iu-focus-width) solid var(--iu-focus-color);
+}
+
+/* deprecated, remove at 1.0 */
+:root,
+[data-iu-theme] {
+  --iu-bg: var(--iu-surface-chrome);
+  --iu-surface: var(--iu-surface-panel);
+  --iu-raised: var(--iu-surface-chrome);
+  --iu-line: var(--iu-line-edge);
+  --iu-subtle-line: var(--iu-line-hairline);
+  --iu-text: var(--iu-text-1);
+  --iu-muted: var(--iu-text-3);
+  --iu-accent: var(--iu-state-select);
+  --iu-primary: var(--iu-surface-inverse);
+  --iu-on-primary: var(--iu-text-on-inverse);
+  --iu-success: var(--iu-state-normal);
+  --iu-info: var(--iu-state-select);
+  --iu-warning: var(--iu-state-caution);
+  --iu-critical: var(--iu-state-warning);
+  --iu-hud-ink: var(--iu-hud-line);
+  --iu-radius: var(--iu-radius-1);
+}

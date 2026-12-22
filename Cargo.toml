@@ -1,0 +1,11 @@
+[workspace]
+members = ["app/src-tauri", "crates/bridge-core", "crates/gateway"]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+[workspace.dependencies]
+bridge-core = { path = "crates/bridge-core" }
+serde = { version = "1", features = ["derive"] }

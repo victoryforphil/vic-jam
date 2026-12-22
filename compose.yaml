@@ -1,0 +1,11 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "127.0.0.1:${VIC_JAM_PORT:-8787}:8787"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8787/api/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    init: true

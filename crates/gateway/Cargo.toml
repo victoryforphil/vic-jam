@@ -1,0 +1,10 @@
+[package]
+name = "gateway"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+axum = "0.8"
+bridge-core.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }

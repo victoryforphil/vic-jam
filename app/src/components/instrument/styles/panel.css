@@ -1,0 +1,102 @@
+/* Panel's strip variant uses Toolbar, including in foundation-only installs. */
+@import "./chrome.css";
+
+.iu-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  background: var(--iu-surface-panel);
+  color: var(--iu-text-1);
+  border-radius: var(--iu-radius-0);
+  font-family: var(--iu-font-ui);
+}
+
+.iu-panel[data-framed="true"] {
+  border: 1px solid var(--iu-line-edge);
+}
+
+.iu-panel-header {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: var(--iu-strip-h);
+  padding: 0 4px 0 8px;
+  border-bottom: 1px solid var(--iu-line-edge);
+  background: var(--iu-surface-chrome);
+  color: var(--iu-text-1);
+}
+
+.iu-panel-designator {
+  box-sizing: border-box;
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 14px;
+  padding: 0 3px;
+  border: 1px solid var(--iu-line-edge);
+  border-radius: var(--iu-radius-1);
+  background: var(--iu-surface-raised);
+  color: var(--iu-text-2);
+  font: 500 var(--iu-size-micro)/1 var(--iu-font-data);
+  font-feature-settings: var(--iu-data-features);
+  white-space: nowrap;
+}
+
+.iu-panel-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--iu-text-3);
+}
+
+.iu-panel-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.iu-panel-title,
+.iu-panel-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.iu-panel-title {
+  font: var(--iu-label-weight) var(--iu-label-size)/var(--iu-leading-tight) var(--iu-font-label);
+  letter-spacing: var(--iu-label-tracking);
+  text-transform: var(--iu-label-case);
+}
+
+.iu-panel-meta {
+  flex-shrink: 3;
+  color: var(--iu-text-3);
+  font: var(--iu-size-small)/var(--iu-leading-ui) var(--iu-font-ui);
+}
+
+.iu-panel-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--iu-space-2);
+  margin-inline-start: auto;
+}
+
+.iu-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.iu-panel-strip {
+  flex: none;
+}

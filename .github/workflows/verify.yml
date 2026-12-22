@@ -1,0 +1,42 @@
+name: Verify Vic Jam
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker compose up --build --wait --wait-timeout 90
+      - run: node scripts/check-gateway.mjs
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down
+
+  desktop:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt
+      - run: cargo +1.95.0 fmt --all -- --check
+      - run: npm ci
+      - run: npm test
+      - run: npm run tauri -- build --debug --bundles app
+        env:
+          RUSTUP_TOOLCHAIN: 1.95.0

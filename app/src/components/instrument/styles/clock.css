@@ -1,0 +1,35 @@
+.iu-clock.iu-button {
+  --iu-button-padding: var(--iu-space-2);
+}
+
+.iu-clock > .iu-button-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--iu-space-3);
+  overflow: visible;
+}
+
+.iu-clock-zone {
+  min-width: 5ch;
+  color: var(--iu-text-3);
+  text-align: end;
+  text-transform: none;
+}
+
+.iu-clock-time {
+  min-width: 12ch;
+  color: var(--iu-text-1);
+  font: 500 var(--iu-size-small)/1 var(--iu-font-data);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.iu-clock:disabled :is(.iu-clock-zone, .iu-clock-time) {
+  color: var(--iu-text-disabled);
+}
+
+@media (max-width: 720px) {
+  .iu-clock-zone {
+    display: none;
+  }
+}
