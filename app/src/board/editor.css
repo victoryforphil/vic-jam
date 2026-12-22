@@ -24,7 +24,7 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .caption:has(.label-editor) { grid-template-rows:minmax(0,1fr) }
 .section { pointer-events:none; place-items:start; text-align:left }
 .jam .section .outline { stroke:color-mix(in srgb, var(--wire) 58%, var(--paper)); stroke-width:1.25 }
-.jam .section.selected .outline { stroke:var(--accent); stroke-width:2 }
+.jam .section:is(.selected,.linked) .outline { stroke:var(--accent); stroke-width:2 }
 .jam .section.selected { outline:none }
 .jam .section.selected .caption { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
 .section .outline rect { pointer-events:stroke; vector-effect:non-scaling-stroke }

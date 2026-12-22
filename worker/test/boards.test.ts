@@ -4,9 +4,10 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { start } from "./runtime.ts";
 import { boardService, BoardServiceError, newOwnerToken } from "../../app/src/board/cloud.ts";
-import { parseReview, sharing } from "../../app/src/board/sharing.ts";
+import { parseReview, sectionLink, sharing } from "../../app/src/board/sharing.ts";
 import { imageId } from "../../app/src/board/image-data.ts";
-import { applyBatch, createBoard } from "../../app/src/board/model.ts";
+import { applyBatch, createBoard, type Board, type Edit } from "../../app/src/board/model.ts";
+import { moveEdits, sectionBounds, subtree } from "../../app/src/board/sections.ts";
 
 
 function status(code: number) {
@@ -161,6 +162,64 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
     await assert.rejects(client.view(grant.id, grant.token), status(403));
     assert.equal(parseReview(link.hash + "&origin=https://invalid.example"), null);
     assert.equal(parseReview("#view=bad.token"), null);
+  });
+
+  await t.test("a section link survives rename, move and reparent, and never carries access of its own", async () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    };
+    const edit = (board: Board, ...edits: Edit[]) => applyBatch(board, { baseRevision: board.revision, edits });
+    const frame = (id: string, x: number, width: number, parentId?: string) =>
+      ({ id, type: "section" as const, label: id, x, y: 0, width, height: 400, parentId });
+    const target = "Plan / 50% & up";
+    let board = edit(createBoard("RFC"),
+      { type: "create", node: frame("Processing", 0, 600) },
+      { type: "create", node: frame("Archive", 700, 600) },
+      { type: "create", node: { ...frame(target, 50, 300, "Processing"), y: 50, height: 200 } });
+    const panel = sharing(board.id, client, storage);
+    const published = await panel.publish(board, null);
+    assert.deepEqual(published.sections, ["Processing", "Archive", target]);
+    const before = JSON.stringify([...store]);
+    const url = new URL(sectionLink(published.url, target));
+    assert.equal(url.search, "");
+    const grant = parseReview(url.hash);
+    assert.ok(grant?.section);
+    assert.deepEqual({ ...grant, section: undefined }, { ...parseReview(new URL(published.url).hash), section: undefined });
+    assert.equal(grant.section, target);
+    assert.equal(JSON.stringify([...store]), before);
+
+    const node = board.nodes.find(item => item.id === target)!;
+    board = edit(board, { type: "label", id: target, label: "Validation" },
+      ...moveEdits(board, node, subtree(board, target), { x: 700, y: 20 }));
+    const moved = await panel.publish(board, published);
+    assert.equal(moved.url, published.url);
+    const seen = await client.view(grant.id, grant.token);
+    assert.equal(seen.nodes.find(item => item.id === target)?.parentId, "Archive");
+    assert.equal(seen.nodes.find(item => item.id === target)?.label, "Validation");
+    assert.deepEqual(sectionBounds(seen, target), { x: 750, y: 70, width: 300, height: 200 });
+
+    // A draft-only section is not linkable until its revision is published.
+    board = edit(board, { type: "delete", id: target }, { type: "create", node: frame("Draft", 1400, 300) });
+    assert.ok(!(await panel.active())!.sections.includes("Draft"));
+    const updated = await panel.publish(board, moved);
+    assert.deepEqual(updated.sections, ["Processing", "Archive", "Draft"]);
+    assert.ok(!(await client.view(grant.id, grant.token)).nodes.some(item => item.id === target));
+
+    // Denial precedes any target lookup and reads the same for live, deleted and invented sections.
+    await panel.revoke();
+    for (const id of ["Archive", target, "invented"]) {
+      const revoked = parseReview(new URL(sectionLink(published.url, id)).hash)!;
+      await assert.rejects(client.view(revoked.id, revoked.token), { message: "Board access denied.", status: 403 });
+    }
+    const replacement = await panel.publish(board, null);
+    assert.notEqual(replacement.url, published.url);
+    await assert.rejects(client.view(grant.id, grant.token), status(403));
+    const base = new URL(published.url).hash;
+    assert.equal(parseReview(base + "&at=")?.section, undefined);
+    assert.equal(parseReview(base + "&at=%E0%A4")?.section, "%E0%A4");
+    assert.equal(parseReview(base + "&at=a&at=b"), null);
   });
 
   await t.test("images are immutable, owner-written and visible only through the current review snapshot", async () => {
