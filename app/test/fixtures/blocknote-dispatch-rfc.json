@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "id": "dispatch-rfc-blocknote-trial",
+  "revision": 1,
+  "title": "RFC 024 · Notification dispatch",
+  "nodes": [
+    { "id": "rfc", "type": "section", "label": "RFC 024 · Notification dispatch", "x": 0, "y": 0, "width": 740, "height": 390,
+      "notes": "## Decision\n\nQueue accepted notifications before dispatch. Retries are asynchronous, so a slow provider never blocks the caller.\n\n## Rollout\n\n- Start with one synthetic tenant\n- Cap retries at three attempts\n- Route exhausted jobs to review\n\n## Open question\n\nShould the queue retain failed jobs for 24 hours or seven days?\n" },
+    { "id": "admission", "parentId": "rfc", "type": "section", "label": "01 · Admission", "x": 30, "y": 72, "width": 315, "height": 275,
+      "notes": "## Admission contract\n\nSee the [protocol guide](https://example.org/protocol).\n\n- Validate the request\n  - Check the body\n  - Check the size\n- Queue the accepted request\n\n```ts\nif (!valid(request)) return reject(422);\n```\n\n| Check | Result |\n| --- | --- |\n| Invalid body | 422 |\n| Valid body | Queued |\n" },
+    { "id": "delivery", "parentId": "rfc", "type": "section", "label": "02 · Delivery", "x": 395, "y": 72, "width": 315, "height": 275,
+      "notes": "## Retry policy\n\nRetry temporary failures. Send permanent failures to the review queue.\n" },
+    { "id": "api", "parentId": "admission", "type": "box", "label": "Intake API", "x": 55, "y": 167, "width": 110, "height": 65, "fill": "#e9dcff" },
+    { "id": "queue", "parentId": "admission", "type": "box", "label": "Job queue", "x": 211, "y": 167, "width": 110, "height": 65, "fill": "#bce6ff" },
+    { "id": "worker", "parentId": "delivery", "type": "diamond", "label": "Delivered?", "x": 418, "y": 118, "width": 121, "height": 93, "fill": "#c4f2d7" },
+    { "id": "done", "parentId": "delivery", "type": "box", "label": "Complete", "x": 580, "y": 133, "width": 106, "height": 60, "fill": "#c4f2d7" },
+    { "id": "deadletter", "parentId": "delivery", "type": "box", "label": "Review queue", "x": 418, "y": 262, "width": 120, "height": 62, "fill": "#ffdfb6" }
+  ],
+  "edges": [
+    { "id": "enqueue", "from": "api", "to": "queue", "fromSide": "right", "toSide": "left", "label": "", "route": "straight" },
+    { "id": "dispatch", "from": "queue", "to": "worker", "fromSide": "right", "toSide": "left", "label": "Dispatch", "route": "bent" },
+    { "id": "success", "from": "worker", "to": "done", "fromSide": "right", "toSide": "left", "label": "Yes", "route": "straight" },
+    { "id": "failure", "from": "worker", "to": "deadletter", "fromSide": "bottom", "toSide": "top", "label": "Exhausted", "route": "straight" }
+  ]
+}

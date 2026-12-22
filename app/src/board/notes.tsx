@@ -1,4 +1,4 @@
-import { ChevronRight, CodeXml, Download, NotebookPen, NotebookText, X } from "lucide-react";
+import { Blocks, ChevronRight, CodeXml, Download, NotebookPen, NotebookText, X } from "lucide-react";
 import { Fragment, useEffect, useId, useState, type RefObject } from "react";
 import { Button } from "../components/instrument/button";
 import { downloadFile } from "./files";
@@ -28,6 +28,10 @@ export function NoteTab({ filled, open, label, onOpen }: { filled: boolean; open
 // Load the editor on first use. Boards without notes never pay for it.
 let loaded: Promise<{ default: (props: NotesEditorProps) => React.ReactNode }> | undefined;
 const loadEditor = () => loaded ??= import("./notes-editor").catch(error => { loaded = undefined; throw error; });
+let loadedBlocks: Promise<{ default: (props: NotesEditorProps) => React.ReactNode }> | undefined;
+const loadBlocks = () => loadedBlocks ??= import("./notes-blocks").catch(error => { loadedBlocks = undefined; throw error; });
+const MODE = "vic-jam.notes-blocks";
+const prefersBlocks = () => { try { return localStorage.getItem(MODE) !== "off"; } catch { return true; } };
 // Shared across panel mounts so closing the sidebar keeps each section's undo.
 const sessions: NotesEditorProps["sessions"] = new Map();
 
@@ -51,6 +55,8 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
   const [Editor, setEditor] = useState<(props: NotesEditorProps) => React.ReactNode>();
   const [failed, setFailed] = useState(false);
   const [raw, setRaw] = useState(false);
+  const [blocks, setBlocks] = useState(prefersBlocks);
+  const [BlockEditor, setBlockEditor] = useState<(props: NotesEditorProps) => React.ReactNode>();
   const [exporting, setExporting] = useState(false);
   const [feedback, setFeedback] = useState<{ id: string; error?: string; status?: string }>();
   const result = feedback?.id === section.id ? feedback : undefined;
@@ -60,9 +66,17 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
 
   function load() {
     setFailed(false);
-    loadEditor().then(module => setEditor(() => module.default), () => setFailed(true));
+    if (blocks) loadBlocks().then(module => setBlockEditor(() => module.default), () => setFailed(true));
+    else loadEditor().then(module => setEditor(() => module.default), () => setFailed(true));
   }
-  useEffect(load, []);
+  useEffect(load, [blocks]);
+
+  function chooseBlocks(next: boolean) {
+    setBlocks(next);
+    setRaw(false);
+    try { localStorage.setItem(MODE, next ? "on" : "off"); } catch { /* The choice lasts this visit. */ }
+  }
+  const Shown = blocks ? BlockEditor : Editor;
 
   async function exportZip() {
     if (exporting) return;
@@ -100,14 +114,16 @@ export function NotesPanel({ board, section, readOnly, takeFocus, doc, onSelect,
           </nav>}
           <h2 id={heading}><span className="notes-hidden">Notes: </span>{label}</h2>
         </div>
+        <Button variant="ghost" iconOnly icon={<Blocks />} pressed={blocks} aria-label="Block editor"
+          title={blocks ? "Switch to Markdown editor" : "Switch to block editor (trial)"} onClick={() => chooseBlocks(!blocks)} />
         <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={raw} aria-label="Markdown source"
-          title={raw ? "Show formatted notes" : "Show Markdown source"} onClick={() => setRaw(!raw)} />
+          title={raw ? "Show formatted notes" : "Show Markdown source"} onClick={() => { if (blocks) chooseBlocks(false); setRaw(blocks || !raw); }} />
         <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
           title="Export Markdown and PNG together" aria-disabled={exporting} onClick={exportZip}>Export ZIP</Button>
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close notes" title="Close notes" onClick={() => onLeave(true)} />
       </header>
-      {Editor ? (
-        <Editor id={section.id} label={label} source={source} raw={raw} readOnly={readOnly} sessions={sessions} takeFocus={takeFocus}
+      {Shown ? (
+        <Shown key={blocks ? section.id : "markdown"} id={section.id} label={label} source={source} raw={raw} readOnly={readOnly} sessions={sessions} takeFocus={takeFocus}
           onChange={doc.write} onBlur={doc.flush} onExit={onLeave} onSave={doc.save} onError={doc.setError} />
       ) : (
         <div className="notes-doc notes-waiting" aria-busy={!failed}>

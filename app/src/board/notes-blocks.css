@@ -1,0 +1,16 @@
+/* Text sits on the board's paper; menus follow the Instrument appearance. */
+.notes .notes-blocks { overflow:auto; padding:12px 16px 80px 0 }
+:root[data-appearance] .bn-root {
+  --bn-background-color-editor:var(--paper); --bn-text-color-primary:var(--ink);
+  --bn-background-color-menu:var(--iu-surface-chrome); --bn-text-color-menu:var(--iu-text-1);
+  --bn-background-color-tooltip:var(--iu-surface-chrome); --bn-text-color-tooltip:var(--iu-text-1);
+  --bn-background-color-hovered:var(--iu-surface-selected); --bn-text-color-hovered:var(--iu-text-1);
+  --bn-background-color-selected:var(--jam-selected); --bn-text-color-selected:var(--jam-on-selected);
+  --bn-border-color:var(--jam-divider); --bn-text-color-muted:var(--muted-ink);
+  --bn-font-family-default:var(--iu-font-ui);
+}
+.notes-blocks .bn-editor { background:transparent; padding-inline:52px 8px; font-size:14px }
+.notes-blocks [data-content-type="heading"] { --level:1.55em }
+.notes-blocks [data-content-type="heading"][data-level="2"] { --level:1.28em }
+.notes-blocks [data-content-type="heading"][data-level="3"] { --level:1.1em }
+.notes-lossy { margin:0; padding:8px 20px; font-size:12px; color:var(--iu-text-2); border-block:1px solid var(--jam-divider) }
