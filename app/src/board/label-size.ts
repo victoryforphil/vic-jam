@@ -3,7 +3,7 @@ import type { BoardNode } from "./model";
 // Measure only on a formatting or label commit. Keep existing bounds whenever
 // the text fits, and grow around the center in the same undo operation.
 export function spaceForLabel(node: BoardNode, text = node.label) {
-  if (!node.fontSize && !node.typeface) return {};
+  if (node.type === "section" || (!node.fontSize && !node.typeface)) return {};
   const size = node.fontSize ?? 16;
   const sample = document.createElement("div");
   sample.className = "caption";

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Database</title>
+  <path d="M7 11C7 7.1 14.6 4 24 4S41 7.1 41 11V37C41 40.9 33.4 44 24 44S7 40.9 7 37z" stroke="none"/>
+  <path d="M7 11C7 14.9 14.6 18 24 18S41 14.9 41 11" fill="none" stroke="currentColor"/>
+  <path d="M7 24C7 27.9 14.6 31 24 31S41 27.9 41 24" fill="none" stroke="currentColor"/>
+  <path d="M7 11C7 7.1 14.6 4 24 4S41 7.1 41 11V37C41 40.9 33.4 44 24 44S7 40.9 7 37z" fill="none"/>
+</svg>

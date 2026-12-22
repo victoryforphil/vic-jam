@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Object storage</title>
+  <path d="M6 21H42L38.4 41.4A3 3 0 0 1 35.4 44H12.6A3 3 0 0 1 9.6 41.4z"/>
+  <path d="M12 28H36" fill="none" stroke="currentColor"/>
+  <circle cx="16" cy="11" r="5.5"/>
+  <rect x="27" y="5.5" width="11" height="11" rx="1.5"/>
+</svg>

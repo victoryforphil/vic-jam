@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Identity</title>
+  <rect x="8" y="4" width="32" height="40" rx="4"/>
+  <path d="M20 10H28" fill="none" stroke="currentColor"/>
+  <circle cx="24" cy="21.5" r="5" fill="none" stroke="currentColor"/>
+  <path d="M14.5 37C14.5 32.5 18.5 30 24 30S33.5 32.5 33.5 37" fill="none" stroke="currentColor"/>
+</svg>

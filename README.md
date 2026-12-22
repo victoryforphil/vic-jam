@@ -6,6 +6,8 @@ Press **R**, click and type. For keyboard-only placement, press **R**, **O** or 
 
 With the canvas focused, press **?** for [keyboard shortcuts](docs/verification/shortcuts.png), or use the question mark beside Zoom. **Esc** closes the reference and returns focus to its opener. [Narrow layout](docs/verification/shortcuts-narrow.png)
 
+Press **Shift + S** or choose **Section**, drag around objects (or press **Enter** to place at center) and type a name. Draw inside a section to [nest it](docs/verification/sections.png). Drag the title to move its contents or drop it inside another section. Select the title and drag the lower-right handle to resize without scaling anything. **Tab** selects objects, **Enter** renames, **Shift + 2** [fits the selected section](docs/verification/section-fit.png) and **Delete** removes the frame but keeps its contents. Right-click the title for section actions.
+
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** or dropping on empty canvas cancels a reconnect. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 
 Right-click [empty canvas](docs/verification/context-canvas.png) to add a shape there, a [shape](docs/verification/context-shape.png) to extend it, or a [connector](docs/verification/context-connector.png) to change its route. **Shift + F10** or the **Menu** key opens actions for the selection. Use **↑/↓**, **Home/End** and **Enter**; **Escape** or **Tab** dismisses. Text fields keep their native menus.

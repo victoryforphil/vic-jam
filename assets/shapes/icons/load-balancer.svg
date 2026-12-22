@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Load balancer</title>
+  <rect x="4" y="13" width="40" height="13" rx="6.5"/>
+  <circle cx="14" cy="19.5" r="2" fill="currentColor" stroke="none"/>
+  <circle cx="24" cy="19.5" r="2" fill="currentColor" stroke="none"/>
+  <circle cx="34" cy="19.5" r="2" fill="currentColor" stroke="none"/>
+  <path d="M24 4V13M10 26V43M24 26V43M38 26V43M6 39 10 43 14 39M20 39 24 43 28 39M34 39 38 43 42 39" fill="none"/>
+</svg>

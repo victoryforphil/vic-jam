@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Team</title>
+  <circle cx="24" cy="14" r="7.5"/>
+  <path d="M12.5 42C12.5 33 16.5 27.5 24 27.5S35.5 33 35.5 42z"/>
+  <circle cx="9" cy="20" r="4.5"/>
+  <circle cx="39" cy="20" r="4.5"/>
+  <path d="M3.5 38C3.5 32 5.5 29.5 9 29.5 10 29.5 11 29.8 11.7 30.3 10 32.6 9 35 8.6 38z"/>
+  <path d="M44.5 38C44.5 32 42.5 29.5 39 29.5 38 29.5 37 29.8 36.3 30.3 38 32.6 39 35 39.4 38z"/>
+</svg>

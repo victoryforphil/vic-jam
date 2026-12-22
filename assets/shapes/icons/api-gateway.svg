@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>API gateway</title>
+  <rect x="4" y="5" width="9" height="38" rx="2"/>
+  <rect x="35" y="5" width="9" height="38" rx="2"/>
+  <path d="M17.5 18H30M26 14 30 18 26 22M30.5 31H18M22 27 18 31 22 35" fill="none"/>
+</svg>

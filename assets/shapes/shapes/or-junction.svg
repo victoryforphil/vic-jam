@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 104" width="104" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Or junction</title>
+  <circle cx="52" cy="52" r="48" stroke="none"/>
+  <path d="M52 4V100M4 52H100" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  <circle cx="52" cy="52" r="48" fill="none" vector-effect="non-scaling-stroke"/>
+</svg>

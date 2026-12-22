@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Lock</title>
+  <rect x="8" y="21" width="32" height="23" rx="4"/>
+  <path d="M15 21V13A9 9 0 0 1 33 13V21" fill="none"/>
+  <circle cx="24" cy="30.5" r="3" fill="currentColor" stroke="none"/>
+  <path d="M24 32V37" fill="none" stroke="currentColor"/>
+</svg>

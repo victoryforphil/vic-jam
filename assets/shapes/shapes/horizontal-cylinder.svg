@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 104" width="176" height="104" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Horizontal cylinder</title>
+  <path d="M18 4H158A14 48 0 0 1 158 100H18A14 48 0 0 1 18 4z" stroke="none"/>
+  <path d="M158 4A14 48 0 0 0 158 100" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke"/>
+  <path d="M18 4H158A14 48 0 0 1 158 100H18A14 48 0 0 1 18 4z" fill="none" vector-effect="non-scaling-stroke"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Mail</title>
+  <rect x="4" y="9" width="40" height="30" rx="4"/>
+  <path d="M7 13 22 25.4Q24 27 26 25.4L41 13" fill="none" stroke="currentColor"/>
+</svg>
