@@ -70,7 +70,7 @@ export function ShortcutHelp({ tools, close }: {
             ["Lists", mod, "Shift", "8 / 7 / 9"], ["Open link, check task", mod, "Enter"],
           ])}
           {group("Board", [
-            ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
+            ["Command palette", "K"], ["Command palette, too", mod, "K"], ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
           ])}
         </div>
       </div>

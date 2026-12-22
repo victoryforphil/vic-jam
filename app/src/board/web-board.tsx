@@ -37,7 +37,7 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
     newBoard() {
       const board = createBoard();
       const draft = crypto.randomUUID();
-      webBoardStore().journal(draft).write({ board, baseRevision: null });
+      webBoardStore().journal(draft).write({ board, baseRevision: null, createTitle: board.title });
       navigate(boardPath(board.id), draft);
     },
     async list(): Promise<BoardChoice[]> {

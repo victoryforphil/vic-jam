@@ -9,7 +9,8 @@ const NOTE_DELAY = 400;
 
 function initial() {
   try {
-    return { board: files.load() ?? createBoard(), error: "" };
+    const board = files.load();
+    return board ? { board, error: "" } : { board: createBoard(), error: "", saveOnOpen: true };
   } catch (error) {
     try {
       const backup = files.recover();
@@ -47,7 +48,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   useEffect(() => {
     if (review || cloud) return;
-    if (board === start.board && !board.revision && !board.nodes.length) return;
+    if (!start.saveOnOpen && board === start.board && !board.revision && !board.nodes.length) return;
     let active = true;
     setStatus("Saving…");
     files
