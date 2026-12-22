@@ -2,6 +2,7 @@ import { Copy, Eye, Frame, Link2, Link2Off, LockKeyhole, RefreshCw, Waypoints, X
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
+import { linkCopier } from "./copy-link";
 import { localOrigin, mainOrigin } from "./desktop-request";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, useAppearance } from "./appearance";
@@ -169,8 +170,12 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
   const [error, setError] = useState("");
   const [fallback, setFallback] = useState("");
   const [copied, setCopied] = useState<"board" | "section">("board");
+  const [copier] = useState(() => linkCopier(url => navigator.clipboard.writeText(url)));
+  const turn = useRef(0);
 
   async function run(action: () => Promise<Published | null>, success = "") {
+    const current = ++turn.current;
+    copier.cancel();
     setBusy(true);
     setMessage("");
     setError("");
@@ -178,43 +183,45 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
     setCopied("board");
     try {
       const next = await action();
+      if (current !== turn.current) return;
       setPublished(next);
       setMessage(success);
       return next;
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Unable to change sharing.");
+      if (current === turn.current) setError(reason instanceof Error ? reason.message : "Unable to change sharing.");
     } finally {
-      setBusy(false);
+      if (current === turn.current) setBusy(false);
     }
   }
 
   useEffect(() => {
-    let live = true;
-    void run(() => access().active()).then(next => {
-      if (!live || !copyIntent.current) return;
-      copyIntent.current = false;
-      if (next && section && next.sections.includes(section.id)) void copy(next.url, section);
-    });
-    return () => { live = false; };
+    const checked = run(() => access().active());
+    if (copyIntent.current && section) {
+      const { id } = section;
+      void copy(checked.then(next => next?.sections.includes(id) ? sectionLink(next.url, id) : undefined), "section");
+    }
+    copyIntent.current = false;
+    return () => {
+      turn.current++;
+      copier.cancel();
+    };
   }, [board.id, origin]);
 
-  // Feedback belongs to the section it named. Focus can select another while Share is open.
-  useEffect(() => {
+  // Copies and feedback belong to the section they named. Focus can select another while Share is open.
+  useEffect(() => () => {
+    copier.cancel();
     setMessage("");
     setFallback("");
   }, [section?.id]);
 
-  async function copy(board: string, target?: BoardNode) {
-    const url = target ? sectionLink(board, target.id) : board;
+  async function copy(url: string | Promise<string | undefined>, kind: "board" | "section") {
     setFallback("");
-    setCopied(target ? "section" : "board");
-    try {
-      await navigator.clipboard.writeText(url);
-      setMessage(target ? "Section link copied." : "Board link copied.");
-    } catch {
-      setFallback(url);
-      setMessage("Select and copy the link below.");
-    }
+    const result = await copier.copy(url);
+    if (!result) return;
+    setCopied(kind);
+    setMessage(!result.ok ? "Select and copy the link below."
+      : kind === "section" ? "Section link copied." : "Board link copied.");
+    setFallback(result.ok ? "" : result.url);
   }
 
   const blank = !board.nodes.length && !board.revision;
@@ -234,7 +241,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
             : published ? `This section isn’t in revision ${published.revision}. Publish revision ${board.revision} to link to it.`
             : "Create a read-only link to the board first. Then copy one that opens at this section."}
         </p>
-        {linkable && <Button autoFocus variant="primary" disabled={busy} onClick={() => copy(published.url, section)}>
+        {linkable && <Button autoFocus variant="primary" disabled={busy} onClick={() => copy(sectionLink(published.url, section.id), "section")}>
           <Copy /> Copy link to section
         </Button>}
         {copied === "section" && feedback}
@@ -261,7 +268,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
         {published && (
           <>
             <Button variant={changed || linkable ? "ghost" : "primary"} disabled={busy}
-              onClick={() => copy(published.url)}>
+              onClick={() => copy(published.url, "board")}>
               <Copy /> {section ? "Copy board link" : "Copy link"}
             </Button>
             <Button variant="ghost" disabled={busy} onClick={() => void run(async () => {
