@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { fileAction } from "./file-action.mjs";
 
 test("draw, rename, drag, resize, remove, undo and fit nested sections", async t => {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
@@ -79,7 +80,7 @@ test("draw, rename, drag, resize, remove, undo and fit nested sections", async t
   await page.getByText("RFC · Request path", { exact: true }).waitFor();
   assert.equal(await sections.count(), 4);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Save JSON" }).click();
+  await fileAction(page, "Save JSON");
   const file = await download;
   const { nodes, edges } = JSON.parse(await readFile(await file.path(), "utf8"));
   const [gatewayNode, workerNode, queue, rfc, processing, validation, intake] = nodes;

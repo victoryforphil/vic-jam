@@ -46,6 +46,8 @@ import { moveEdits, placementEdits, resizeEdits, sectionBounds, sectionDepths, s
 import { useFillPosition } from "./use-fill-position";
 import { spaceForLabel } from "./label-size";
 import { LabelEditor } from "./label-editor";
+import { LinkActions, LinkCard } from "./link-card";
+import { website } from "./links";
 import { ContextMenu } from "./context-menu";
 import { downloadFile, fileName } from "./files";
 import { exportGraph } from "./graph-export";
@@ -112,6 +114,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const canvas = useRef<HTMLDivElement>(null);
+  const pointer = useRef<Point | null>(null);
   const [context, setContext] = useState<{ at: Point; origin: HTMLElement | SVGElement }>();
   const delta = drag ? difference(pos, drag.start) : zero;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
@@ -126,7 +129,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   const originalFill = board.nodes.find(node => node.id === selected)?.fill;
   const edge = board.edges.find((e) => e.id === selected);
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
-  const formatTarget = active?.assetId ? undefined : active ?? edge;
+  const formatTarget = active?.assetId || active?.type === "link" ? undefined : active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
       const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
@@ -219,7 +222,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     else commit(...edits);
     choose();
     select(node.id);
-    edit(node.id);
+    if (node.type !== "link") edit(node.id);
     reveal(node);
   }
 
@@ -340,8 +343,8 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
       { label: "Export graph JSON", icon: FileJson, run: () => downloadGraph(active.id) },
       { ...deleteItem, label: "Remove section, keep contents" },
     ]} />;
-    if (active) return <ContextMenu at={at} label="Shape actions" close={closeContext} actions={[
-      editLabel,
+    if (active) return <ContextMenu at={at} label={active.type === "link" ? "Link actions" : "Shape actions"} close={closeContext} actions={[
+      ...(active.type === "link" ? [] : [editLabel]),
       { label: "Connect right", icon: Waypoints, shortcut: /Mac/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       deleteItem,
@@ -366,7 +369,19 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
     function paste(event: ClipboardEvent) {
       if (event.defaultPrevented || editing || drag || help || (event.target instanceof HTMLElement &&
           (event.target.isContentEditable || event.target.closest("input, textarea, select, [role=textbox]")))) return;
-      const file = Array.from(event.clipboardData?.files ?? []).find(item => item.type.startsWith("image/"));
+      const data = event.clipboardData;
+      if (!data) return;
+      // A copied image may include its source as text. Files take precedence.
+      if (!data.files.length) {
+        if (context || share || (event.target !== el && !(event.target instanceof Element && event.target.matches(".shape, .hit")))) return;
+        const url = website(data.getData("text/plain"));
+        if (!url) return;
+        event.preventDefault();
+        const node = makeNode("link", local(pointer.current ?? center(), cam), 280, 68);
+        add({ ...node, label: url.href });
+        return;
+      }
+      const file = Array.from(data.files).find(item => item.type.startsWith("image/"));
       if (!file) return;
       event.preventDefault();
       void pasteImage(file, local(center(), cam), cam.zoom).then(node => {
@@ -410,6 +425,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         e.preventDefault();
         if (e.repeat || drag || active?.assetId) return;
         if (mod && active && active.type !== "section") extend(active, "right");
+        else if (!mod && active?.type === "link") el.querySelector<HTMLButtonElement>(".selected .link-source button")?.focus();
         else if (!mod && selected) edit(selected);
         else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           placeShape(tool, local(center(), cam));
@@ -509,6 +525,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
   }
 
   function move(e: Pointer) {
+    pointer.current = point(e);
     if (!drag) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
@@ -610,6 +627,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
+        onPointerLeave={() => { pointer.current = null; }}
         onPointerUp={finish}
         onPointerCancel={() => setDrag(undefined)}
         onDoubleClick={(e) => {
@@ -684,9 +702,9 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
             return <div
               key={node.id}
               data-item={node.id}
-              role={review ? "img" : "button"}
+              role={node.type === "link" ? "group" : review ? "img" : "button"}
               tabIndex={review ? undefined : 0}
-              aria-label={node.type === "section" ? `Section: ${node.label}` : node.label || "Empty " + node.type}
+              aria-label={section ? `Section: ${node.label}` : node.type === "link" ? new URL(node.label).host : node.label || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
@@ -707,7 +725,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               onPointerDown={review ? undefined : (e) => begin(e, node)}
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
-                if (!node.assetId) edit(node.id);
+                if (!node.assetId && node.type !== "link") edit(node.id);
               }}
             >
               {node.assetId ? <>
@@ -716,6 +734,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                 {selected === node.id && corners.map(corner => <span key={corner}
                   className={"image-corner " + corner} onPointerDown={event => begin(event, node, undefined, corner)} />)}
               </> : <>
+              {node.type === "link" ? <LinkCard node={node} onError={doc.setError} /> : <>
               <svg
                 width="100%"
                 height="100%"
@@ -752,6 +771,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
               >
                 {label(node) || (node.type === "section" && "Section")}
               </div>
+              </>}
               {selected === node.id && !picker && (
                 <>
                   {node.type !== "section" && sides.map((side) => (
@@ -772,7 +792,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
                       <Plus width={13} height={13} />
                     </button>
                   ))}
-                  <span className="resize" onPointerDown={(e) => begin(e, node, undefined, "se")} />
+                  {node.type !== "link" && <span className="resize" onPointerDown={(e) => begin(e, node, undefined, "se")} />}
                 </>
               )}
               </>}
@@ -935,8 +955,18 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           onFormat={formatLabel}
         />
       )}
-      {active && !active.assetId && !editing && !drag && !picker && (
-        <div className="surface colors" ref={fillPosition}>
+      {active && !active.assetId && !editing && (!drag || active.type === "link") && !picker && (
+        <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
+          ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
+          {active.type === "link" ? (
+            <LinkActions key={JSON.stringify([board.id, active.id, active.label])} node={active} remove={remove}
+              apply={patch => {
+                const current = doc.current;
+                const node = current.nodes.find(item => item.id === active.id);
+                if (current.id !== board.id || node?.type !== "link" || node.label !== active.label) return;
+                commit(...resizeEdits(current, node, { width: node.width, ...patch }));
+              }} />
+          ) : <>
           {colors.map((fill) => (
             <Button
               variant="ghost"
@@ -959,6 +989,7 @@ export function Editor({ review, section, compact = false }: { review?: Board; s
           <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
             <Trash2 />
           </Button>
+          </>}
         </div>
       )}
       {active?.assetId && !drag && !picker && (
