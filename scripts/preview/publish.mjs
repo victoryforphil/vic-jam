@@ -24,7 +24,7 @@ export function previewLinks(result, target, subdomain) {
     return url.hostname;
   }
   if (result.preview.urls.length !== 1 || result.deployment.urls.length !== 1 ||
-      host(result.preview.urls[0]) !== stable || host(exact) === stable) {
+      host(result.preview.urls[0]) !== stable || !/^[a-f0-9]{8}$/.test(host(exact).slice(0, -suffix.length))) {
     throw new Error("Expected one stable and one deployment URL");
   }
   return { latest: "https://" + stable, exact: "https://" + host(exact) };
@@ -128,7 +128,7 @@ async function publish() {
   await Promise.all([requireAccess(links.latest), requireAccess(links.exact)]);
   if (resolveTarget(event) !== target) return;
   report(target, "### Vic Jam preview\n\n[Latest](" + links.latest + ") · [Tested commit " +
-    sha.slice(0, 12) + "](" + links.exact + ")\n\nUse synthetic data. This build stores boards locally.");
+    sha.slice(0, 12) + "](" + links.exact + ")\n\nStatic web preview. Use synthetic data and save portable copies before closing the PR.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await publish();

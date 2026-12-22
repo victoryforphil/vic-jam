@@ -12,9 +12,13 @@ export function validateSite(root) {
   let hasScript = false;
   let hasIndex = false;
   if (!lstatSync(root).isDirectory()) throw new Error("Missing site directory");
-  for (const name of readdirSync(root, { recursive: true })) {
+  const names = readdirSync(root);
+  for (const name of names) {
     const info = lstatSync(join(root, name));
-    if (name === "assets" && info.isDirectory()) continue;
+    if (name === "assets" && info.isDirectory()) {
+      for (const child of readdirSync(join(root, name))) names.push("assets/" + child);
+      continue;
+    }
     if (!info.isFile() || (name !== "index.html" && !asset.test(name))) {
       throw new Error("Unexpected preview file or directory");
     }

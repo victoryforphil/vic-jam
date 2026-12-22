@@ -34,3 +34,7 @@ A successful upload must challenge signed-out visitors at both the stable and co
 ## Current status
 
 This is a static-asset review path. It deliberately omits untrusted Worker code, server bindings and deployment of Tauri binaries. Cloudflare [Worker Previews](https://developers.cloudflare.com/workers/previews/) use a stable name and a unique deployment address. Browser-local drafts follow the origin. Save a portable copy before moving between previews or closing a PR.
+
+[First artifact build](https://github.com/victoryforphil/vic-jam/actions/runs/50951445426) on 2026-12-21 passed app tests, the production build, preview lifecycle tests, file checks and upload. Its downloaded artifact was deployed to an isolated PR preview. Both review addresses redirected signed-out requests to Access.
+
+![Credential-free GitHub Actions build and upload checks](../verification/preview-ci.jpg)

@@ -62,7 +62,7 @@ test("cleanup retries transient errors, accepts absent previews and protects mai
 
 test("only the configured Worker and verified Access challenge are accepted", async () => {
   const latest = "https://pr-123-vic-jam-preview.example.workers.dev";
-  const exact = "https://123abc-vic-jam-preview.example.workers.dev";
+  const exact = "https://123abc45-vic-jam-preview.example.workers.dev";
   const response = { preview: { name: "pr-123", urls: [latest] }, deployment: { urls: [exact] } };
   assert.deepEqual(previewLinks(response, "pr-123", "example"), { latest, exact });
   assert.throws(() => previewLinks(response, "pr-123", "unrelated"));
