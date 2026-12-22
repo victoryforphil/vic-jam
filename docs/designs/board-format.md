@@ -1,0 +1,61 @@
+---
+title: Portable board format
+tags: [board, json, agents]
+status: active
+---
+# Portable board format
+
+## Context
+
+The desktop app, browser, and future agents need one editable graph. A file contains the full board at a revision. The viewer supplies its own camera, zoom, selection, cursors, and undo history. The [TypeScript model](../../app/src/board/model.ts) has no editor or storage dependency.
+
+## Architecture
+
+Version 1 uses UTF-8 JSON. This complete synthetic example is equivalent to the round-trip fixture in the [model tests](../../app/src/board/model.test.ts).
+
+```json
+{
+  "formatVersion": 1,
+  "id": "request-path",
+  "title": "RFC",
+  "revision": 1,
+  "nodes": [
+    { "id": "gateway", "type": "box", "x": -64, "y": 50, "width": 120, "height": 90, "label": "Gateway" },
+    { "id": "worker", "type": "box", "x": 180, "y": 50, "width": 120, "height": 90, "label": "Worker", "fill": "#d8f6ef" }
+  ],
+  "edges": [
+    { "id": "post", "from": "gateway", "to": "worker", "fromSide": "right", "toSide": "left", "route": "bent", "label": "POST" }
+  ]
+}
+```
+
+- Board IDs are stable nonblank strings. Node and edge IDs share one namespace within the board. Array order survives save and reopen.
+- Coordinates are finite, absolute board units measured from each object's top left. Width and height must be positive. A node can be a `box`, `diamond`, `ellipse` or `section`. Optional fields are a `fill` color string and a `parentId` naming an existing section. Section ancestry must be acyclic.
+- Each directed edge names two distinct existing nodes. Both anchors use `top`, `right`, `bottom` or `left`. The route is `straight` or `bent`. Derive the path from current bounds so edits keep endpoints attached. Multi-node feedback paths are valid.
+- Labels and title are plain text. Treat imported text and fill values as untrusted when rendering or exporting. Preserve Unicode, whitespace and empty labels.
+
+## Interfaces
+
+Call `validateBoard(JSON.parse(source))` before changing the active document. The result is a normalized, independent object. Report errors and retain the current board on failure. Unknown versions or fields fail explicitly to avoid losing content during a save. Generate new boards with `createBoard(title?, id?)`.
+
+An agent can read the document, locate an edge by endpoint ID, and propose one conditional batch. Given the fixture above, this batch moves Worker and updates the label on its incoming arrow.
+
+```json
+{
+  "baseRevision": 1,
+  "edits": [
+    { "type": "move", "id": "worker", "x": 200, "y": 120 },
+    { "type": "label", "id": "post", "label": "POST /jobs" }
+  ]
+}
+```
+
+Use `applyBatch(board, batch)` in a trusted caller. The typed edit union also supports `create` with a node, `connect` with an edge, `updateNode` and `updateEdge` with an ID and patch, `title` with a string, and `delete` with an ID. Deleting a node removes its incident edges. Deleting a section promotes its direct children to the enclosing section or root. Move a section and its descendants with one absolute move per affected node in one batch.
+
+## Trade-offs
+
+Every successful batch advances the nonnegative safe integer revision once. The caller keeps the old document until the entire batch passes. A stale retry fails without adding duplicates. Read the latest revision before deciding whether to reapply intent. `undoBatch(current, previous)` restores a trusted immediate predecessor as a new revision, leaving stale writes invalid. For example, grouping a new node and arrow into one batch makes them one undo step.
+
+## Current status
+
+Version 1 validates documents and applies typed local edits. Storage and user interface work are separate. Any future network or MCP adapter must authorize the board and validate incoming commands before calling the model. The service must compare revisions and persist atomically. No public agent endpoint is introduced here.
