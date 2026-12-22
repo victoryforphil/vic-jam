@@ -50,3 +50,7 @@ As the app evolves, pass reusable controls and missing behavior to the dedicated
 
 - [Visual picker](verification/color-dialog.png) in [custom-fill.tsx](../app/src/board/custom-fill.tsx) relates to [Instrument UI #40](https://github.com/victoryforphil/instrument-ui/issues/40). Keep preview and one-step commit separate.
 - [Compact layout #55](https://github.com/victoryforphil/vic-jam/issues/55) uses the released toolbar appearance and popover as its integration target. Active tool and expanded options are independent.
+
+### 2026-12-21 · F12 dark sections
+
+For [nested sections #14](https://github.com/victoryforphil/vic-jam/issues/14), use a subtle lighter gray over the dark canvas by default. Keep the grid and crossing connectors visible through overlapping sections. Titles, boundaries and selection should remain distinct three levels deep without washing out the background or requiring a shade adjustment.

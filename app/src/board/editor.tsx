@@ -64,7 +64,7 @@ const tools = [
   ["diamond", Diamond, "Decision", "D"],
   ["bent", Workflow, "Bent connector", "X"],
   ["straight", ArrowUpRight, "Straight connector", "L"],
-  ["section", Frame, "Section", "⇧S"],
+  ["section", Frame, "Section", "Shift+S"],
 ] as const;
 type Tool = (typeof tools)[number][0];
 type Shape = "box" | "diamond" | "ellipse";
@@ -378,10 +378,10 @@ export function Editor({ review }: { review?: Board }) {
       }
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
-        if (e.repeat || drag || active?.assetId) return;
-        if (mod && active) extend(active, "right");
+        if (e.repeat || drag) return;
+        if (mod && active && active.type !== "section") extend(active, "right");
         else if (!mod && selected) edit(selected);
-        else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond"))
+        else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section"))
           add(makeNode(tool, local(center(), cam)));
         return;
       }
@@ -398,7 +398,14 @@ export function Editor({ review }: { review?: Board }) {
       }
       if (e.shiftKey) {
         if (e.code === "Digit1" || k === "!") fit();
-        if ((e.code === "Digit2" || k === "@") && active) fit({ ...board, nodes: [active] });
+        if ((e.code === "Digit2" || k === "@") && active) {
+          if (active.type === "section") fitSection();
+          else fit({ ...board, nodes: [active] });
+        }
+        if (k === "s") {
+          e.preventDefault();
+          if (!e.repeat) choose("section");
+        }
         return;
       }
       if (k === " ") {
@@ -488,8 +495,7 @@ export function Editor({ review }: { review?: Board }) {
             Math.max(64, Math.abs(x)),
             Math.max(44, Math.abs(y)),
           )
-        : drag.shape === "section" ? makeNode("section", end, 400, 260) : makeNode(drag.shape, end);
-      if (node.type === "section") node.label = "Section";
+        : makeNode(drag.shape, end);
       add(node);
     }
     if (drag.kind === "connect") {
@@ -637,7 +643,8 @@ export function Editor({ review }: { review?: Board }) {
             )}
           </svg>
           {nodes.map((node) => {
-            const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : "#fff";
+            const section = node.type === "section";
+            const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             return <div
               key={node.id}
               data-item={node.id}
@@ -674,7 +681,8 @@ export function Editor({ review }: { review?: Board }) {
                 height="100%"
                 className="outline"
                 viewBox={"0 0 " + node.width + " " + node.height}
-                fill={fill}
+                fill={fill ?? (section ? "var(--ink)" : "#fff")}
+                fillOpacity={section ? 0.05 / (1 + depths.get(node.id)! * 0.5) : undefined}
               >
                 {node.type === "ellipse" ? (
                   <ellipse cx="50%" cy="50%" rx="50%" ry="50%" />
@@ -697,8 +705,8 @@ export function Editor({ review }: { review?: Board }) {
               </svg>
               <div
                 className="caption"
-                style={{ color: readableInk(node.fill), fontSize: node.fontSize,
-                  background: node.type === "section" ? fill : undefined }}
+                style={{ color: section && !fill ? undefined : readableInk(fill), fontSize: node.fontSize,
+                  background: section ? fill : undefined }}
                 data-typeface={node.typeface}
                 data-format={node.marks?.join(" ")}
               >
@@ -885,7 +893,8 @@ export function Editor({ review }: { review?: Board }) {
               aria-label={"Fill " + fill}
               key={fill}
               style={{ background: fill }}
-              onClick={() => commit({ type: "updateNode", id: active.id, patch: { fill } })}
+              onClick={() => commit({ type: "updateNode", id: active.id,
+                patch: { fill: active.type === "section" && fill === "#ffffff" ? undefined : fill } })}
             >
               {fill === (active.fill ?? "#ffffff").toLowerCase() && <Check size={12} />}
             </Button>
@@ -985,7 +994,7 @@ export function Editor({ review }: { review?: Board }) {
             onClick={() => choose(id)}
           >
             <Icon />
-            <small aria-hidden="true">{key}</small>
+            <small aria-hidden="true">{key.replace("Shift+", "⇧")}</small>
           </Button>
         ))}
       </Toolbar>
