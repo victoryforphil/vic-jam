@@ -20,7 +20,8 @@ test("a beat carries only a window and what it is doing", () => {
 
 test("a response keeps valid peers, and drops anything it doesn't know", () => {
   assert.deepEqual(readPresence({ revision: 3, self: { color: 0, email: "x" }, peers: [{ ...peer, email: "x" }, { ...peer, kind: "phone" }, { ...peer, color: 99 }, null] }),
-    { revision: 3, self: { color: 0 }, peers: [peer] });
+    { revision: 3, comments: 0, self: { color: 0 }, peers: [peer] });
+  assert.equal(readPresence({ revision: 3, comments: 7, peers: [] }).comments, 7);
   assert.throws(() => readPresence({ peers: [] }));
 });
 

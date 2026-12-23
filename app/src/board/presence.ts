@@ -17,7 +17,8 @@ export type Beat = Here & { client: string; kind: ClientKind; name: string; leav
 export type Peer = Here & Seat & Attribution & { id: string; kind: ClientKind };
 /** `self` is missing only if the room is too full to list this window. */
 export type Company = { self?: Seat; peers: Peer[] };
-export type Presence = Company & { revision: number };
+/** `comments` is the newest version of the board's conversations, or 0. */
+export type Presence = Company & { revision: number; comments: number };
 
 export const maxBeatBytes = 2048;
 export const presenceLimit = 32;
@@ -61,9 +62,9 @@ export function readBeat(input: unknown): Beat | undefined {
 }
 
 export function readPresence(input: unknown): Presence {
-  const { revision, peers, self } = record(input) ?? {};
+  const { revision, comments, peers, self } = record(input) ?? {};
   if (!Number.isSafeInteger(revision) || !Array.isArray(peers)) throw new Error("Invalid presence response.");
-  return { revision: revision as number, self: readSeat(self), peers: peers.slice(0, presenceLimit).flatMap(item => {
+  return { revision: revision as number, comments: Number.isSafeInteger(comments) ? comments as number : 0, self: readSeat(self), peers: peers.slice(0, presenceLimit).flatMap(item => {
     const value = record(item), here = value && readHere(value), seat = readSeat(item), name = cleanName(value?.name);
     if (!value || !here || !seat || !name || typeof value.id !== "string" || !isKind(value.kind)) return [];
     return [{ id: value.id, kind: value.kind, name, mine: value.mine === true, ...seat, ...here }];

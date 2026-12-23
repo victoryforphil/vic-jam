@@ -59,6 +59,23 @@ The web editor journals unsynced snapshots and the exact revision/request ID for
 
 Regular beats keep a room active while a board is open, which counts toward Durable Object duration.
 
+### Discuss a drawing
+
+[Issue #245](https://github.com/victoryforphil/vic-jam/issues/245) adds pinned conversations to cloud drawings. Comments live beside the drawing in the same room and never inside it. A comment does not change the document, its revision, undo, recovery drafts, exports or review links.
+
+- **Route.** `POST /api/boards/:id/comments` uses the same verified identity as `/edit`. It needs an `Origin` equal to the site, also for reads, and a JSON body of at most 16 KiB. Private boards, viewer links and local drafts have no comments.
+- **Operations.** `read`, `start`, `reply`, `resolve` and `reopen`. Each one names `since`, the last version that this client has. The answer is only what changed after it, in pages of 200.
+- **News.** Each presence answer carries the newest comment version. A client asks for comments only if that number is higher than its own. A drawing without comments causes no extra requests. Failures wait up to 30 seconds and never block a save.
+- **Authors.** The room stores the verified digest and gives each account a small number on that board. Answers contain the number, the display name and `mine`. They never contain the digest or an email address. Two accounts with one name appear as **Name** and **Name (2)**.
+- **Retries.** The client chooses the IDs. A repeated request with the same IDs and words adds nothing. The same IDs with other words, or from another account, get `409`.
+- **Pins.** A pin stores its item and a relative place on that item, so it follows a move or a resize. If a save removes the item, the room records the last place and the pin waits there. If the item returns, the pin returns to it.
+
+A comment has at most 2,000 characters, a conversation 200 comments and a drawing 500 conversations. Deleting the drawing deletes its comments.
+
+**Limits.** You cannot edit or delete a comment, drag a pin or mention a person. Connectors do not hold pins. Pins at one place overlap. Words that are not posted stay only until the page closes. Read marks belong to one browser profile, and the desktop app forgets them when it closes. Reviewer roles stay in [#12](https://github.com/victoryforphil/vic-jam/issues/12).
+
+After you build the app, `npm --prefix app run test:comments` runs two synthetic accounts and a synthetic desktop against a local Worker.
+
 ### My documents
 
 [Issue #176](https://github.com/victoryforphil/vic-jam/issues/176) adds a per-person library of link boards so a fresh browser or machine finds its cloud boards without a copied URL. **File → My documents** lists **Cloud documents** and, separately, **On this device** (local drafts and unsynced recovery drafts). The decision record is in [Human Requests](../human-requests.md#my-documents-identity-decision-176).
@@ -117,7 +134,7 @@ The browser checks `GET /api/desktop-session` at pairing and before each relayed
 
 [Issue #238](https://github.com/victoryforphil/vic-jam/issues/238) uses the same pairing for **My documents** and cloud drawings:
 
-- **Allowlist.** `app/src/board/desktop-request.ts` lists each method, path and body limit: the library, link board reads and saves, images and `POST /api/boards/:id/presence`. Permanent deletion and library import are not on the list. The desktop cannot send a header, an address or a grant with these routes.
+- **Allowlist.** `app/src/board/desktop-request.ts` lists each method, path and body limit: the library, link board reads and saves, images, `POST /api/boards/:id/presence` and `POST /api/boards/:id/comments`. Permanent deletion and library import are not on the list. The desktop cannot send a header, an address or a grant with these routes.
 - **Account.** `GET /api/desktop-session` returns an opaque account ID in `X-Vic-Jam-Account`. The page keeps the ID from pairing and sends it with each cloud request. The Worker answers `401` before it runs a route if the browser is now another account. The header can only refuse a request. It never gives access.
 - **Concurrent requests.** Each relayed request has an ID, so a large image does not delay autosave or presence. At most 8 requests run at a time and 64 wait. A session ends after 45 seconds without an answer.
 - **Lost network or lost session.** A network failure returns status `0` and keeps the session. An Access redirect, a `401` or a page that is not JSON ends it. The editor keeps edits on this computer in both cases.

@@ -115,6 +115,14 @@ test("a paired desktop edits the account's own cloud drawings, and only as that 
   const there = await (await web("POST", `/api/boards/${id}/presence`, beat("web"))).json();
   assert.ok(there.peers.some((peer: { kind: string; mine: boolean }) => peer.kind === "desktop" && peer.mine));
 
+  // A comment from the desktop reaches the web, and the answer comes back.
+  const thread = crypto.randomUUID(), say = { thread, name: "Bodie" };
+  await access.boards.edit.comments(id, { op: "start", since: 0, ...say, id: crypto.randomUUID(), body: "From the desktop", at: { x: 0, y: 0 } });
+  assert.equal((await web("POST", `/api/boards/${id}/comments`, { op: "reply", since: 0, ...say, id: crypto.randomUUID(), body: "From the web" })).status, 200);
+  assert.equal((await access.boards.edit.presence(id, beat("desktop"))).comments, 2);
+  const talk = await access.boards.edit.comments(id, { op: "read", since: 1 });
+  assert.deepEqual(talk.comments.map(({ body, mine }) => [body, mine]), [["From the web", true]]);
+
   // The rename moved the drawing on, so this edit conflicts and stays recoverable.
   stage("Conflicting edit");
   await until(() => sync.snapshot().status === "Conflict");

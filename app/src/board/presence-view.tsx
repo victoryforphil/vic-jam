@@ -13,7 +13,7 @@ import "./presence.css";
 const self: ClientKind = isTauri() ? "desktop" : "web";
 const icons = { web: Globe, desktop: Monitor };
 // White text reads on every one of these.
-const colors = ["#7655e4", "#0b7a66", "#b4480f", "#1d6fb8", "#a83279", "#5b6b12", "#8a5a00", "#b3263a"];
+export const colors = ["#7655e4", "#0b7a66", "#b4480f", "#1d6fb8", "#a83279", "#5b6b12", "#8a5a00", "#b3263a"];
 
 type PresenceStore = { subscribe: (listener: () => void) => () => void; company: () => Company };
 
@@ -85,6 +85,8 @@ const controls = new Set(["button", "checkbox", "color", "radio", "range"]);
 function typingHere() {
   const field = document.activeElement;
   if (!document.hasFocus() || !(field instanceof HTMLElement)) return false;
+  // A comment isn't part of the drawing, so writing one holds nothing back.
+  if (field.closest("[data-comments]")) return false;
   return field.isContentEditable || field instanceof HTMLTextAreaElement && !field.readOnly ||
     field instanceof HTMLInputElement && !field.readOnly && !controls.has(field.type);
 }
@@ -101,7 +103,7 @@ function Avatar({ seat, kind, name, away }: { seat?: Seat; kind: ClientKind; nam
 }
 
 /** Your own name, saved on Enter or on leaving the field. Escape puts the old one back. */
-function NameField() {
+export function NameField() {
   const name = useDisplayName();
   const [draft, setDraft] = useState(name);
   useEffect(() => { setDraft(name); }, [name]);

@@ -1,0 +1,102 @@
+/* A filebar button that stays quiet: a number once there are open threads, and a dot for something new. */
+.jam .comments-button {
+  position:relative; display:flex; flex:none; align-items:center; gap:4px; height:32px; min-width:32px; justify-content:center; margin:0; padding:0 7px;
+  border:0; border-radius:6px; color:var(--iu-text-1); background:none; font:500 12px var(--iu-font-ui); font-variant-numeric:tabular-nums; cursor:pointer;
+}
+.jam .comments-button:is(:hover, :has(+ :popover-open)) { background:var(--iu-surface-selected) }
+.comments-button i, .comment-pin i, .comments-list li i { width:8px; height:8px; border-radius:50%; background:#d6336c }
+.comments-button i { position:absolute; left:19px; top:5px; box-shadow:0 0 0 2px var(--iu-surface-chrome) }
+.jam .filebar .comments-button + .comments-list + .presence { margin-left:0 }
+
+.comment-avatar {
+  display:grid; flex:none; place-items:center; width:26px; height:26px; border-radius:50%; color:white; background:var(--peer, #5a6472); font:600 11px/1 var(--iu-font-label);
+}
+
+/* Pins sit above shapes and below selection handles and tools. Only an idle board lets them take a press. */
+.comment-pins { position:absolute; inset:0; isolation:isolate; pointer-events:none }
+.jam .comment-pin {
+  position:absolute; display:block; width:32px; height:32px; margin:0; padding:3px; border:0; border-radius:50% 50% 50% 3px; transform:translateY(-100%); transform-origin:0 100%;
+  color:white; background:var(--iu-surface-chrome); box-shadow:0 0 0 1px #0002,0 2px 7px #0004; cursor:pointer;
+}
+.comment-pins[data-idle] button.comment-pin { pointer-events:auto }
+.comment-pin > span { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--peer, #5a6472); font:600 11px/1 var(--iu-font-label) }
+.comment-pin small {
+  position:absolute; right:-5px; bottom:-3px; min-width:16px; padding:0 4px; border-radius:8px; color:var(--iu-text-1); background:var(--iu-surface-chrome);
+  box-shadow:0 0 0 1px var(--jam-divider); font:600 10px/16px var(--iu-font-label); text-align:center;
+}
+.comment-pin i { position:absolute; right:-1px; top:-1px; width:10px; height:10px; box-shadow:0 0 0 2px var(--iu-surface-chrome) }
+.jam .comment-pin:is(:hover, :focus-visible, [aria-expanded=true], [data-draft]) { z-index:1 }
+.jam .comment-pin:is([aria-expanded=true], [data-draft], :focus-visible) { outline:2px solid var(--accent); outline-offset:1px }
+.jam .comment-pin[data-draft] > span { background:var(--accent); color:var(--paper) }
+.jam .comment-pin[data-lost] { box-shadow:none; outline:1.5px dashed var(--muted-ink); outline-offset:0 }
+.jam .comment-pin[data-lost] > span { filter:grayscale(.65) }
+.jam .comment-pin[data-resolved] > span { background:#2f7d4f }
+.jam .canvas[data-commenting], .jam .canvas[data-commenting] * { cursor:crosshair !important }
+
+.jam .surface.comment-card {
+  z-index:9; display:flex; flex-direction:column; align-items:stretch; gap:0; width:300px; padding:0; border-radius:12px; line-height:1.4; user-select:text; outline:none;
+}
+.comment-card header { display:flex; align-items:center; gap:1px; padding:5px 5px 2px 13px }
+.comment-place { display:flex; flex:1; align-items:center; gap:5px; min-width:0; overflow:hidden; color:var(--iu-text-2); font-size:12px; white-space:nowrap; text-overflow:ellipsis }
+.comment-place svg { flex:none; width:13px; height:13px }
+.jam .comment-card header .iu-button { width:28px; min-width:28px; height:28px; padding:0 }
+.comment-card ol { max-height:min(300px,calc(100dvh - 300px)); margin:0; padding:4px 13px 2px; overflow:auto; overscroll-behavior:contain; list-style:none; scrollbar-width:thin }
+.comment-card ol:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; border-radius:6px }
+.comment-card li { display:flex; gap:9px; padding-bottom:11px }
+.comment-card li > div { flex:1; min-width:0 }
+.comment-card strong, .comments-list strong { font-size:13px; font-weight:600 }
+.comment-card time, .comments-list time { color:var(--iu-text-2); font-size:12px }
+.comment-card li p { margin:1px 0 0; font-size:13.5px; white-space:pre-wrap; overflow-wrap:anywhere }
+.comment-composer { padding:4px 9px 9px }
+.comment-composer > div { display:flex; align-items:flex-end; gap:4px; padding:3px; border:1px solid var(--iu-line-control); border-radius:9px }
+.comment-composer > div:focus-within { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.comment-composer textarea {
+  flex:1; min-width:0; min-height:28px; max-height:160px; padding:4px 7px; border:0; outline:none; resize:none; background:none; font-size:13.5px; line-height:20px; user-select:text;
+}
+.comment-composer textarea::placeholder { color:var(--iu-text-2); opacity:1 }
+.jam .comment-composer .iu-button { width:28px; min-width:28px; height:28px; padding:0; border-radius:7px }
+.comment-composer small { display:block; padding:4px 4px 0; color:var(--iu-text-2); font-size:11px }
+.comment-composer small[data-over], .comment-card [role=alert] { color:var(--iu-state-warning) }
+.comment-card [role=alert] { margin:6px 4px 0; font-size:12px }
+.comment-card > [role=alert] { margin:0; padding:0 13px 10px }
+.comment-card footer { display:flex; align-items:center; gap:7px; padding:6px 6px 6px 13px; border-top:1px solid var(--jam-divider); font-size:12px }
+.comment-card footer > svg { flex:none; width:16px; height:16px; color:#2f8f57 }
+.comment-card footer > span { flex:1; min-width:0; overflow-wrap:anywhere }
+
+.jam .comments-list {
+  position:fixed; inset:auto; margin:0; padding:6px; width:320px; max-height:min(480px,calc(100dvh - 160px)); overflow:auto; overscroll-behavior:contain; line-height:1.4;
+  border:1px solid var(--jam-divider); border-radius:12px; color:var(--iu-text-1); background:var(--iu-surface-chrome); box-shadow:0 2px 4px #1112,0 6px 18px #1112;
+}
+.comments-list header { display:flex; align-items:center; justify-content:space-between; min-height:32px; padding-left:8px }
+.comments-list header [role=group] { display:flex; gap:2px; margin-left:-4px }
+.comments-list header [role=group] button { padding:4px 8px; border:0; border-radius:6px; color:var(--iu-text-2); background:none; font-size:12px; cursor:pointer }
+.comments-list header [aria-pressed=true] { color:var(--iu-text-1); background:var(--iu-surface-selected); font-weight:600 }
+.comments-list ul { margin:2px 0; padding:0; list-style:none }
+.comments-list li > button { display:flex; gap:9px; width:100%; padding:7px 8px; border:0; border-radius:8px; background:none; text-align:left; cursor:pointer }
+.comments-list li > button:hover { background:var(--iu-surface-selected) }
+.comments-list li > button > span:last-child { flex:1; min-width:0 }
+.comments-list li > button > span > span:first-child { display:flex; align-items:baseline; gap:6px }
+.comments-list li strong { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.comments-list time { flex:none }
+.comments-list li i { flex:none; align-self:center; margin-left:auto }
+.comment-snippet { display:-webkit-box; overflow:hidden; font-size:13px; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2 }
+.comments-list small { color:var(--iu-text-2); font-size:12px }
+.comments-list > p { margin:4px 8px 10px; color:var(--iu-text-2); font-size:13px }
+.comments-list > p button { padding:0; border:0; color:var(--accent); background:none; text-decoration:underline; cursor:pointer }
+.jam .comments-list kbd { color:var(--iu-text-1); background:var(--iu-surface-selected); border-color:var(--jam-divider) }
+.comments-list details { margin-top:4px; padding:7px 8px 3px; border-top:1px solid var(--jam-divider); font-size:12px }
+.comments-list summary { color:var(--iu-text-2); cursor:pointer }
+.comments-list .presence-name { margin:0; padding:7px 0 3px; border:0 }
+
+@media(prefers-reduced-motion:no-preference) {
+  .comment-pins[data-idle] button.comment-pin { transition:transform .12s ease }
+  .comment-pins[data-idle] button.comment-pin:hover { transform:translateY(-100%) scale(1.08) }
+}
+@media(max-width:560px) {
+  .jam .surface.comment-card { inset:auto 8px 8px; width:auto }
+  .comment-card ol { max-height:32dvh }
+  .comment-composer textarea { font-size:16px }
+  .jam .comments-button { min-width:36px; height:44px; padding:0 5px }
+  .comments-button i { top:11px }
+  .jam[data-layout="compact"] .filebar:has(.presence) .comments-button { min-width:30px }
+}

@@ -2,6 +2,7 @@
 
 import { createBoard, validateBoard } from "./model.ts";
 import type { Board } from "./model.ts";
+import { readDelta, type CommentRequest, type Delta } from "./comments.ts";
 import { readPresence, type Beat, type Presence } from "./presence.ts";
 
 export function newOwnerToken(): string {
@@ -103,6 +104,14 @@ export function boardService(
         const response = await send("POST", id, undefined, beat, "/presence", signal);
         if (!response.ok) throw new BoardServiceError(response.status, "Presence unavailable.");
         return readPresence(await response.json());
+      },
+      // One conversation step, or a plain read. Either way the answer is what changed since the version in the request.
+      async comments(id: string, request: CommentRequest, signal?: AbortSignal): Promise<Delta> {
+        const response = await send("POST", id, undefined, request, "/comments", signal);
+        let result;
+        try { result = await response.json(); } catch { throw new BoardServiceError(response.status, "Comments unavailable."); }
+        if (!response.ok) throw new BoardServiceError(response.status, result?.error ?? "Comments unavailable.");
+        return readDelta(result);
       },
       // Permanent. The Worker deletes only for the verified creator. 410 means it was already deleted, which is the
       // outcome the caller wanted, so a retry after a lost response succeeds.

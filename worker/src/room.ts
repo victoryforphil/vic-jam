@@ -4,6 +4,8 @@ import { matchesGrant } from "./auth.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
 import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.ts";
 import type { Beat } from "../../app/src/board/presence.ts";
+import type { CommentRequest } from "../../app/src/board/comments.ts";
+import { Discussions } from "./comments.ts";
 import { Roster } from "./presence.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
@@ -25,6 +27,7 @@ const conflict = { status: 409, error: "The saved board changed. Reopen it befor
 
 export class BoardRoom extends DurableObject {
   private roster = new Roster();
+  private discussions = new Discussions(this.ctx.storage);
 
   // Rooms created before libraries have no stamp. A missing time means unknown, never "now".
   private stamp() {
@@ -122,15 +125,30 @@ export class BoardRoom extends DurableObject {
     return { status: 200, board: storedBoard(current) };
   }
 
-  // Who else has this link board open, and which revision is saved. It never reads the document and stores nothing.
+  // Owner and revision, for routes that never need the document.
+  private header() {
+    const sql = this.ctx.storage.sql;
+    return sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length
+      ? sql.exec<{ owner: string; revision: number }>("SELECT owner, revision FROM board WHERE id = 1").toArray()[0] : undefined;
+  }
+
+  // Who else has this link board open, which revision is saved and which comments are newest. It stores nothing.
   presence(access: EditorAccess, beat: Beat) {
     if (this.deleted()) return gone;
-    const sql = this.ctx.storage.sql;
-    const current = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length
-      ? sql.exec<{ owner: string; revision: number }>("SELECT owner, revision FROM board WHERE id = 1").toArray()[0] : undefined;
+    const current = this.header();
     if (!current) return { status: 404, error: "Board not found." };
     if (typeof access === "string" || !canEdit(current.owner, access)) return denied;
-    return { status: 200, revision: current.revision, ...this.roster.beat(access.identity, beat, Date.now()) };
+    return { status: 200, revision: current.revision, comments: this.discussions.version(),
+      ...this.roster.beat(access.identity, beat, Date.now()) };
+  }
+
+  // Whoever can edit a link board can discuss it. A comment never changes the board, its revision or its edit time.
+  comments(access: EditorAccess, request: CommentRequest) {
+    if (this.deleted()) return gone;
+    const current = this.header();
+    if (!current) return { status: 404, error: "Board not found." };
+    if (typeof access === "string" || !canEdit(current.owner, access)) return denied;
+    return this.discussions.handle(access.identity, request, Date.now());
   }
 
   // A separate table works for rooms created before review links existed.
@@ -303,6 +321,8 @@ export class BoardRoom extends DurableObject {
       sql.exec("INSERT INTO receipts VALUES (?, ?, ?)", requestId, fingerprint, board.revision);
       sql.exec("DELETE FROM receipts WHERE id IN (SELECT id FROM receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");
     });
+    // The save is done. A problem with the comments must not turn it into a failure.
+    try { this.discussions.follow(() => JSON.parse(current.document), board); } catch { /* Pins keep their older place. */ }
     return { status: 200, board };
   }
 }

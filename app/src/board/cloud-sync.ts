@@ -1,11 +1,12 @@
 import { BoardServiceError, type boardService } from "./cloud.ts";
+import type { CommentRequest } from "./comments.ts";
 import { imageIds, type Board } from "./model.ts";
 import type { Beat } from "./presence.ts";
 import type { Journal } from "./web-board-store.ts";
 
 type EditService = ReturnType<typeof boardService>["edit"];
-// Sync can never delete a drawing, so it is not given the means to. Without presence it still saves as usual.
-type Service = Omit<EditService, "delete" | "presence"> & Partial<Pick<EditService, "presence">>;
+// Sync can never delete a drawing, so it is not given the means to. Without presence or comments it still saves as usual.
+type Service = Omit<EditService, "delete" | "presence" | "comments"> & Partial<Pick<EditService, "presence" | "comments">>;
 type Status = "Pending" | "Saving…" | "Saved to cloud" | "Offline" | "Sync error" | "Conflict" | "Deleted";
 type Snapshot = {
   board: Board; status: Status; message?: string; unsafe?: boolean;
@@ -45,6 +46,7 @@ export function cloudSync(options: {
   let incoming: Board | undefined;
   let reading = false;
   let busy = () => false;
+  let commented = (_version: number) => {};
 
   function show(status: Status, message?: string, unsafe?: boolean) {
     state = { ...state, status, message, unsafe };
@@ -131,8 +133,11 @@ export function cloudSync(options: {
 
   async function presence(beat: Beat, signal?: AbortSignal) {
     try {
-      const { revision, ...company } = await service.presence!(id, beat, signal);
-      if (!beat.leave) void noticed(revision);
+      const { revision, comments, ...company } = await service.presence!(id, beat, signal);
+      if (!beat.leave) {
+        void noticed(revision);
+        commented(comments);
+      }
       return company;
     } catch (error) {
       if (!beat.leave) lost(error);
@@ -257,6 +262,13 @@ export function cloudSync(options: {
       return () => { if (busy === check) busy = () => false; };
     },
     presence: service.presence && presence,
+    /** Comments pass through. They never enter the journal, wait for a save or make one wait. */
+    comments: service.comments && ((request: CommentRequest, signal?: AbortSignal) => service.comments!(id, request, signal)),
+    /** Calls `listener` with the newest comment version that each beat reports. */
+    onComments(listener: (version: number) => void) {
+      commented = listener;
+      return () => { if (commented === listener) commented = () => {}; };
+    },
     /** Presence needs a board that exists in the cloud and a connection. */
     reachable: () => active && !deleted && baseRevision !== null && online(),
     hasNotionRef: (id: string, ref: string) => savedBoard?.nodes.find(node => node.id === id)?.notion?.ref === ref,
