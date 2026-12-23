@@ -11,10 +11,17 @@ assert.match(index.headers.get("content-security-policy") ?? "", /default-src 's
 const html = await index.text();
 const scripts = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)];
 assert(scripts.length > 0, "index references a built script");
+const bundles = [];
 for (const [, path] of scripts) {
   const script = await get(path);
   assert.equal(script.status, 200, `serve built script ${path}`);
-  await script.arrayBuffer();
+  bundles.push(await script.text());
+}
+// CI passes the revision it checked out. A local image built without one honestly says "Build unknown".
+const expected = process.env.VIC_JAM_EXPECT_SHA;
+if (expected) {
+  assert.match(expected, /^[0-9a-f]{40}$/, "VIC_JAM_EXPECT_SHA is a full commit SHA");
+  assert(bundles.some(code => code.includes(expected)), `the image carries build ${expected}`);
 }
 assert.equal(health.status, 200);
 assert.equal(await health.text(), "ok");
@@ -31,4 +38,9 @@ for (const source of data.sources) {
   assert.equal(source.value, source.samples.at(-1));
 }
 assert.equal(missing.status, 404);
+for (const path of ["/documents", "/documents/"]) {
+  const page = await get(path);
+  assert.equal(page.status, 200, `serve the app shell at ${path}`);
+  assert.equal(await page.text(), html, `${path} is the same build as /`);
+}
 console.log(`Gateway smoke check passed at ${base.origin}`);

@@ -23,6 +23,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: ./.github/actions/build-info
+        with:
+          # Pull requests check out a merge commit; the pushed head is what people ask about.
+          sha: ${{ github.event.pull_request.head.sha }}
+          channel: ${{ github.event_name == 'push' && 'main' || 'preview' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -38,6 +43,9 @@ jobs:
           node --test scripts/preview/*.test.mjs
       - run: docker compose up --build --wait --wait-timeout 90
       - run: node scripts/check-gateway.mjs
+        env:
+          # The image must carry the revision this run checked out or was asked to verify.
+          VIC_JAM_EXPECT_SHA: ${{ env.VIC_JAM_GIT_SHA }}
       - run: docker compose cp gateway:/srv/web app/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -70,6 +78,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: ./.github/actions/build-info
+        with:
+          # Pull requests check out a merge commit; the pushed head is what people ask about.
+          sha: ${{ github.event.pull_request.head.sha }}
+          channel: ${{ github.event_name == 'push' && 'main' || 'preview' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -82,6 +95,8 @@ jobs:
           save-if: ${{ github.event_name == 'push' }}
       - run: npm ci
       - run: npm run tauri -- build --debug --bundles app
+      - name: Check the bundled app carries this revision
+        run: grep -rqF "$VIC_JAM_GIT_SHA" dist/assets
 
   board-service:
     needs: web
