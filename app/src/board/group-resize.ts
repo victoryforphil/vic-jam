@@ -1,5 +1,6 @@
 import { bounds, frameWidth, type Point } from "./geometry.ts";
 import type { Board, BoardNode, Edit } from "./model.ts";
+import { relayout } from "./label-companion.ts";
 import { resized, type Corner } from "./resize.ts";
 import { moveEdits } from "./sections.ts";
 
@@ -57,6 +58,12 @@ export function scaleMembers(nodes: BoardNode[], ids: ReadonlySet<string>, box: 
       x: fixed.x + (painted.x - fixed.x) * sx + mat, y: fixed.y + (painted.y - fixed.y) * sy + mat,
       width: scaled.width, height: scaled.height,
     });
+  }
+  // A movable label keeps its place in its shape's box and re-wraps to the shape's new width.
+  for (const node of nodes) {
+    const host = node.labelFor ? nodes.find(item => item.id === node.labelFor) : undefined;
+    const after = host && placed.get(host.id);
+    if (node.labelFor && after && ids.has(node.id)) placed.set(node.id, relayout(node, host, after, height));
   }
   return placed;
 }

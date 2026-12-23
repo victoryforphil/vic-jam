@@ -7,6 +7,7 @@ import { Switch, TextInput } from "../components/instrument/fields";
 import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./appearance";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { setSnap, useSnapOptions } from "./snap-preference";
+import { setLabelMode, useLabelMode, type LabelMode } from "./label-preference";
 import type { Board } from "./model";
 import { BuildSection } from "./build-section";
 import "./settings.css";
@@ -15,6 +16,8 @@ const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
   value,
   label: <><Icon size={16} aria-hidden="true" />{label}</>,
 }));
+
+const labelModes: { value: LabelMode; label: string }[] = [{ value: "fixed", label: "Fixed" }, { value: "movable", label: "Movable" }];
 
 /** Shared by the Settings dialog and the magnet beside the zoom controls. */
 export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLInputElement> }) {
@@ -39,6 +42,7 @@ interface SettingsProps {
 
 export function BoardSettings({ board, onRename, compact, appearance, controls }: SettingsProps) {
   const yarn = useYarnPhysics();
+  const labelMode = useLabelMode();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const buildSection = useRef<HTMLElement>(null);
@@ -102,7 +106,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
             </form>
             <dl>
               <div><dt>File format</dt><dd>JSON v{board.formatVersion}</dd></div>
-              <div><dt>Shapes</dt><dd>{board.nodes.length}</dd></div>
+              <div><dt>Shapes</dt><dd>{board.nodes.filter(node => !node.labelFor).length}</dd></div>
               <div><dt>Connectors</dt><dd>{board.edges.length}</dd></div>
             </dl>
           </section>
@@ -112,6 +116,10 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
               <span>Appearance</span>
               <SegmentedControl label="Appearance" choices={choices} value={appearance.choice}
                 onChange={appearance.choose} />
+            </div>
+            <div className="settings-appearance">
+              <span>New shape labels</span>
+              <SegmentedControl label="New shape labels" choices={labelModes} value={labelMode} onChange={setLabelMode} />
             </div>
             <Switch className="settings-yarn" label="Yarn physics" layout="inline" checked={yarn.physics} onChange={setYarnPhysics}
               help={yarn.reduced && yarn.physics

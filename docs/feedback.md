@@ -118,3 +118,7 @@ The user found the connector controls too large. A font bar sat above an almost 
 ### 2026-12-22 · F26 tools next to the clicked item
 
 The floating toolbar appeared far from the clicked item. Keep a compact set of tools just above the selection. Without room there, use a selection-only row just above the bottom tool dock, not a detached bar at top center. Remove it on deselection and keep the item and its handles clear. This replaces the F21 rule only in form: the tools still stay off other section title rows. Connectors keep their own inspector. [#201 Tools next to the clicked item](https://github.com/victoryforphil/vic-jam/issues/201)
+
+### 2026-12-22 · F27 movable shape labels
+
+A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).

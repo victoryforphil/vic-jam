@@ -3,6 +3,15 @@
 .jam .shape.text { text-align:left }
 .shape.text .caption { display:block; height:auto; min-height:100%; overflow:visible; padding:6px 11px; line-height:1.35 }
 .shape.text .label-editor { overflow:visible }
+/* A movable label sits like its shape's own label until it has headings or lists. It shows no hover ring of its own. */
+.jam .shape.text.companion:not(:has(.text-line[data-block])) { text-align:center }
+.jam .shape.text.companion:not(:has(.text-line[data-block])) .caption { align-content:center; line-height:normal }
+.jam .shape.companion:not(.selected):hover .outline { stroke:none }
+/* An icon's label hangs on its own patch of paper, as its fixed label does. */
+.jam .shape.text.companion.below:not(:has(.text-line[data-block])) .caption {
+  align-self:start; line-height:1.35; width:max-content; max-width:100%; min-height:0; margin-inline:auto;
+  border-radius:5px; background:var(--paper) }
+.jam .shape.text.companion.below .caption:has(.label-editor) { min-width:120px }
 .shape.text .ProseMirror:has(> br:only-child)::before, .shape.text .ProseMirror:has(> .text-line:only-child > br:only-child)::before { transform:none }
 .canvas[data-mode=text] .world :is(.shape, .hit) { cursor:text }
 .canvas[data-mode=text] { cursor:text }
