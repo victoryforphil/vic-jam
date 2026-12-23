@@ -1,9 +1,10 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo } from "react";
 import { AppMark } from "../components/app-mark";
 import { useAppearance } from "./appearance";
 import { MyDocuments } from "./documents";
+import { cloudAccess } from "./cloud-access";
 import { boardFiles } from "./files";
-import { webBoardStore } from "./web-board-store";
 import { webNavigation } from "./web-board";
 import "./documents-page.css";
 
@@ -23,8 +24,8 @@ export function DocumentsPage({ navigate }: { navigate: Parameters<typeof webNav
 
   return (
     <main className="jam docs-shell" data-layout="compact">
-      <MyDocuments brand={<span className="docs-brand"><AppMark surface={appearance.resolved} /><span>Vic Jam</span></span>} compact current={{ id: "", cloud: false }} list={web.list} open={web.open} onNew={web.newBoard}
-        setRemoved={(choice, removed) => (choice.kind === "cloud" ? webBoardStore() : boardFiles).setRecentRemoved(choice.id, removed)} />
+      <MyDocuments brand={<span className="docs-brand"><AppMark surface={appearance.resolved} /><span>Vic Jam</span></span>} compact current={{ id: "", cloud: false }} list={web.list} open={web.open} onNew={place => isTauri() && place === "device" ? void web.newDraft() : web.newBoard()}
+        setRemoved={(choice, removed) => (choice.kind === "cloud" ? cloudAccess().store : boardFiles).setRecentRemoved(choice.id, removed)} />
     </main>
   );
 }

@@ -5,6 +5,7 @@
   grid: "title head" 60px "tabs pane" minmax(0, 1fr) "place pane" auto / var(--docs-rail) minmax(0, 1fr);
 }
 .my-documents :is(h1, h2, h3, h4, p) { margin: 0 }
+.docs-place p { margin: 0 }
 .my-documents .iu-button-label { line-height: 1.4 }
 .docs-title { grid-area: title; display: flex; align-items: center; min-width: 0; padding: 0 22px }
 .docs-title, .docs-place { background: var(--iu-surface-panel); border-right: 1px solid var(--jam-divider) }

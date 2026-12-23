@@ -1,6 +1,9 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { ImageOff } from "lucide-react";
 import { boardService } from "./cloud";
+import { cloudAccess } from "./cloud-access";
+import { noteCloudImage } from "./image-use";
 import { localImage } from "./images";
 import { parseReview, type ImageUpload } from "./sharing";
 import "./board-image.css";
@@ -13,11 +16,13 @@ async function load(asset: string, reviewId?: string, cloudId?: string) {
     if (grant?.id !== reviewId) throw new Error("Invalid review link.");
     return boardService().readImage(reviewId, grant.token, asset);
   }
+  // On the desktop a cloud picture must not outlive the sign-in that fetched it.
+  if (cloudId && isTauri()) await noteCloudImage(asset).catch(() => {});
   try {
     return await localImage(asset);
   } catch (error) {
     if (!cloudId) throw error;
-    const blob = await boardService(location.origin).edit.readImage(cloudId, asset);
+    const blob = await cloudAccess().boards.edit.readImage(cloudId, asset);
     // Undo, exports and local recovery use the same immutable image cache.
     void localImage(asset, blob).catch(() => {});
     return blob;

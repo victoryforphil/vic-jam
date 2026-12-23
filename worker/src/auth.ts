@@ -44,6 +44,12 @@ export async function hasSiteAccess(request: Request, env: AuthSettings): Promis
   return (await siteIdentity(request, env)) !== undefined;
 }
 
+// Opaque and stable per person. A paired desktop pins it, so a browser that changes accounts can't be used unnoticed.
+export async function accountId(request: Request, env: AuthSettings): Promise<string | undefined> {
+  const identity = await siteIdentity(request, env);
+  return identity && digest("vic-jam:account:" + identity);
+}
+
 export async function digest(value: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");

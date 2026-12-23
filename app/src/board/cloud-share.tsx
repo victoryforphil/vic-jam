@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Copy, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
+import { cloudAccess } from "./cloud-access";
 import { boardPath } from "./web-board-path";
 
 export function CloudShare({ id, close }: { id: string; close: () => void }) {
-  const url = location.origin + boardPath(id);
+  const url = cloudAccess().origin + boardPath(id);
   const link = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [feedback, setFeedback] = useState("");

@@ -92,6 +92,8 @@ import { toggleTask, toMarkdown } from "./text-blocks";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
+import { cloudAccess } from "./cloud-access";
+import { DesktopReconnect, useDesktopSession } from "./desktop-account";
 import { pointerTrail } from "./pointer-trail";
 import { CommentCard, CommentInbox, CommentPins, pinButton, useComments } from "./comments-view";
 import { anchorTo } from "./comments";
@@ -144,7 +146,6 @@ import { copyBuild } from "./build-section";
 import { HostedFailure, hostedHint, useHostedDocuments } from "./hosted-documents";
 import { build, shortSha } from "../build-info";
 import { LocalDrafts, boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
-import { webBoardStore } from "./web-board-store";
 import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
 import { fitNote, noteName, noteSize, noteViewPatch, noteViews, pinHost } from "./board-note";
@@ -270,8 +271,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const commandsRef = useRef<() => Entry[]>(() => []);
   const settings = useRef<SettingsControls>(null);
   const hostedDocuments = useHostedDocuments();
-  const hosted = isTauri() && !web && !review ? hostedDocuments : undefined;
+  const desktop = isTauri() && !review;
+  const hosted = desktop ? hostedDocuments : undefined;
+  const session = useDesktopSession();
+  const disconnected = desktop && !!cloud && session.phase !== "connected";
   const draftList = useRef<DraftControls>(null);
+  const documentList = useRef<DraftControls>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const exportNotes = useRef(false);
   const yarn = useYarnPhysics();
@@ -816,9 +821,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   async function open(blank = false) {
-    if (web && (blank || cloud)) {
+    // On the desktop a new board stays on this computer, as it always has. The gallery starts new cloud documents.
+    if (web && (cloud || (blank && !desktop))) {
       if (!canLeave()) return;
-      if (blank) {
+      if (blank && desktop) {
+        try { await web.newDraft(); } catch { doc.setError("Couldn’t store a new local draft in this profile."); }
+      } else if (blank) {
         try { web.newBoard(); } catch { doc.setError("Couldn’t store recovery data for a new cloud board in this profile."); }
       } else if (await doc.open()) web.local();
       return;
@@ -834,10 +842,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const listBoards = web?.list ??
     (async (): Promise<BoardChoice[]> => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })));
 
+  const listDrafts = async () => (await listBoards()).filter(choice => choice.kind === "local");
+
+  function newCloudBoard() {
+    if (!canLeave()) return;
+    try { web?.newBoard(); } catch { doc.setError("Couldn’t store recovery data for a new cloud board in this profile."); }
+  }
+
   const openDrawing = { board: () => doc.snapshotForExport(), imagesInUse: doc.imagesInUse, markDeleted: doc.markDeleted };
 
   function setBoardRemoved(choice: RecentBoard, removed: boolean) {
-    const store = choice.kind === "cloud" ? webBoardStore() : boardFiles;
+    const store = choice.kind === "cloud" ? cloudAccess().store : boardFiles;
     store.setRecentRemoved(choice.id, removed);
   }
 
@@ -1721,7 +1736,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "New board", () => void open(true), { keywords: "create file blank", icon: <Plus /> });
       add("File", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
-      add("File", web ? "My documents…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      if (web) add("File", "My documents…", () => documentList.current?.show(), { keywords: "recent files drafts reopen boards cloud library sign in" });
+      if (desktop || !web) add("File", "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      if (desktop) add("File", "Cloud account…", () => settings.current?.open("account"), { keywords: "sign in sign out connect desktop settings" });
       if (hosted) add("File", "Open My documents on the web", hosted.open, { keywords: "cloud hosted library browser signed in online", icon: <ExternalLink /> });
       add("File", "About this build", () => settings.current?.open("about"), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
       add("File", "Copy build info", () => {
@@ -1740,7 +1757,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           }, { id, detail, keywords: "recent file draft reopen board" });
         }
         if (choice.kind !== "recovery") {
-          add("File / Remove from Recents", title, () => draftList.current?.show(choice), { id, detail });
+          add("File / Remove from Recents", title, () => (web && !(desktop && choice.kind === "local") ? documentList : draftList).current?.show(choice), { id, detail });
         }
       }
       if (doc.deleted) add("File", "Keep deleted drawing as a local draft", () => void keepLocal(), { keywords: "recovery copy" });
@@ -3027,11 +3044,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             aria-keyshortcuts={compact ? openKey.keys : undefined}>
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
-          {web
-            ? <MyDocuments controls={draftList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} editor={openDrawing} />
-            : <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} editor={openDrawing} />}
+          {(desktop || !web) && <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
+            list={listDrafts} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} editor={openDrawing} />}
+          {web && <MyDocuments controls={documentList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
+            list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} editor={openDrawing}
+            onNew={place => desktop && place === "cloud" ? newCloudBoard() : void open(true)} />}
           {hosted && (
             <Button role={actionRole} variant="ghost" title={hostedHint} aria-label="Open My documents on the web" onClick={hosted.open}>
               <ExternalLink /> <span>{compact ? "Open My documents on the web" : "Web documents"}</span>
@@ -3074,9 +3091,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <div className="share-actions">
             <Button variant="primary" onClick={doc.save}>Save JSON copy</Button>
             <Button variant="ghost" onClick={keepLocal}>Keep as local draft</Button>
-            <Button variant="ghost" onClick={() => draftList.current?.show()}>{web ? "My documents" : "Local drafts"}</Button>
+            <Button variant="ghost" onClick={() => (web ? documentList : draftList).current?.show()}>{web ? "My documents" : "Local drafts"}</Button>
           </div>
         </section>
+      ) : disconnected && !doc.sync?.unsafe && doc.sync?.status !== "Conflict" ? (
+        <DesktopReconnect keepLocal={() => void keepLocal()} />
       ) : cloud && doc.sync?.message && (
         <section className="surface cloud-warning" aria-label="Cloud save recovery">
           <p>{doc.sync.message}</p>

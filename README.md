@@ -90,11 +90,11 @@ To delete a drawing, open its **⋯** menu and choose **Delete drawing…**. The
 - **Local drafts** are deleted from this profile, on the web and in the installed app. Pictures that another drawing uses stay. A review link that you made from the draft keeps working until you revoke it in **Share**, so revoke it before you delete the draft.
 - **Open editors** keep the deleted drawing on screen, read-only, with **Save JSON copy** and **Keep as local draft**. Cloud edits that never saved stay under **On this device** as a recovery copy.
 
-Bookmark [My documents](https://jam.victoryfor.dev/documents) to open the library without opening or creating a board. In the installed app, choose **File → Open My documents on the web**. It opens the production library in your system browser using the site's existing sign-in. Local drafts stay on this device; nothing is uploaded.
+Bookmark [My documents](https://jam.victoryfor.dev/documents) to open the library without opening or creating a board. In the installed app, choose **File → My documents**. You can sign in there to use your cloud drawings in the app, or choose **Open My documents on the web** to use your browser. Local drafts stay on this device; nothing is uploaded.
 
 [Direct library page](docs/verification/documents-direct.png) · [Dark](docs/verification/documents-direct-dark.png) · [Narrow dark layout](docs/verification/documents-direct-narrow.png)
 
-**Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps **Local drafts** and its explicit publish workflow. Keep a file backup before switching profiles or clearing site data.
+**Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps its local drafts, its files and its explicit publish workflow, signed in or not. Keep a file backup before switching profiles or clearing site data.
 
 For read-only review of a local draft with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.
 
@@ -102,7 +102,11 @@ To point reviewers at one decision, right-click a section title and choose [**Co
 
 Agents can [read graph v1, preview validated edits and commit a labeled connected shape](docs/designs/agent-interface.md) through the same private board service. Viewer and owner grants remain separate; revisions and retained request IDs protect human edits and retries. The executable loopback example uses only synthetic data.
 
-**Desktop sharing (macOS and Linux):** Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create review link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
+**Cloud drawings in the desktop app (macOS and Linux):** Choose **File → My documents → Sign in**. Your browser opens the site. Complete any Access prompt, enter the [code from Vic Jam](docs/verification/desktop-cloud-signin.png) and choose **Connect desktop**. Keep both browser windows open. The app then shows [the same gallery](docs/verification/desktop-cloud-gallery.png) as the site. You can open, create, rename and edit those drawings, and changes save by themselves.
+
+Signing in is optional and never uploads a local draft. If the connection ends, [keep drawing and choose **Sign in again**](docs/verification/desktop-cloud-reconnect.png). Your edits wait on this computer and sync after you connect as the same account. If someone else saved first, your edits stay in a recovery draft. A connection lasts at most one hour. **Settings → Cloud** shows the connection and has **Sign out**. Signing out removes cloud titles and pictures from the app. It keeps edits that did not sync, hidden until the same account signs in again. To delete a cloud drawing, use your browser.
+
+**Desktop sharing (macOS and Linux):** The same sign-in also works for review links. Choose **Share → Sign in**. Complete Cloudflare Access in your default browser, then enter the two-minute code from Vic Jam and choose **Connect desktop**. Only use a code from your own app. Allow the pop-up and keep both windows open. Return to Vic Jam and choose **Create review link** separately. Signing in never publishes your draft. Only people authorized for [the main site](https://jam.victoryfor.dev) can use a link; the current policy is owner-only.
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 

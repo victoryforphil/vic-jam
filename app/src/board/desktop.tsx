@@ -7,6 +7,8 @@ type Pair = {
   popup: Window;
   origin: string;
   code: string;
+  /** Who the browser was signed in as when this desktop connected. */
+  account?: string;
   phase: "opening" | "verifying" | "pairing" | "connected";
   lifetime: AbortController;
 };
@@ -39,7 +41,7 @@ export function Desktop() {
         if (event.data === "disconnected") return disconnect("Session ended. Start again in Vic Jam.");
         if (event.data === "ready" && current.phase === "opening") {
           current.phase = "verifying";
-          await verifyDesktopSession(AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]));
+          current.account = await verifyDesktopSession(AbortSignal.any([lifetime.signal, AbortSignal.timeout(15_000)]));
           if (pair.current !== current) return;
           current.phase = "pairing";
           popup.postMessage(current.code, origin);
@@ -48,18 +50,18 @@ export function Desktop() {
           current.phase = "connected";
           setState("connected");
         } else if (current.phase === "connected") {
-          const reply = await desktopRequest(event.data, lifetime.signal);
+          const reply = await desktopRequest(event.data, lifetime.signal, current.account);
           if (pair.current === current) popup.postMessage(reply, origin);
         }
       } catch {
-        if (pair.current === current) disconnect("Check your connection. Return to Vic Jam, choose Sign in, and complete any Access prompt.");
+        if (pair.current === current) disconnect("Your site sign-in ended or changed, or the connection failed. Return to Vic Jam, choose Sign in, and complete any Access prompt.");
       }
     }
     const leave = () => { if (pair.current) disconnect(); };
     window.addEventListener("message", receive);
     window.addEventListener("pagehide", leave);
     const timer = setInterval(() => {
-      if (pair.current?.popup.closed) disconnect("Sharing window closed. Start again in Vic Jam.");
+      if (pair.current?.popup.closed) disconnect("Connection window closed. Start again in Vic Jam.");
     }, 1000);
     return () => {
       window.removeEventListener("message", receive);
@@ -77,13 +79,13 @@ export function Desktop() {
 
   return <main className="jam">
     <section className="surface review-message desktop-pair">
-      <strong>Vic Jam · Desktop sharing</strong>
-      {!supported ? <p>Desktop sharing is available only on the protected main site.</p> : <>
+      <strong>Vic Jam · Connect desktop</strong>
+      {!supported ? <p>The desktop connection is available only on the protected main site.</p> : <>
         {location.origin === localOrigin && <p>Local development · no Access sign-in</p>}
         {state === "connected" || state === "waiting" ? <>
           <p role="status">{state === "connected"
-            ? "Connected. Keep both windows open and return to Vic Jam to publish."
-            : "Connecting… Allow the sharing window to open."}</p>
+            ? "Connected. Keep both windows open and return to Vic Jam."
+            : "Connecting… Allow the connection window to open."}</p>
           <Button onClick={() => disconnect()}>{state === "connected" ? "Disconnect" : "Cancel"}</Button>
         </> : <form onSubmit={event => {
           event.preventDefault();
@@ -91,7 +93,7 @@ export function Desktop() {
           const code = input.value.trim().toLowerCase();
           const port = Number(code.split("-")[0]);
           if (!/^\d{4,5}-[a-f0-9]{12}$/.test(code) || port < 1024 || port > 65535) {
-            setError("Enter the full code shown in Share.");
+            setError("Enter the full code shown in Vic Jam.");
             return;
           }
           const origin = "http://127.0.0.1:" + port;
@@ -102,8 +104,9 @@ export function Desktop() {
           setError("");
           setState("waiting");
         }}>
-          <p>{state === "ended" ? "Disconnected. " : ""}Only enter a code from your own desktop app. Connecting lets it use your site access to share boards. Nothing publishes automatically.</p>
-          <label>Code from Share<input name="code" required autoComplete="off" spellCheck={false} /></label>
+          <p>{state === "ended" ? "Disconnected. " : ""}Only enter a code from your own desktop app.</p>
+          <p>Connecting lets it use your site access to list, open, create, rename and edit your cloud documents, and to manage review links. It can’t delete drawings. Nothing on that computer uploads or publishes by itself.</p>
+          <label>Code from Vic Jam<input name="code" required autoComplete="off" spellCheck={false} /></label>
           <Button type="submit" variant="primary">Connect desktop</Button>
         </form>}
         {error && <p role="alert">{error}</p>}

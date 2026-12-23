@@ -1,9 +1,11 @@
 import { Copy, Eye, Frame, Link2Off, NotebookText, RefreshCw, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
 import { linkCopier } from "./copy-link";
-import { localOrigin, mainOrigin } from "./desktop-request";
+import { DesktopSignIn, DesktopSignOut, siteName, useDesktopSession } from "./desktop-account";
+import { mainOrigin } from "./desktop-request";
+import { desktopSession } from "./desktop-session";
 import { AppMark } from "../components/app-mark";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, type AppearanceSettings } from "./appearance";
@@ -74,65 +76,13 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
     close();
   }
 
-  const [session, setSession] = useState(desktop ? "checking" : "web");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const pending = useRef(false);
-  const generation = useRef(0);
-  const starting = useRef(false);
+  const { phase, origin } = useDesktopSession();
+  const connected = desktop && phase === "connected";
   // Copy only as the direct result of the menu command, never after a later sign-in.
   const copyIntent = useRef(copyNow);
-  const connected = session.startsWith("http");
-  const waiting = session === "waiting";
-
   useEffect(() => {
-    if (!desktop) return;
-    let active = true;
-    async function check() {
-      const before = generation.current;
-      const value = await invoke<string>("sharing_status").catch(() => "expired");
-      if (!active || starting.current || before !== generation.current) return;
-      pending.current = value === "waiting";
-      if (!pending.current) setCode("");
-      if (!value.startsWith("http")) copyIntent.current = false;
-      setSession(value);
-    }
-    void check();
-    const timer = setInterval(check, 1000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      generation.current++;
-      if (pending.current && !starting.current) void invoke("stop_sharing");
-    };
-  }, [desktop]);
-
-  async function signIn() {
-    const attempt = ++generation.current;
-    starting.current = true;
-    pending.current = true;
-    setSession("waiting");
-    setError("");
-    try {
-      const value = await invoke<string>("start_sharing");
-      if (generation.current !== attempt) await invoke("stop_sharing");
-      else setCode(value);
-    } catch {
-      pending.current = false;
-      setSession("");
-      setError("Could not open the browser. Check your default browser and try again.");
-    } finally {
-      starting.current = false;
-    }
-  }
-
-  async function disconnect() {
-    generation.current++;
-    await invoke("stop_sharing");
-    pending.current = false;
-    setCode("");
-    setSession("");
-  }
+    if (desktop && !["checking", "verifying", "connected"].includes(phase)) copyIntent.current = false;
+  }, [desktop, phase]);
 
   return (
     <dialog ref={dialog} className="surface share" aria-labelledby="share-heading"
@@ -149,21 +99,13 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
       </header>
       <div className="share-body">
         <h3>Review link</h3>
-        {session === "checking" ? <p role="status">Checking session…</p> : desktop && !connected ? <>
-          <p role="status">{waiting ? code ? "Complete any sign-in prompt, then enter this code in your browser within two minutes." : "Opening your browser…"
-            : session === "expired" ? "Sharing session ended. Your draft is still local. Sign in again to check the review link."
-            : "Sign in through your browser to manage review links. Signing in doesn’t publish your draft."}</p>
-          {code && <input className="pair-code" aria-label="Pairing code" readOnly value={code}
-            onFocus={event => event.currentTarget.select()} />}
-          {waiting
-            ? <Button onClick={disconnect}>Cancel</Button>
-            : <Button variant="primary" onClick={signIn}>{session === "expired" || error ? "Sign in again" : "Sign in"}</Button>}
-          {error && <p role="alert">{error}</p>}
-        </> : <>
-          <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? session : undefined} />
-          {connected && <div className="share-file share-row">
-            <span role="status">{session === localOrigin ? "Local session" : "Desktop connected"}</span>
-            <Button variant="ghost" onClick={disconnect}>Sign out</Button>
+        {desktop && !connected ? <DesktopSignIn
+          intro="Sign in through your browser to manage review links. Signing in doesn’t publish your draft."
+          ended="Session ended. Your draft is still local. Sign in again to check the review link." /> : <>
+          <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? origin : undefined} />
+          {connected && <div className="share-file">
+            <p role="status">Connected to {siteName(origin)}</p>
+            <DesktopSignOut />
           </div>}
         </>}
         <div className="share-file share-row">
@@ -175,15 +117,10 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
   );
 }
 
-async function relay(body: string) {
-  const reply = JSON.parse(await invoke<string>("sharing_request", { body }));
-  return new Response(reply.body, { status: reply.status });
-}
-
 function ShareControls({ board, section, copyIntent, origin, progress }: {
   board: Board; section?: BoardNode; copyIntent: RefObject<boolean>; origin?: string; progress: Progress;
 }) {
-  const access = () => sharing(board.id, origin ? boardService(origin, relay) : undefined);
+  const access = () => sharing(board.id, origin ? boardService(origin, desktopSession().relay) : undefined);
   const [upload, setUpload] = useState<ImageUpload>();
   useEffect(() => {
     progress(upload);
