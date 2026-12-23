@@ -110,8 +110,13 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
   useLayoutEffect(() => {
     const editor = view.current;
     if (!editor || boxHeight === undefined) return;
-    // Clear of the bottom dock.
-    const distance = editor.coordsAtPos(editor.state.selection.head).bottom - (innerHeight - 118);
+    // The dock, its hint and the tools stacked on it would cover a caret that runs under them.
+    const box = editor.dom.getBoundingClientRect();
+    const covers = Array.from(editor.dom.closest(".jam")!.querySelectorAll(".tools, .compact-tools, .zoom, .undo, .text-hint, .inline-tools > .surface"),
+      item => item.getBoundingClientRect())
+      .filter(item => item.width && item.bottom > box.top && item.right > box.left && item.left < box.right);
+    const floor = Math.min(innerHeight - 118, ...covers.map(item => item.top - 8));
+    const distance = editor.coordsAtPos(editor.state.selection.head).bottom - floor;
     if (distance > 0) below.current?.(distance);
   }, [boxHeight]);
 
