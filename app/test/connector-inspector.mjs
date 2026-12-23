@@ -196,7 +196,7 @@ test("the whole bar works from the keyboard and Escape backs out one level at a 
   assert.equal((await edge()).color, "#a82f36");
   await press("Escape");
   await press("Escape");
-  assert.equal(await focused(), "Drawing canvas");
+  assert.equal(await focused(), "Connector Send job, from Gateway to Worker");
   assert.equal(await bar.isVisible(), true, "leaving the bar keeps the selection");
 });
 
