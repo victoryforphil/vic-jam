@@ -129,7 +129,18 @@
         "source": { "type": "string" },
         "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell"] },
         "cells": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "maxLength": 4096 } } },
-        "header": { "type": "boolean" }
+        "header": { "type": "boolean" },
+        "view": { "description": "A table drawn as a fitted document table. Absent means the Sheet.", "const": "table" },
+        "tableStyle": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {
+            "look": { "enum": ["rows", "minimal", "banded"] },
+            "density": { "const": "compact" },
+            "align": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "enum": ["left", "center", "right"] } }
+          }
+        },
+        "clean": { "description": "A code panel or table that shows only its content.", "const": true },
+        "collapsed": { "description": "A code panel or Sheet folded to its title bar. Its content is still listed in full.", "const": true }
       },
       "allOf": [{
         "if": { "properties": { "type": { "const": "symbol" } } },
@@ -150,7 +161,7 @@
       }, {
         "if": { "properties": { "type": { "const": "table" } } },
         "then": { "required": ["cells", "header"] },
-        "else": { "properties": { "cells": false, "header": false } }
+        "else": { "properties": { "cells": false, "header": false, "view": false, "tableStyle": false } }
       }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },

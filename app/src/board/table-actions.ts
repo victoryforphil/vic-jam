@@ -20,7 +20,8 @@ export function runTableAction(doc: Document, boardId: string, id: string, actio
   const node = board.nodes.find(item => item.id === id && item.type === "table");
   if (board.id !== boardId || !node?.cells) return false;
   const key = tableKey(boardId, id);
-  const result = applyTableAction({ cells: node.cells, header: !!node.header, selection: clampSelection(node.cells, tableSelection.get(key)) }, action);
+  const result = applyTableAction({ cells: node.cells, header: !!node.header, align: node.tableStyle?.align,
+    selection: clampSelection(node.cells, tableSelection.get(key)) }, action);
   if ("refuse" in result) {
     doc.setError(result.refuse);
     return false;
@@ -30,7 +31,11 @@ export function runTableAction(doc: Document, boardId: string, id: string, actio
     doc.setError(tableLimitMessage);
     return false;
   }
-  if (!doc.commit({ type: "updateNode", id, patch: { cells: result.cells, header: result.header ? true : undefined } })) return false;
+  // A Table's size follows its cells. The board derives it, so it lands in this same step.
+  const alignChanged = result.align !== node.tableStyle?.align;
+  const patch = { cells: result.cells, header: result.header ? true as const : undefined,
+    ...(alignChanged && { tableStyle: { ...node.tableStyle, align: result.align } }) };
+  if (!doc.commit({ type: "updateNode", id, patch })) return false;
   tableSelection.set(key, result.selection);
   return true;
 }

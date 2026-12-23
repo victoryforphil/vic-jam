@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { BoardServiceError, newOwnerToken } from "../../app/src/board/cloud.ts";
+import { viewPatch } from "../../app/src/board/item-view.ts";
 import { applyBatch, createBoard, validateBoard } from "../../app/src/board/model.ts";
 import { start } from "./runtime.ts";
 
@@ -55,4 +56,25 @@ test("Worker keeps table cells exact, refuses malformed or oversized tables whol
   await client.save(next, owner, board.revision, "valid-cells");
   assert.deepEqual((await client.read(board.id, owner)).nodes[0].cells, next.nodes[0].cells);
   assert.deepEqual((await client.view(board.id, viewer)).nodes[0].cells, next.nodes[0].cells);
+
+  // The Worker lays a Table out by the same rule, so the size it stores is the one the app shows.
+  const saved = await client.read(board.id, owner), grid = saved.nodes[0];
+  const shown = applyBatch(saved, { baseRevision: saved.revision, edits: [
+    { type: "updateNode", id: "grid", patch: { ...viewPatch(grid, "table"), tableStyle: { look: "banded", align: ["left", "right"] }, clean: true } },
+  ] });
+  for (const [name, changed] of Object.entries({
+    "unknown view": { ...shown.nodes[0], view: "chart" },
+    "unknown look": { ...shown.nodes[0], tableStyle: { look: "neon" } },
+    "stray style": { ...shown.nodes[0], tableStyle: { color: "red" } },
+    "bad clean": { ...shown.nodes[0], clean: "yes" },
+    "folded table": { ...shown.nodes[0], collapsed: 200 },
+  })) {
+    const answer = await fetch(`${url}/api/boards/${board.id}`, { method: "PUT",
+      headers: { Authorization: `Bearer ${owner}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ board: { ...shown, nodes: [changed] }, baseRevision: saved.revision, requestId: "bad-" + name.replaceAll(" ", "-") }) });
+    assert.equal(answer.status, 400, name);
+  }
+  await client.save(shown, owner, saved.revision, "table-view");
+  assert.deepEqual((await client.read(board.id, owner)).nodes[0], shown.nodes[0]);
+  assert.deepEqual((await client.view(board.id, viewer)).nodes[0], shown.nodes[0]);
 });

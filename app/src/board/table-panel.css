@@ -2,12 +2,17 @@
 .jam .table-panel {
   --table-surface:var(--iu-surface-raised); --table-chrome:var(--iu-surface-chrome); --table-line:var(--iu-line-hairline);
   --table-tint:color-mix(in srgb, var(--accent) 16%, transparent);
-  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; outline:none;
-  container-type:inline-size; border:1px solid var(--iu-line-edge); border-radius:8px;
-  background:var(--table-surface); color:var(--iu-text-1); box-shadow:0 1px 3px #0002;
+  --table-face:"IBM Plex Sans", system-ui, sans-serif;
+  position:absolute; inset:0; outline:none; container-type:inline-size; color:var(--iu-text-1);
 }
 :root[data-appearance=dark] .jam .table-panel { --table-surface:var(--iu-surface-panel); --table-chrome:var(--iu-surface-chrome) }
-.jam .table-panel[data-editing] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+/* The card clips its rows to the rounded corners. The controls that hang below it sit outside the clip. */
+.jam .table-card {
+  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden;
+  border:1px solid var(--iu-line-edge); border-radius:8px; background:var(--table-surface); box-shadow:0 1px 3px #0002;
+}
+.jam .table-panel[data-editing] .table-card { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.jam .table-live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 
 .jam .table-head {
   flex:none; display:flex; align-items:center; gap:4px; height:34px; padding:0 4px 0 10px; cursor:move;
@@ -54,12 +59,15 @@
 
 /* The header row stays under the column letters while the rest scrolls. */
 .jam .table-sheet td[data-header] {
-  position:sticky; top:24px; z-index:2; background:color-mix(in srgb, var(--iu-text-1) 6%, var(--iu-surface-chrome)); font-weight:600;
+  position:sticky; top:var(--sheet-head, 24px); z-index:2; background:color-mix(in srgb, var(--iu-text-1) 6%, var(--iu-surface-chrome)); font-weight:600;
   border-bottom-color:var(--iu-line-edge);
 }
 .jam .table-sheet td[data-selected] { background-image:linear-gradient(var(--table-tint), var(--table-tint)) }
 .jam .table-sheet td[data-active] { outline:2px solid var(--accent); outline-offset:-2px; background-image:none }
 .jam .table-panel:not([data-editing]) .table-sheet td[data-active] { outline-color:var(--iu-line-control) }
+/* Content on its own shows no cell marker until someone is in the cells. */
+.jam .table-panel:is([data-view=table], [data-clean]):not([data-editing]) .table-sheet td[data-active] { outline-color:transparent }
+.jam .table-panel:is([data-view=table], [data-clean]):not([data-editing]) .table-sheet td[data-selected] { background-image:none }
 .jam .table-sheet table:focus-visible td[data-active] { outline-color:var(--jam-focus) }
 
 .jam .table-editor {
@@ -79,6 +87,37 @@
 .jam .table-hint { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right }
 .jam .table-hint kbd { background:var(--iu-surface-selected); padding:0 4px; font:10px/15px var(--iu-font-data); color:var(--iu-text-2) }
 @container (max-width:380px) { .jam .table-size { display:none } }
+
+/* A clean panel shows its content alone, and still scrolls. */
+.jam .table-panel[data-clean] .table-scroll { scrollbar-width:none }
+.jam .table-panel[data-clean] .table-scroll::-webkit-scrollbar { display:none }
+.jam .table-panel[data-collapsed] .table-head { border-bottom-color:transparent }
+
+/* The Table view: a document table that fits its text. Lines arrive already broken by the shared layout. */
+.jam .table-panel[data-view=table] .table-scroll { scrollbar-width:thin }
+.jam .table-panel[data-view=table] .table-sheet table { font:13px/18px var(--table-face); color:var(--iu-text-1) }
+/* Each look sets the same five values: rules between columns, between rows and under the header, and the fills. */
+.jam .table-card[data-look] {
+  --rule-column:var(--table-line); --rule-row:var(--table-line); --rule-head:var(--iu-line-edge);
+  --fill-head:color-mix(in srgb, var(--iu-text-1) 7%, var(--table-surface)); --fill-band:transparent;
+}
+.jam .table-card[data-look=rows] { --rule-column:transparent }
+.jam .table-card[data-look=minimal] { --rule-column:transparent; --rule-row:transparent; --fill-head:transparent; border-color:transparent; box-shadow:none }
+.jam .table-card[data-look=banded] {
+  --rule-column:transparent; --rule-row:transparent; --rule-head:transparent;
+  --fill-head:color-mix(in srgb, var(--iu-text-1) 13%, var(--table-surface)); --fill-band:color-mix(in srgb, var(--iu-text-1) 5%, var(--table-surface));
+}
+.jam .table-panel[data-view=table] .table-sheet td {
+  background-color:transparent; border-right-color:var(--rule-column); border-bottom-color:var(--rule-row); vertical-align:top;
+}
+.jam .table-panel[data-view=table] .table-sheet tr[data-band] td { background-color:var(--fill-band) }
+.jam .table-panel[data-view=table] .table-sheet td[data-header] { position:static; font-weight:600; background-color:var(--fill-head); border-bottom-color:var(--rule-head) }
+.jam .table-panel[data-view=table] .table-sheet td:last-child { border-right-color:transparent }
+.jam .table-panel[data-view=table] .table-sheet tr:last-child td { border-bottom-color:transparent }
+.jam .table-panel[data-view=table] .table-text {
+  height:auto; padding:var(--pad-y) var(--pad-x); white-space:pre; overflow:hidden; text-overflow:clip; line-height:18px;
+}
+.jam .table-panel[data-view=table] .table-editor { padding:0; line-height:18px; font-family:var(--table-face); min-height:0 }
 
 /* Viewers scroll, select and copy. */
 .jam .world[data-review] .table-panel :is(.table-head button, .table-scroll, .table-scroll *) { pointer-events:auto }
