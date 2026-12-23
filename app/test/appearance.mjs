@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 
-async function openBoard(t, viewport = { width: 1280, height: 900 }) {
+async function openBoard(t, viewport = { width: 1280, height: 900 }, colorScheme = "light") {
   let url = process.env.JAM_URL;
   if (!url) {
     const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
@@ -15,14 +15,15 @@ async function openBoard(t, viewport = { width: 1280, height: 900 }) {
     ? { executablePath: process.env.CHROME_BIN }
     : { channel: "chrome" });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, colorScheme });
   page.setDefaultTimeout(5000);
   await page.goto(url);
   await page.locator(".canvas").waitFor();
   const press = key => page.keyboard.press(key);
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("vic-jam:board:" + localStorage.getItem("vic-jam:last-board"))));
   // Saving follows the edit by a tick, so let it land before reading the stored board.
-  const nodes = async () => { await page.waitForTimeout(150); return (await stored()).nodes; };
+  const readBoard = async () => { await page.waitForTimeout(150); return stored(); };
+  const nodes = async () => (await readBoard()).nodes;
   async function place(x, y) {
     await press("r");
     await page.mouse.click(x, y);
@@ -35,7 +36,7 @@ async function openBoard(t, viewport = { width: 1280, height: 900 }) {
   const appearance = page.getByRole("button", { name: "Appearance", exact: true });
   const panel = page.getByRole("dialog", { name: "Appearance" });
   const open = async () => { await appearance.click(); await panel.waitFor(); };
-  return { page, press, nodes, place, appearance, panel, open };
+  return { page, press, readBoard, nodes, place, appearance, panel, open };
 }
 
 const near = (a, b, slack = 2) => Math.abs(a - b) <= slack;
@@ -197,8 +198,12 @@ test("a mixed selection shows Mixed and changes only the property that was touch
 test("font menu commits a custom size on Enter or blur without an Apply button and rejects bad values", async t => {
   const { page, press, nodes, place } = await openBoard(t);
   await place(500, 450);
-  await page.getByRole("button", { name: "Edit label" }).first().isVisible().catch(() => {});
   await press("Enter");
+  const editor = page.getByRole("textbox", { name: "Edit label" });
+  const textSize = () => editor.evaluate(el => {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    return getComputedStyle(text.parentElement).fontSize;
+  });
   await page.keyboard.type("Sized");
   await press("Control+a");
   const font = page.getByRole("button", { name: "Font and size" });
@@ -210,7 +215,9 @@ test("font menu commits a custom size on Enter or blur without an Apply button a
   await press("Enter");
   assert.equal(await size.inputValue(), "16", "out of range is put back");
   await size.fill("30");
+  assert.equal(await textSize(), "30px", "valid input previews the selected text");
   await press("Escape");
+  assert.equal(await textSize(), "16px", "cancelling restores the original text size");
   assert.equal(await size.inputValue(), "16", "Escape reverts typed text first");
   assert.equal(await dialog.isVisible(), true);
   await size.fill("30");
@@ -240,4 +247,129 @@ test("the quick custom color applies without a button and Undo works after closi
   await page.locator(".canvas:focus").waitFor();
   await press("Control+z");
   assert.equal((await nodes())[0].fill, before);
+});
+
+test("free connector markers and stroke keep their style while custom color previews and commits", async t => {
+  const { page, press, readBoard } = await openBoard(t);
+  await page.locator(".canvas:focus").waitFor();
+  await press("l");
+  await page.mouse.move(400, 420);
+  await page.mouse.down();
+  await page.mouse.move(760, 420, { steps: 5 });
+  await page.mouse.up();
+  await press("v");
+  await page.mouse.click(580, 420);
+  const line = page.locator(".wires .line:not(.preview)");
+  const style = page.getByRole("group", { name: "Line style", exact: true });
+  const saved = async () => (await readBoard()).edges[0];
+  const heads = async () => [!!await line.getAttribute("marker-start"), !!await line.getAttribute("marker-end")];
+  assert.deepEqual(await heads(), [false, true]);
+  await style.getByRole("combobox", { name: "End", exact: true }).selectOption("none");
+  assert.deepEqual(await heads(), [false, false]);
+  await style.getByRole("combobox", { name: "Start", exact: true }).selectOption("arrow");
+  assert.deepEqual(await heads(), [true, false]);
+  await style.getByRole("combobox", { name: "End", exact: true }).selectOption("arrow");
+  assert.deepEqual(await heads(), [true, true]);
+  await style.getByRole("button", { name: "Dotted", exact: true }).click();
+  await style.getByRole("combobox", { name: "Weight" }).selectOption("4");
+  assert.equal(await line.evaluate(el => el.style.strokeDasharray), "0, 9");
+  await style.getByRole("button", { name: "Line color", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Line color", exact: true });
+  const hex = picker.getByRole("textbox", { name: "Hex color" });
+  await hex.fill("#a04");
+  assert.equal(await line.evaluate(el => el.style.getPropertyValue("--line-color")), "#aa0044");
+  assert.equal((await saved()).color, undefined);
+  assert.ok(await hex.evaluate(el => el === document.activeElement), "opening the picker does not blur the field");
+  await press("Escape");
+  assert.equal(await line.evaluate(el => el.style.getPropertyValue("--line-color")), "");
+  await hex.fill("#a04");
+  await press("Enter");
+  assert.equal((await saved()).color, "#aa0044");
+  await press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await page.locator(".canvas:focus").waitFor();
+  await press("Control+z");
+  const edge = await saved();
+  assert.equal(edge.color, undefined);
+  assert.deepEqual([edge.lineStyle, edge.lineWidth, edge.startMarker, edge.endMarker], ["dotted", 4, "arrow", undefined]);
+  assert.deepEqual(await heads(), [true, true]);
+  await page.getByRole("button", { name: "Bent", exact: true }).click();
+  const bent = await saved();
+  assert.deepEqual([bent.route, bent.lineStyle, bent.lineWidth, bent.startMarker], ["bent", "dotted", 4, "arrow"]);
+});
+
+test("rich text shading applies without confirmation and leaves the heading intact on reload", async t => {
+  const { page, press, nodes, open, panel } = await openBoard(t, { width: 900, height: 740 }, "dark");
+  await page.locator(".canvas:focus").waitFor();
+  await press("t");
+  await press("Enter");
+  await page.getByRole("textbox", { name: "Edit canvas text" }).waitFor();
+  await page.keyboard.type("## Review");
+  await press("Control+Enter");
+  const heading = page.locator(".text-line[data-block=heading]").getByText("Review");
+  await heading.waitFor();
+  await page.getByRole("button", { name: "Shade", exact: true }).click();
+  const [shaded] = await nodes();
+  assert.deepEqual(shaded.appearance, { background: "solid", backgroundColor: "#8a96a8", backgroundAlpha: 18 });
+  await open();
+  await panel.getByRole("button", { name: "Fill: Mint" }).click();
+  assert.deepEqual((await nodes())[0].appearance, { ...shaded.appearance, backgroundColor: "#bdeedd" });
+  await press("Control+z");
+  assert.deepEqual((await nodes())[0].appearance, shaded.appearance);
+  await press("Control+Shift+z");
+  assert.deepEqual((await nodes())[0].appearance, { ...shaded.appearance, backgroundColor: "#bdeedd" });
+  await press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.reload();
+  await heading.waitFor();
+  const [reopened] = await nodes();
+  assert.deepEqual(reopened.blocks, [{ line: 0, type: "heading", level: 2 }]);
+  assert.deepEqual(reopened.appearance, { ...shaded.appearance, backgroundColor: "#bdeedd" });
+});
+
+test("keyboard-only compact dock and Appearance commit colors, and Escape restores canvas focus", async t => {
+  const { page, press, nodes, appearance, panel } = await openBoard(t, { width: 390, height: 740 }, "dark");
+  async function tabTo(target) {
+    for (let i = 0; i < 60; i++) {
+      if (await target.evaluate(el => el === document.activeElement)) return;
+      await press("Tab");
+    }
+    assert.fail("Target was not reachable by Tab");
+  }
+  const canvas = page.locator(".canvas");
+  const tools = page.getByRole("toolbar", { name: "Drawing tools" });
+  await tabTo(tools.getByRole("button", { name: "Select", exact: true }));
+  await press("ArrowRight");
+  await press("ArrowRight");
+  await press("Enter");
+  const box = tools.getByRole("dialog", { name: "Box", exact: true });
+  await box.waitFor();
+  await tabTo(box.getByRole("button", { name: "Custom fill", exact: true }));
+  await press("Space");
+  const custom = box.getByRole("dialog", { name: "Custom fill" });
+  await custom.waitFor();
+  await tabTo(custom.getByRole("textbox", { name: "Hex color" }));
+  await press("Control+a");
+  await page.keyboard.type("#a04");
+  await press("Enter");
+  await press("Escape");
+  await custom.waitFor({ state: "hidden" });
+  await press("Escape");
+  await box.waitFor({ state: "hidden" });
+  await tabTo(canvas);
+  await press("Enter");
+  await page.getByRole("textbox", { name: "Edit label" }).waitFor();
+  await press("Escape");
+  assert.equal((await nodes())[0].fill, "#aa0044");
+  await tabTo(appearance);
+  await press("Enter");
+  await panel.waitFor();
+  await tabTo(panel.getByRole("button", { name: "Fill: Yellow" }));
+  await press("Space");
+  assert.equal((await nodes())[0].appearance.backgroundColor, "#ffefac");
+  await press("Control+z");
+  assert.equal((await nodes())[0].appearance, undefined);
+  await press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.locator(".canvas:focus").waitFor();
 });

@@ -24,9 +24,10 @@ interface LinkControl {
   close: () => void;
 }
 
-export function FormatToolbar({ styles, defaultSize, onFormat, link }: {
+export function FormatToolbar({ styles, defaultSize, previewSize, onFormat, link }: {
   styles: RunStyle[];
   defaultSize: number;
+  previewSize: (size?: number) => void;
   onFormat: (format: Format) => void;
   link?: LinkControl;
 }) {
@@ -55,7 +56,7 @@ export function FormatToolbar({ styles, defaultSize, onFormat, link }: {
           {invalid && <span role="alert">Enter an HTTP or HTTPS address without credentials.</span>}
         </form>
       ) : <>
-        <FontMenu {...commonFont(styles, defaultSize)} onTypography={onFormat} />
+        <FontMenu {...commonFont(styles, defaultSize)} previewSize={previewSize} onTypography={onFormat} />
         {toggles.map(name => {
           const Icon = icons[name];
           const key = keys[name];

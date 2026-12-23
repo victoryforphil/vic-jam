@@ -37,13 +37,13 @@ function useEscape(active: (target: EventTarget | null) => boolean, cancel: () =
 function useRelease(end: () => void) {
   const held = useRef(false);
   const finish = () => { held.current = false; end(); };
-  return {
+  return [{
     onPointerDown: () => { held.current = true; },
     onPointerUp: finish,
     onPointerCancel: finish,
     onBlur: finish,
     onKeyUp: (event: ReactKeyboard) => { if (!held.current && event.key !== "Escape") end(); },
-  };
+  }, held] as const;
 }
 
 export function LiveRange({ label, value, mixed, min, max, unit, onPreview, onCommit }: {
@@ -62,8 +62,8 @@ export function LiveRange({ label, value, mixed, min, max, unit, onPreview, onCo
     preview: next => { setLive(next); sink.current.onPreview(next); },
     commit: next => sink.current.onCommit(next),
   }), [sink]);
-  useEscape(() => gesture.active, () => gesture.cancel());
-  const release = useRelease(() => { gesture.commit(); });
+  const [release, held] = useRelease(() => { gesture.commit(); });
+  useEscape(() => gesture.active, () => gesture.cancel(held.current));
   const shown = live ?? value;
   return <div className="live-range" {...release}>
     <RangeSlider label={label} layout="inline" min={min} max={max} value={shown}
@@ -73,7 +73,7 @@ export function LiveRange({ label, value, mixed, min, max, unit, onPreview, onCo
 }
 
 /** A typed number that commits on Enter or blur. Invalid text is put back without a write. */
-export function CommittedNumber({ label, value, mixed, min, max, unit, integer = true, className, onCommit }: {
+export function CommittedNumber({ label, value, mixed, min, max, unit, integer = true, className, onPreview, onCommit }: {
   label: string;
   value: number;
   mixed?: boolean;
@@ -82,6 +82,7 @@ export function CommittedNumber({ label, value, mixed, min, max, unit, integer =
   unit: string;
   integer?: boolean;
   className?: string;
+  onPreview?: (value?: number) => void;
   onCommit: (value: number) => void;
 }) {
   const shown = mixed ? "" : String(value);
@@ -93,7 +94,9 @@ export function CommittedNumber({ label, value, mixed, min, max, unit, integer =
   }, [shown]);
 
   function finish(text: string) {
+    if (!typing.current) return;
     typing.current = false;
+    onPreview?.();
     if (text === shown) { setRejected(false); return; }
     const number = typedNumber(text, min, max, integer);
     if (number === undefined) { setDraft(shown); setRejected(true); return; }
@@ -114,6 +117,7 @@ export function CommittedNumber({ label, value, mixed, min, max, unit, integer =
         setDraft(event.target.value);
         // Stepper clicks and arrow keys are complete edits. Typed digits wait for Enter or blur.
         if (!(event.nativeEvent instanceof InputEvent)) finish(event.target.value);
+        else onPreview?.(typedNumber(event.target.value, min, max, integer));
       }}
       onBlur={event => finish(event.target.value)}
       onKeyDown={event => {
@@ -122,8 +126,9 @@ export function CommittedNumber({ label, value, mixed, min, max, unit, integer =
           finish(event.currentTarget.value);
         } else if (event.key === "Escape" && (draft !== shown || rejected)) {
           event.preventDefault();
-          event.nativeEvent.stopPropagation();
+          event.stopPropagation();
           typing.current = false;
+          onPreview?.();
           setRejected(false);
           setDraft(shown);
         }
@@ -167,14 +172,13 @@ export function InlineColorPicker({ label, value, onPreview, onCommit }: {
   const hex = parseHex(draft);
   const dirty = draft !== (committed ?? "");
 
+  const [release, held] = useRelease(end);
   function reset() {
-    gesture.cancel();
+    gesture.cancel(held.current);
     setDraft(committed ?? "");
     setHsv(hexToHsv(committed ?? "#ffffff"));
   }
   useEscape(target => gesture.active || dirty && root.current?.contains(target as Node) === true, reset);
-
-  const release = useRelease(end);
 
   function pick(next: Partial<Hsv>) {
     const color = { ...hsv, ...next };

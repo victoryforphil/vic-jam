@@ -2,12 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { TextSelection } from "prosemirror-state";
 import { createPortal } from "react-dom";
 import { redo, undo } from "prosemirror-history";
-import { EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { BlockToolbar, blockShortcut, type BlockChange } from "./block-toolbar";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import { docBounds, finishLabel, formatSelection, selectionStyles, startLabel } from "./label-state";
 import type { Label } from "./model";
-import type { Format } from "./runs";
+import { runFontSize, type Format } from "./runs";
 import {
   backspaceLine, deleteForward, inputRules, numbering, pasteText, selectionKind, selectionText, shiftList, splitLine, toggleBlock,
 } from "./text-editing";
@@ -113,6 +113,13 @@ export function LabelEditor({ value, defaultSize, multiline = false, onFinish, o
     setLink(false);
   }
 
+  function previewSize(size?: number) {
+    view.current?.setProps({
+      decorations: size === undefined ? undefined : ({ doc, selection }) => selection.empty ? null
+        : DecorationSet.create(doc, [Decoration.inline(selection.from, selection.to, { style: `font-size: ${runFontSize(size)}` })]),
+    });
+  }
+
   function format(change: Format) {
     const editor = view.current!;
     editor.dispatch(formatSelection(editor.state, change));
@@ -187,7 +194,7 @@ export function LabelEditor({ value, defaultSize, multiline = false, onFinish, o
       }} onKeyDown={event => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); resume(); }
       }}>
-        <FormatToolbar key={String(link)} styles={styles} defaultSize={defaultSize} onFormat={format}
+        <FormatToolbar key={String(link)} styles={styles} defaultSize={defaultSize} previewSize={previewSize} onFormat={format}
           link={{ open: link, enabled: canLink, show: () => setLink(true), close: resume }} />
         {multiline && !link && <BlockToolbar kind={kind} onBlock={block} />}
       </div>, surface)}

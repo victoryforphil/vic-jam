@@ -12,15 +12,18 @@ import "./font-menu.css";
 
 const sizes = [["Small", 16], ["Medium", 24], ["Large", 40], ["Extra large", 64], ["Huge", 96]] as const;
 
-export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypography }: Typography & {
+export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, previewSize, onTypography }: Typography & {
   mixedFace: boolean;
   mixedSize: boolean;
+  previewSize: (size?: number) => void;
   onTypography: (patch: Typography) => void;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const preview = useRef(previewSize);
+  preview.current = previewSize;
 
   useEffect(() => {
     if (!open) return;
@@ -47,6 +50,7 @@ export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypograph
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
       document.removeEventListener("keydown", escape, true);
+      preview.current();
     };
   }, [open]);
 
@@ -110,7 +114,7 @@ export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypograph
           <div className="font-custom">
             <span>Custom size</span>
             <CommittedNumber label="Custom size" min={8} max={256} unit="px" value={fontSize ?? 0} mixed={mixedSize || fontSize === undefined}
-              onCommit={size => apply({ fontSize: size })} />
+              onPreview={previewSize} onCommit={size => apply({ fontSize: size })} />
           </div>
           <details className="font-licenses">
             <summary>Font licenses</summary>

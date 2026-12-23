@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { ToolbarPopover } from "../components/instrument/toolbar";
 import "./clear-popover.css";
 
@@ -51,6 +51,13 @@ export function ClearPopover({ label, icon, children, initialFocus, onClose }: {
   onClose?: () => void;
 }) {
   const content = useRef<HTMLDivElement>(null);
+  const focusOnOpen = useMemo(() => ({
+    get current() {
+      // Native toggle is deferred. Do not blur (and commit) a field the user already reached.
+      const active = document.activeElement;
+      return active instanceof HTMLElement && content.current?.contains(active) ? active : initialFocus?.current ?? null;
+    },
+  }), [initialFocus]);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -85,7 +92,7 @@ export function ClearPopover({ label, icon, children, initialFocus, onClose }: {
       window.removeEventListener("resize", place);
     };
   }, []);
-  return <ToolbarPopover label={label} side="below" icon={icon} initialFocus={initialFocus}>
+  return <ToolbarPopover label={label} side="below" icon={icon} initialFocus={focusOnOpen}>
     <div ref={content} className="clear-popover-content" onKeyDown={event => {
       // A native dialog inside the panel keeps its own keys.
       if (event.target instanceof Element && event.target.closest("dialog[open]")) event.stopPropagation();
