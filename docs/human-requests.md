@@ -2,7 +2,7 @@
 
 See also [Product feedback](feedback.md) for durable requests from hands-on use across generations.
 
-This is the authoritative product baseline from the brief and clarifications through 2026-12-21. Keep IDs stable. Append new requests and update the affected issues when priorities change. Use the [implementation plan](designs/visual-rfc.md) for proposed defaults and the [field notes](learning/figjam/README.md) for evidence.
+This is the authoritative product baseline from the brief and clarifications through 2026-12-22. Keep IDs stable. Append new requests and update the affected issues when priorities change. Use the [implementation plan](designs/visual-rfc.md) for proposed defaults and the [field notes](learning/figjam/README.md) for evidence.
 
 **Delivery order** — A simple, shareable diagram comes first. Real-time editing follows. Threads come third. A core request can remain unscheduled until the authoring workflow needs it.
 
@@ -42,7 +42,8 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H31 | Add a more legible sketch-type font. Add better formatting or full Markdown support for text boxes, plus optional shading. | [#177](https://github.com/victoryforphil/vic-jam/issues/177) |
 | H32 | From the installed app, open the signed-in web **My documents** library directly in the system browser using the existing Cloudflare Access login. Do not create a blank board, change local drafts, or upload anything. | [#187](https://github.com/victoryforphil/vic-jam/issues/187) |
 | H33 | Show when the web and desktop builds were made and which Git revision they contain, so people can tell when updates land. Make the full revision and UTC build time easy to copy. | [#188](https://github.com/victoryforphil/vic-jam/issues/188) |
-| H34 | Let people delete drawings, not only remove them from a list, and offer a gallery view with real pictures of each drawing. | [#178](https://github.com/victoryforphil/vic-jam/issues/178) |
+| H34 | Keep the spreadsheet as **Sheet** and add a simpler document-style **Table** view of the same data, with a few readable styles. Let code panels, sheets and tables hide their controls and show clean content, with an easy way back. | [#186](https://github.com/victoryforphil/vic-jam/issues/186) |
+| H35 | Let people delete drawings, not only remove them from a list, and offer a gallery view with real pictures of each drawing. | [#178](https://github.com/victoryforphil/vic-jam/issues/178) |
 
 ## Under consideration
 
@@ -55,6 +56,14 @@ This is the authoritative product baseline from the brief and clarifications thr
 Start from the requested Tauri web scaffold and preserve existing work. Research FigJam on a safe scratch board, document provenance and gaps, compare approaches and file deduplicated issues with acceptance criteria and verified blockers. The initial planning-only round was superseded by authorization to implement after the dependency audit.
 
 Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md). One independent worktree takes one ready issue to a draft PR. The lead owns review, testing, merge and cleanup. Keep the first usable local board independent of cloud setup. Provide concise milestone updates and state exactly where work is saved.
+
+## Table view and clean mode decisions (#186)
+
+- **One node, two views:** both views use `type: "table"` and the same cells. An absent `view` means Sheet, so older boards stay the same byte for byte. Older builds reject a board that uses the new fields and never drop them silently.
+- **Key B and the toolbar** still place a Sheet, so the learned key does not change. The Create menu and the command palette list Sheet and Table as separate entries.
+- **Clean mode** is saved on the item, so it survives a reload and a shared link. Enter and double-click still edit the content.
+- **Tab in the last cell** leaves the cell and does not add a row. This keeps the Sheet contract from #175.
+- **Collapse** covers code panels and Sheets. A Table has no title bar, so it does not collapse.
 
 ## My documents identity decision (#176)
 

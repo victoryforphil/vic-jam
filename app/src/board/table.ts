@@ -13,6 +13,15 @@ export const maxBoardTableBytes = 512 * 1024;
 export const tableMetrics = { column: 128, row: 32, gutter: 40, heading: 24, head: 34, foot: 24 } as const;
 export const tableSize = { width: 480, height: 240, minWidth: 320, minHeight: 168 } as const;
 
+// ---- Presentation of the Table view. Stored on the node and shared by every output. ----
+
+export const tableLooks = ["grid", "rows", "minimal", "banded"] as const;
+export const tableAligns = ["left", "center", "right"] as const;
+export type TableLook = typeof tableLooks[number];
+export type TableAlign = typeof tableAligns[number];
+/** Absent fields mean Grid, comfortable and left aligned. `align` has one entry per column. */
+export interface TableStyle { look?: TableLook; density?: "compact"; align?: TableAlign[] }
+
 export type Cells = string[][];
 export interface Cell { row: number; column: number }
 /** The anchor stays where the selection began; the focus is the active cell. */
@@ -153,9 +162,10 @@ export type TableAction =
   | { type: "deleteColumns" }
   | { type: "clear" }
   | { type: "paste"; values: Cells }
-  | { type: "header"; on: boolean };
+  | { type: "header"; on: boolean }
+  | { type: "align"; to: TableAlign };
 
-export interface TableState { cells: Cells; header: boolean; selection: Selection }
+export interface TableState { cells: Cells; header: boolean; selection: Selection; align?: TableAlign[] }
 export type TableResult = (TableState & { changed: boolean }) | { refuse: string };
 
 const single = (cell: Cell): Selection => ({ anchor: cell, focus: cell });
@@ -174,7 +184,8 @@ export function applyTableAction(state: TableState, action: TableAction): TableR
     case "insertColumn": {
       if (cells[0].length >= maxTableColumns) return { refuse: `A table holds at most ${maxTableColumns} columns.` };
       const at = action.where === "left" ? range.left : range.right + 1;
-      return next({ cells: cells.map(line => [...line.slice(0, at), "", ...line.slice(at)]), selection: single({ row, column: at }) });
+      return next({ cells: cells.map(line => [...line.slice(0, at), "", ...line.slice(at)]), selection: single({ row, column: at }),
+        align: state.align && [...state.align.slice(0, at), "left", ...state.align.slice(at)] });
     }
     case "deleteRows": {
       if (range.bottom - range.top + 1 >= cells.length) return { refuse: "A table keeps at least one row. Clear the cells instead." };
@@ -184,7 +195,8 @@ export function applyTableAction(state: TableState, action: TableAction): TableR
     case "deleteColumns": {
       if (range.right - range.left + 1 >= cells[0].length) return { refuse: "A table keeps at least one column. Clear the cells instead." };
       const rows = cells.map(line => [...line.slice(0, range.left), ...line.slice(range.right + 1)]);
-      return next({ cells: rows, selection: single(clampCell(rows, { row, column: range.left })) });
+      return next({ cells: rows, selection: single(clampCell(rows, { row, column: range.left })),
+        align: state.align && [...state.align.slice(0, range.left), ...state.align.slice(range.right + 1)] });
     }
     case "clear": {
       let changed = false;
@@ -217,10 +229,16 @@ export function applyTableAction(state: TableState, action: TableAction): TableR
         return cells[r]?.[c] ?? "";
       }));
       const focus = { row: top + height - 1, column: left + width - 1 };
-      return next({ cells: rows, selection: { anchor: { row: top, column: left }, focus } });
+      return next({ cells: rows, selection: { anchor: { row: top, column: left }, focus },
+        align: state.align && [...state.align, ...Array<TableAlign>(Math.max(0, columnsNeeded - state.align.length)).fill("left")] });
     }
     case "header":
       return header === action.on ? { ...state, changed: false } : next({ header: action.on });
+    case "align": {
+      const align = Array.from({ length: cells[0].length }, (_, c) => state.align?.[c] ?? "left");
+      for (let c = range.left; c <= range.right; c++) align[c] = action.to;
+      return align.every((value, c) => value === (state.align?.[c] ?? "left")) ? { ...state, changed: false } : next({ align });
+    }
   }
 }
 

@@ -44,7 +44,8 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
   const nodes: BoardNode[] = [], edges: BoardEdge[] = [];
   try {
     for (const node of source.nodes) {
-      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, appearance, source: code, language, cells, header } = node;
+      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, appearance, source: code, language, cells, header,
+        view, tableStyle, sheet, clean, collapsed } = node;
       if (!portableTypes.has(type)) {
         skipped.add(type === "image" ? "images" : type === "drawing" ? "custom drawings" : node.notion ? "Notion cards" : "link cards");
         continue;
@@ -62,7 +63,7 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
       if (node.notes) skipped.add("section notes");
       const color = fill && hex.test(fill) ? fill : undefined;
       if (fill && !color) skipped.add("unsupported fills");
-      bounded(x, y, width, height);
+      bounded(x, y, width, height, sheet?.width ?? 0, sheet?.height ?? 0, collapsed ?? 0);
       for (const point of path?.points ?? []) {
         checkPoint(point, width, height);
         if (point.in) checkPoint(point.in, width, height);
@@ -71,7 +72,7 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
       const label = labelStyle(node);
       if (type === "text" && !label.label) continue;
       const eligible = { id, type, x, y, width, height, parentId, groupId, fill: color, path, stroke, symbol, appearance,
-        source: code, language, cells, header, ...label };
+        source: code, language, cells, header, view, tableStyle, sheet, clean, collapsed, ...label };
       if (!include(eligible)) return oversized;
       nodes.push(eligible);
     }

@@ -6,6 +6,8 @@ import { isStyled, lineAttributes } from "./line-style.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { languageNames } from "./code.ts";
 import { tableMetrics } from "./table.ts";
+import { fitTable, isBand, tableType, wrapText } from "./table-layout.ts";
+import { isTableView, tableName } from "./item-view.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
@@ -197,13 +199,25 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
   }
 }
 
+// A collapsed panel is its title bar, and says what it holds.
+function titleBar({ x, y, width, height }: BoardNode, title: string, note: string) {
+  const text = (value: string, at: number, extra: string) =>
+    `<text xml:space="preserve" x="${at}" y="${y + height / 2 + 4}" font-family="${fonts.Simple}" fill="#5f6670" ${extra}>${escapeText(value)}</text>`;
+  const room = Math.max(1, Math.floor((width - 24 - note.length * 6) / 7.5)), name = svgLabel(title);
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>` +
+    text(name.length > room ? name.slice(0, Math.max(1, room - 1)) + "…" : name, x + 12, 'font-size="12" font-weight="600"') +
+    text(note, x + width - 12, 'font-size="11" text-anchor="end"');
+}
+
 // A code panel as a picture: its title, language and the source that fits. What doesn't fit is
 // counted in the panel rather than silently left out. URLs are redacted as in other pictures.
 function codePicture(node: BoardNode) {
   const { x, y, width, height } = node;
   const lines = svgLabel(node.source ?? "").split(/\r\n?|\n/).map(line => line.replaceAll("\t", "    "));
   if (lines.length > 1 && !lines.at(-1)) lines.pop();
-  const head = 34, line = 19, size = 12.5;
+  if (node.collapsed !== undefined) return titleBar(node, node.label || "Code", `${languageNames[node.language!]} · ${lines.length} ${lines.length === 1 ? "line" : "lines"} collapsed`);
+  // A clean panel has no title bar, in the picture as on the board.
+  const head = node.clean ? 0 : 34, line = 19, size = 12.5;
   const room = Math.max(1, Math.floor((height - head - 10) / line));
   const cut = lines.length > room;
   const shown = lines.slice(0, cut ? room - 1 : room);
@@ -218,18 +232,57 @@ function codePicture(node: BoardNode) {
   const caption = `font-family="${fonts.Simple}" fill="#5f6670"`;
   return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>` +
     `<clipPath id="${clip}"><rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}"/></clipPath><g clip-path="url(#${clip})">` +
-    `<path d="M${x} ${y + head}H${x + width}" stroke="#d3dae0"/>` +
-    text(svgLabel(node.label || "Code"), y + 22, `${caption} font-size="12" font-weight="600"`) +
-    text(languageNames[node.language!], y + 22, `${caption} font-size="11" text-anchor="end"`, x + width - 12) +
+    (node.clean ? "" : `<path d="M${x} ${y + head}H${x + width}" stroke="#d3dae0"/>` +
+      text(svgLabel(node.label || "Code"), y + 22, `${caption} font-size="12" font-weight="600"`) +
+      text(languageNames[node.language!], y + 22, `${caption} font-size="11" text-anchor="end"`, x + width - 12)) +
     shown.map((value, i) => text(value.slice(0, columns + 1), y + head + 17 + i * line, mono)).join("") +
     (note ? text(`… ${note}`, y + height - 8, `${caption} font-size="11" font-style="italic"`) : "") + "</g>";
 }
 
-// A table as a picture: the cells that fit whole, a shaded header row, and a count of the rest. Long
+// The Table view as a picture. It draws the same layout the board shows, so every cell is there in full.
+function tableViewPicture(node: BoardNode) {
+  const { x, y, width, height, header, tableStyle } = node, cells = node.cells!;
+  const layout = fitTable({ cells, header, width, tableStyle });
+  const { columns, rows, lefts, tops, padX, padY } = layout, look = tableStyle?.look ?? "grid";
+  const rule = "#d3dae0", edge = "#8d969f", clip = `table-${stableId(node.id)}`;
+  const left = x + tableType.border, top = y + tableType.border, right = x + width - tableType.border;
+  let svg = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff"${look === "minimal" ? "" : ` stroke="${wire}" stroke-width="1.25"`}/>` +
+    `<clipPath id="${clip}"><rect x="${left}" y="${top}" width="${width - 2}" height="${height - 2}" rx="7"/></clipPath><g clip-path="url(#${clip})">`;
+  if (look === "banded") rows.forEach((size, r) => {
+    if (isBand(r, !!header)) svg += `<rect x="${left}" y="${top + tops[r]}" width="${width - 2}" height="${size}" fill="#f4f6f8"/>`;
+  });
+  if (header && look !== "minimal") svg += `<rect x="${left}" y="${top}" width="${width - 2}" height="${rows[0]}" fill="${look === "banded" ? "#dfe4ea" : "#eef1f4"}"/>`;
+  // Rules sit on the last pixel of their row or column, as on the board.
+  rows.forEach((size, r) => {
+    const heading = !!header && r === 0, at = top + tops[r] + size - 0.5;
+    if (r === rows.length - 1 || look === "banded" || (look === "minimal" && !heading)) return;
+    svg += `<path d="M${left} ${at}H${right}" stroke="${heading ? edge : rule}"/>`;
+  });
+  if (look === "grid") columns.slice(0, -1).forEach((size, c) => {
+    const at = left + lefts[c] + size - 0.5;
+    svg += `<path d="M${at} ${top}V${y + height - 1}" stroke="${rule}"/>`;
+  });
+  cells.forEach((row, r) => row.forEach((value, c) => {
+    if (!value) return;
+    const heavy = !!header && r === 0, shown = svgLabel(value), align = tableStyle?.align?.[c] ?? "left";
+    // Redact first, then break the lines, so a wrapped address never survives in pieces.
+    const lines = shown === value ? layout.lines[r][c] : wrapText(shown, columns[c] - padX * 2 - tableType.rule, heavy);
+    const inner = columns[c] - tableType.rule;
+    const at = left + lefts[c] + (align === "center" ? inner / 2 : align === "right" ? inner - padX : padX);
+    const anchor = align === "center" ? "middle" : align === "right" ? "end" : "start";
+    svg += `<text xml:space="preserve" text-anchor="${anchor}" font-family="${fonts.Simple}" font-size="${tableType.size}" fill="#222833"${heavy ? ' font-weight="600"' : ""}>` +
+      lines.map((line, i) => `<tspan x="${at}" y="${top + tops[r] + padY + i * tableType.line + 13.5}">${escapeText(line)}</tspan>`).join("") + "</text>";
+  }));
+  return svg + "</g>";
+}
+
+// A Sheet as a picture: the cells that fit whole, a shaded header row, and a count of the rest. Long
 // cells are cut with an ellipsis. The graph JSON and section Markdown carry every cell in full.
 function tablePicture(node: BoardNode) {
   const { x, y, width, height } = node, cells = node.cells!, { column, row } = tableMetrics;
   const columns = cells[0].length;
+  if (isTableView(node)) return tableViewPicture(node);
+  if (node.collapsed !== undefined) return titleBar(node, node.label || tableName(node), `${cells.length} × ${columns} collapsed`);
   const across = Math.max(1, Math.min(columns, Math.floor((width - 2) / column)));
   let down = Math.max(1, Math.min(cells.length, Math.floor((height - 2) / row)));
   const cut = across < columns || down < cells.length;

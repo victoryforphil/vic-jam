@@ -1,9 +1,10 @@
-import { Check, CodeXml, Copy } from "lucide-react";
+import { Check, ChevronsDownUp, ChevronsUpDown, CodeXml, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Button } from "../components/instrument/button";
 import { codeLanguages, languageNames, type CodeLanguage } from "./code";
 import type { CodeEditorProps } from "./code-editor";
 import type { BoardNode } from "./model";
+import { ShowControls } from "./panel-float";
 import "./code-panel.css";
 
 // The editor and its grammars load with the first code panel.
@@ -22,9 +23,13 @@ type Props = Omit<CodeEditorProps, "name" | "language" | "onLeave"> & {
   onBlur: () => void;
   onLanguage: (language: CodeLanguage) => void;
   onError: (message: string) => void;
+  /** Bring back the title bar of a clean panel. */
+  onClean: () => void;
+  /** Fold to the title bar, or restore. */
+  onCollapse: () => void;
 };
 
-export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError, ...editor }: Props) {
+export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError, onClean, onCollapse, ...editor }: Props) {
   const { source, readOnly, active } = editor;
   const [, setReady] = useState(!!Loaded);
   const [failed, setFailed] = useState(false);
@@ -34,6 +39,7 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
   const picking = useRef(false);
   const language = node.language ?? "plain";
   const name = node.label || "code panel";
+  const clean = !!node.clean, collapsed = node.collapsed !== undefined;
 
   useEffect(() => {
     let current = true;
@@ -65,13 +71,21 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
     else onLeave(true);
   }
 
+  // The button goes away with the press, so the keyboard returns to the source or to the canvas.
+  function showControls() {
+    onClean();
+    if (active) root.current!.querySelector<HTMLElement>(".cm-content")?.focus({ preventScroll: true });
+    else onLeave(true);
+  }
+
   // A press on a header control must neither drag the panel nor take the caret.
   const control = {
     onPointerDown: (event: React.PointerEvent) => { event.stopPropagation(); if (active) event.preventDefault(); },
     onDoubleClick: (event: React.MouseEvent) => event.stopPropagation(),
   };
 
-  return <div ref={root} className="code-panel" data-editing={active || undefined} tabIndex={-1}
+  return <div ref={root} className="code-panel" data-selected={selected || undefined} data-clean={clean || undefined} data-collapsed={collapsed || undefined}
+    data-editing={active || undefined} tabIndex={-1}
     onKeyDown={event => {
       event.stopPropagation();
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -90,11 +104,12 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
       // Switching windows blurs without moving focus. Stay in the panel for the way back.
       setTimeout(() => { if (!panel.contains(document.activeElement)) onLeave(false); });
     }}>
-    <div className="code-head">
+    <div className="code-card">
+    {(!clean || collapsed) && <div className="code-head">
       <CodeXml aria-hidden="true" />
       <span className="code-title">{node.label || "Code"}</span>
-      {active && <span className="code-hint"><kbd>Esc</kbd> to leave</span>}
-      <select aria-label="Code language" value={language} disabled={readOnly} {...control}
+      {active && !collapsed && <span className="code-hint"><kbd>Esc</kbd> to leave</span>}
+      {!collapsed && <select aria-label="Code language" value={language} disabled={readOnly} {...control}
         onPointerDown={event => { event.stopPropagation(); picking.current = true; }}
         onKeyDown={() => { picking.current = false; }}
         onChange={event => {
@@ -102,12 +117,15 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
           if (picking.current) hand();
         }}>
         {codeLanguages.map(id => <option key={id} value={id}>{languageNames[id]}</option>)}
-      </select>
-      <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy source"
+      </select>}
+      {!collapsed && <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy source"
         aria-label={copied ? "Source copied" : "Copy source"} {...control}
-        onClick={event => { copy(); if (event.detail) hand(); }} />
-    </div>
-    <div className="code-body" data-code-scroll={active ? "editing" : selected ? "selected" : undefined}
+        onClick={event => { copy(); if (event.detail) hand(); }} />}
+      {!readOnly && <Button variant="ghost" iconOnly icon={collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+        title={collapsed ? "Expand" : "Collapse to title bar"} aria-label={collapsed ? "Expand" : "Collapse"} aria-expanded={!collapsed}
+        {...control} onClick={event => { onCollapse(); if (event.detail) onLeave(true); }} />}
+    </div>}
+    {!collapsed && <div className="code-body" data-code-scroll={active ? "editing" : selected ? "selected" : undefined}
       onPointerDown={event => { if (active && event.button === 0) event.stopPropagation(); }}
       onDoubleClick={event => { if (active) event.stopPropagation(); }}>
       {Loaded ? <Loaded {...editor} name={name} language={language} onLeave={() => onLeave(true)} /> : <>
@@ -118,6 +136,8 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
         </div>}
         <pre className="code-fallback">{source}</pre>
       </>}
+    </div>}
     </div>
+    {!readOnly && clean && !collapsed && <ShowControls name={node.label || "Code panel"} onShow={showControls} />}
   </div>;
 }

@@ -3,6 +3,7 @@ import { linkCardHeight } from "./links.ts";
 import type { BoardNode } from "./model.ts";
 import { isIcon, shapeAsset } from "./shapes.ts";
 import { tableSize } from "./table.ts";
+import { fitTable } from "./table-layout.ts";
 import { textMinWidth } from "./text-box.ts";
 
 export const corners = ["nw", "ne", "se", "sw"] as const;
@@ -23,6 +24,12 @@ function resizeSize(node: BoardNode, dx: number, dy: number) {
     return { width: size, height: size };
   }
   if (node.type === "text") return { width: Math.max(textMinWidth, node.width + dx), height: node.height };
+  // A Table's height is what its text needs at the width it is given. A folded panel keeps its title bar.
+  if (node.type === "table" && node.view === "table") {
+    const { width, height } = fitTable({ ...node, cells: node.cells!, width: node.width + dx });
+    return { width, height };
+  }
+  if (node.collapsed !== undefined) return { width: Math.max(node.type === "code" ? 240 : tableSize.minWidth, node.width + dx), height: node.height };
   const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : node.type === "code" ? 240 : node.type === "table" ? tableSize.minWidth : 64;
   const minHeight = node.type === "path" ? 1 : node.type === "link" ? node.notion ? 112 : linkCardHeight(node.preview)
     : node.type === "code" ? 120 : node.type === "table" ? tableSize.minHeight : 44;
