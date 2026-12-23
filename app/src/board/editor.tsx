@@ -434,7 +434,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const edited = byId.get(editing)?.type;
   const labeling = !!editing && edited !== "code" && edited !== "table";
   // Text in an open edit reaches the board when the edit finishes, so nothing is fully saved before that.
-  const status = labeling && doc.status.startsWith("Saved") ? "Editing…" : doc.status;
+  // "Saved to cloud" is about this tab only, so it doesn't stand alone while other edits wait on this device.
+  const status = labeling && doc.status.startsWith("Saved") ? "Editing…"
+    : web?.elsewhere && doc.status === "Saved to cloud" ? web.elsewhere.key ? "Unsynced edits on this device" : "Unsynced edits in another tab"
+    : doc.status;
   // However an edit ends, its unfinished text no longer belongs in storage.
   useEffect(() => { doc.holdLabel(); }, [editing]);
   const gesturing = () => captured.current !== undefined || doc.holdsText() || labeling ||
@@ -896,6 +899,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         fit(next);
       }
     }
+  }
+
+  function openElsewhere() {
+    const key = web?.elsewhere?.key;
+    if (key) openBoard({ kind: "recovery", id: board.id, key, title: board.title })
+      .catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
   }
 
   async function keepLocal() {
@@ -1793,7 +1802,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
       if (doc.deleted) add("File", "Keep deleted drawing as a local draft", () => void keepLocal(), { keywords: "recovery copy" });
       else if (cloud && doc.sync?.message) {
-        if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
+        if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest?.());
         else add("Cloud", "Retry cloud save", () => cloud.retry(), { keywords: "sync upload" });
         add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
           () => void (doc.sync?.unsafe ? doc.save() : keepLocal()), { keywords: "recovery offline" });
@@ -3128,7 +3137,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </section>
       ) : disconnected && !doc.sync?.unsafe && doc.sync?.status !== "Conflict" ? (
         <DesktopReconnect keepLocal={() => void keepLocal()} />
-      ) : cloud && doc.sync?.message && (
+      ) : cloud && doc.sync?.message ? (
         <section className="surface cloud-warning" aria-label="Cloud save recovery">
           <p>{doc.sync.message}</p>
           <div className="share-actions">
@@ -3138,6 +3147,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
               {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
             </Button>
+          </div>
+        </section>
+      ) : cloud && web?.elsewhere?.key && (
+        <section className="surface cloud-warning" aria-label="Unsynced edits on this device">
+          <p>This device has other edits to this board that aren’t in the cloud. Open them here, or discard them in My documents, under On this device.</p>
+          <div className="share-actions">
+            <Button variant="ghost" onClick={openElsewhere}>Open unsynced edits</Button>
+            <Button variant="ghost" onClick={() => documentList.current?.show()}>My documents</Button>
           </div>
         </section>
       )}

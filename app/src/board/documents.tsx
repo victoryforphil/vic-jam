@@ -279,7 +279,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   }
 
   // One explicitly chosen drawing. A cloud row stays listed until the Worker confirms.
-  async function confirmDeletion({ document, title }: Deletion): Promise<{ ok: true } | { ok: false; message: string }> {
+  async function confirmDeletion({ document, title, cloud }: Deletion): Promise<{ ok: true } | { ok: false; message: string }> {
     if (document.kind === "cloud") {
       const result = await library.deleteDrawing(document.id);
       if (!result.ok) return result;
@@ -288,7 +288,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     } else {
       try {
         if (document.kind === "local") await deleteLocalDraft(document.id, editor?.imagesInUse);
-        else access.store.deleteRecovery(document.key);
+        else await access.claims.discard(access.store, document.key, document.revision);
       } catch (reason) {
         return { ok: false, message: document.kind === "recovery" && reason instanceof Error ? reason.message
           : "Couldn’t finish deleting this drawing from this browser. Try again." };
@@ -296,7 +296,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
       previews.forget("device", document.kind === "local" ? document.id : document.key);
       if (document.kind === "local" && !current.cloud && current.id === document.id) editor?.markDeleted();
       setDeviceNotice(document.kind === "local" ? `“${title || "Untitled"}” was deleted from this device. It can’t be restored.`
-        : `The recovery copy of “${title || "Untitled"}” was deleted.`);
+        : cloud === "deleted" ? `The recovery copy of “${title || "Untitled"}” was deleted.` : `The unsynced edits to “${title || "Untitled"}” were discarded.`);
     }
     await loadDevice();
     return { ok: true };
@@ -405,10 +405,11 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
       actions.push({ label: "Delete drawing…", icon: <Trash2 />, danger: true, disabled: busy || corrupt,
         reason: corrupt ? "This version can’t read it, so it is kept. A newer version may open it." : undefined,
         run: trigger => setDeleting({ document: { kind: "local", id: row.id }, title: row.title, trigger, onScreen: active ? editor?.board : undefined }) });
-    } else if (row.kind === "recovery" && row.deleted) {
-      actions.push({ label: "Delete recovery copy…", icon: <Trash2 />, danger: true, disabled: busy || active,
-        reason: active ? "It is open now. Open another drawing first." : undefined,
-        run: trigger => setDeleting({ document: { kind: "recovery", id: row.id, key: row.key }, title: row.title, trigger }) });
+    } else if (row.kind === "recovery") {
+      actions.push({ label: row.deleted ? "Delete recovery copy…" : "Discard unsynced edits…", icon: <Trash2 />, danger: true, disabled: busy || active || row.open,
+        reason: active ? "It is open now. Open another drawing first." : row.open ? "It is open in another tab. Close it there first." : undefined,
+        run: trigger => setDeleting({ document: { kind: "recovery", id: row.id, key: row.key, revision: row.revision }, title: row.title, trigger,
+          cloud: row.deleted ? "deleted" : row.created === false ? "never" : "kept" }) });
     }
     return (
       <li key={boardChoiceKey(row)} data-row={boardChoiceKey(row)}>

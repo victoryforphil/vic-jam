@@ -73,8 +73,6 @@ test("a deleted cloud drawing leaves Recents and resume for good, and its recove
   assert.equal(store.last(), undefined);
   assert.deepEqual(store.recents().map(row => row.id), [sibling.id]);
   assert.deepEqual(store.recoveries().map(row => [row.key, row.deleted]), [["mine", true], ["other", false]]);
-  // Only a drawing that can never sync again may lose its recovery copy.
-  assert.throws(() => store.deleteRecovery("other"), /can still sync/);
   store.deleteRecovery("mine");
   assert.deepEqual([...data.keys()].filter(key => key.includes("outbox")), ["vic-jam:web-outbox:other"]);
 });

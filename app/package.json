@@ -21,6 +21,7 @@
     "test:documents": "node test/documents.mjs",
     "test:desktop": "node test/desktop.mjs",
     "test:notes": "node test/notes.mjs",
+    "test:recovery": "node test/recovery.mjs",
     "test:presence": "node test/presence.mjs",
     "test:comments": "node test/comments.mjs",
     "test:tasks": "node test/tasks.mjs",
