@@ -17,6 +17,20 @@
 .presence .presence-avatar:nth-child(3) { z-index:2 }
 .presence .presence-avatar:nth-child(4) { z-index:1 }
 .presence-avatar[data-away] { filter:grayscale(.7); opacity:.7 }
+/* Agents are outlined and named where people are filled circles, so the difference never rests on color. */
+.presence-avatar[data-agent] { border-radius:7px; color:var(--iu-text-1); background:transparent; box-shadow:inset 0 0 0 1.5px var(--iu-text-2) }
+.presence-avatar[data-agent] svg { position:static; width:16px; height:16px; padding:0; background:none }
+.presence-agents {
+  position:relative; display:flex; flex:none; align-items:center; gap:4px; height:26px; margin-left:5px; padding:0 7px;
+  border:1.5px solid var(--iu-text-2); border-radius:7px; color:var(--iu-text-1); font:600 11px/1 var(--iu-font-label); white-space:nowrap;
+}
+.presence-agents svg { width:14px; height:14px }
+/* The dot says the agent used this board moments ago. */
+.presence-agents::after {
+  content:""; position:absolute; top:-4px; right:-4px; width:7px; height:7px; border-radius:50%;
+  background:var(--jam-focus); box-shadow:0 0 0 2px var(--iu-surface-chrome);
+}
+.presence-chip { padding:0 5px; border:1px solid var(--iu-text-2); border-radius:5px; font:600 11px/1.45 var(--iu-font-label) }
 .jam .presence-list {
   position:fixed; inset:auto; margin:0; padding:6px; width:260px; max-height:min(440px,calc(100dvh - 160px)); overflow:auto;
   border:1px solid var(--jam-divider); border-radius:12px; color:var(--iu-text-1); background:var(--iu-surface-chrome); box-shadow:0 2px 4px #1112,0 6px 18px #1112;
@@ -62,6 +76,10 @@
   .presence-avatar { transition:margin .15s ease }
 }
 @media(max-width:560px) {
-  .jam[data-layout="compact"] .filebar:has(.presence) input { max-width:calc(100vw - 290px); min-width:60px }
+  .jam[data-layout="compact"] .filebar:has(.presence) > input { max-width:calc(100vw - 290px); min-width:60px }
   .filebar:has(.presence) .brand span { display:none }
+  /* The chip keeps its name and drops its icon, and on the narrowest screens the title gives up a little more. */
+  .jam[data-layout="compact"] .filebar:has(.presence-agents) > input { min-width:40px }
+  .presence-agents { padding:0 5px }
+  .presence-agents svg { display:none }
 }

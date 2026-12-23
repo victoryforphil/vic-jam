@@ -1,17 +1,18 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { Globe, LocateFixed, Monitor } from "lucide-react";
+import { Bot, Globe, LocateFixed, Monitor } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { Button } from "../components/instrument/button";
+import { useMediaQuery } from "../use-media-query";
 import type { CloudSync } from "./cloud-sync";
 import type { Point } from "./model";
 import { initials, nameLimit } from "./display-name";
 import { displayName, setDisplayName, useDisplayName } from "./name-preference";
-import { presenceNames, type ClientKind, type Company, type Peer, type Seat } from "./presence";
+import { presenceNames, type ClientKind, type Company, type Peer, type PeerKind, type Seat } from "./presence";
 import { cadence, nobody, presenceLoop } from "./presence-loop";
 import "./presence.css";
 
 const self: ClientKind = isTauri() ? "desktop" : "web";
-const icons = { web: Globe, desktop: Monitor };
+const icons = { web: Globe, desktop: Monitor, agent: Bot };
 // White text reads on every one of these.
 export const colors = ["#7655e4", "#0b7a66", "#b4480f", "#1d6fb8", "#a83279", "#5b6b12", "#8a5a00", "#b3263a"];
 
@@ -95,8 +96,10 @@ const useCompany = (store: PresenceStore) => useSyncExternalStore(store.subscrib
 const colorOf = (seat?: Seat) => ({ "--peer": seat ? colors[seat.color % colors.length] : undefined }) as CSSProperties;
 
 /** The badge is the kind of window, so two people with one name, or two windows of one person, still differ. */
-function Avatar({ seat, kind, name, away }: { seat?: Seat; kind: ClientKind; name?: string; away?: boolean }) {
+function Avatar({ seat, kind, name, away }: { seat?: Seat; kind: PeerKind; name?: string; away?: boolean }) {
   const Icon = icons[kind];
+  // An agent is not a person: no initials and no pointer color.
+  if (kind === "agent") return <span className="presence-avatar" data-agent="" aria-hidden="true"><Icon /></span>;
   return <span className="presence-avatar" style={colorOf(seat)} data-away={away ? "" : undefined} aria-hidden="true">
     {name === undefined ? "Me" : initials(name)}<Icon />
   </span>;
@@ -123,31 +126,47 @@ export function NameField() {
   </label>;
 }
 
-/** Everyone with this board open, as a stack of avatars that opens a list. Nothing shows while this is the only window. */
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+/**
+ * Everyone with this board open, as a stack of avatars that opens a list. MCP agents share one labeled chip, which is
+ * never folded into "+N". Nothing shows while this is the only window.
+ */
 export function PresenceStack({ store, find }: { store: PresenceStore; find: (at: Point) => void }) {
   const { self: seat, peers } = useCompany(store);
   const id = useId(), panel = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
+  const phone = useMediaQuery("(max-width: 560px)");
   if (!peers.length) return null;
-  const [me, ...names] = presenceNames(self, peers), most = 3;
-  const doing = (peer: Peer) => peer.editing ? "Editing" : !peer.visible ? "In the background" : peer.cursor ? "Looking around" : "Idle";
+  const [me, ...names] = presenceNames(self, peers);
+  const people = peers.filter(peer => peer.kind !== "agent"), agents = peers.length - people.length;
+  // On a phone the agent chip takes the room of two faces, which "+N" then counts.
+  const most = phone && agents ? 1 : 3;
+  const doing = (peer: Peer) => peer.kind === "agent" ? `Active recently · ${peer.mine ? "your account" : "another account"}`
+    : peer.editing ? "Editing" : !peer.visible ? "In the background" : peer.cursor ? "Looking around" : "Idle";
   return <>
     <button ref={trigger} type="button" className="presence" popoverTarget={id} aria-haspopup="dialog"
-      aria-label={`${peers.length + 1} windows have this board open`} title="Who is here"
+      aria-label={agents ? `${count(people.length + 1, "window")} open, ${count(agents, "MCP agent")} active recently`
+        : `${peers.length + 1} windows have this board open`} title="Who is here"
       onClick={() => {
         const at = trigger.current!.getBoundingClientRect(), box = panel.current!;
         box.style.top = `${at.bottom + 12}px`;
         box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - 268))}px`;
       }}>
       <Avatar seat={seat} kind={self} />
-      {peers.slice(0, most).map(peer => <Avatar key={peer.id} seat={peer} kind={peer.kind} name={peer.mine ? undefined : peer.name} away={!peer.visible} />)}
-      {peers.length > most && <span className="presence-avatar more">+{peers.length - most}</span>}
+      {people.slice(0, most).map(peer => <Avatar key={peer.id} seat={peer} kind={peer.kind} name={peer.mine ? undefined : peer.name} away={!peer.visible} />)}
+      {people.length > most && <span className="presence-avatar more">+{people.length - most}</span>}
+      {agents > 0 && <span className="presence-agents" aria-hidden="true"><Bot />MCP{agents > 1 && ` ×${agents}`}</span>}
     </button>
     <div id={id} ref={panel} className="presence-list" popover="auto" role="dialog" aria-label="Who is here" onKeyDown={event => event.stopPropagation()}>
       <ul>
         <li><Avatar seat={seat} kind={self} /><div><strong>You · {me.where}</strong><small>This window</small></div></li>
         {peers.map((peer, index) => <li key={peer.id}>
           <Avatar seat={peer} kind={peer.kind} name={peer.mine ? undefined : peer.name} away={!peer.visible} />
-          <div><strong title={peer.name}><bdi>{names[index].who}</bdi> · {names[index].where}</strong><small>{doing(peer)}</small></div>
+          <div>
+            <strong title={peer.name}><bdi>{names[index].who}</bdi>{peer.kind === "agent"
+              ? <> <span className="presence-chip">{names[index].where}</span></> : <> · {names[index].where}</>}</strong>
+            <small>{doing(peer)}</small>
+          </div>
           {peer.cursor && <Button variant="ghost" iconOnly icon={<LocateFixed />} title="Go to their pointer"
             aria-label={`Go to the pointer of ${names[index].who} · ${names[index].where}`}
             onClick={() => { panel.current?.hidePopover(); find(peer.cursor!); }} />}
