@@ -6,7 +6,8 @@ button,input,textarea { font:inherit; color:inherit }
 button svg { width:17px; height:17px; stroke-width:1.8 }
 button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 .jam { position:relative; user-select:none }
-.canvas { position:absolute; inset:0; touch-action:none; outline:none }
+/* Clip, not hidden: focus on an item outside the view must not scroll the canvas under the camera. */
+.canvas { position:absolute; inset:0; overflow:clip; touch-action:none; outline:none }
 .canvas:not([data-mode=select]) { cursor:crosshair }
 .canvas[data-mode=hand] { cursor:grab }
 .canvas[data-mode=hand]:active { cursor:grabbing }

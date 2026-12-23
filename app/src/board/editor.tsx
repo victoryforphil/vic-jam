@@ -220,6 +220,8 @@ const clipboardShortcut = (key: string) => ({ shortcut: (mac ? "⌘ " : "Ctrl ")
 const editableTarget = (target: EventTarget | null) => target instanceof Element &&
   (target.closest("input, textarea, select, [role=textbox], [contenteditable]:not([contenteditable=false])") ||
     (target instanceof HTMLElement && target.isContentEditable));
+/** The bars that act on the selection. */
+const selectionTools = ".formatting, .colors, .link-actions, .align-actions, .image-actions, .connector-inspector";
 const fillNames = ["White", "Yellow", "Peach", "Pink", "Purple", "Blue", "Green"];
 const lineNames = ["Red", "Ochre", "Green", "Blue", "Purple", "Charcoal", "Sand"];
 const toolAliases: Partial<Record<Tool, string>> = {
@@ -353,6 +355,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const [exportAction, setExportAction] = useState<ExportAction>();
   const canvas = useRef<HTMLDivElement>(null);
+  // Set while the keyboard comes back to an item, whose focus handler would otherwise select it alone.
+  const returning = useRef(false);
+  const toolsOrigin = useRef<Element>(null);
   const pointer = useRef<Point | null>(null);
   const [trail] = useState(() => pointerTrail());
   const createPointer = useRef<Point>(undefined);
@@ -1029,6 +1034,57 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return words.length > 40 ? words.slice(0, 39) + "…" : words || kind;
   }
 
+  /** Both ends tell apart connectors that have no label of their own. */
+  function connectorName({ label, from, to }: BoardEdge) {
+    const [start, end] = [from, to].map(at => typeof at === "string" ? itemName(at) : "open end");
+    const words = label.replace(/\s+/g, " ").trim();
+    return `Connector ${words && words + ", "}from ${start} to ${end}`;
+  }
+
+  /** Focuses the first control of the selection's tools. The selection stays as it is. */
+  function focusTools() {
+    for (const control of document.querySelectorAll<HTMLElement>(`:is(${selectionTools}) :is(button, select, input):enabled`)) {
+      if (control.tabIndex < 0 || control.matches("[type=radio]:not(:checked)") || !control.checkVisibility()) continue;
+      toolsOrigin.current = document.activeElement;
+      control.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
+  }
+
+  /** Brings the keyboard back to the selected item, or to where it was among several. */
+  function returnToItem() {
+    const id = selected && CSS.escape(selected), origin = toolsOrigin.current;
+    const item = id ? canvas.current?.querySelector<HTMLElement | SVGElement>(`.shape[data-item="${id}"], [data-item="${id}"] > .hit`)
+      : origin && selection.has(origin.closest("[data-item]")?.getAttribute("data-item") ?? "") ? origin as HTMLElement | SVGElement : undefined;
+    returning.current = true;
+    (item ?? canvas.current)?.focus({ preventScroll: true });
+    returning.current = false;
+  }
+
+  /** Pans to an item the keyboard reached outside the view. The browser cannot scroll the canvas to it. */
+  function showFocused(el: Element) {
+    const covered = notesTop();
+    const room = { left: 12, top: 64, right: canvasWidth() - 12, bottom: covered === undefined ? innerHeight - 104 : covered - 12 };
+    const across = room.right - room.left, down = room.bottom - room.top;
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    if (el instanceof SVGPathElement && (right - left > across || bottom - top > down)) {
+      // The box around a long connector can be in view while its line is not.
+      const middle = el.getPointAtLength(el.getTotalLength() / 2);
+      left = right = cam.x + middle.x * cam.zoom;
+      top = bottom = cam.y + middle.y * cam.zoom;
+    }
+    const pad = 28;
+    const shift = (start: number, end: number, min: number, max: number) => {
+      const half = (max - min) / 2;
+      // An item larger than the view fills at least half of it.
+      if (end - start > max - min - pad * 2) return Math.max(0, start - max + half) + Math.min(0, end - min - half);
+      return start < min ? start - min - pad : end > max ? end - max + pad : 0;
+    };
+    const dx = shift(left, right, room.left, room.right), dy = shift(top, bottom, room.top, room.bottom);
+    if (dx || dy) setCam(c => ({ ...c, x: c.x - dx, y: c.y - dy }));
+  }
+
   /** Text on most shapes, points on a path. A shape with a movable label edits that text box. */
   function openItem(id: string) {
     const current = doc.current.nodes;
@@ -1224,12 +1280,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (canvas.current?.contains(document.elementFromPoint(at.x, at.y))) createPointer.current = at;
   }
 
+  /** The top of the notes panel when it covers the lower part of the canvas. */
+  function notesTop() {
+    return noted && !besideCanvas() ? canvas.current?.parentElement?.querySelector(".notes")?.getBoundingClientRect().top : undefined;
+  }
+
   function createPoint(el: HTMLDivElement) {
     const at = createPointer.current;
     if (at && el.contains(document.elementFromPoint(at.x, at.y))) return at;
     const rect = el.getBoundingClientRect();
-    const notesTop = noted && !besideCanvas() ? el.parentElement?.querySelector(".notes")?.getBoundingClientRect().top : undefined;
-    return { x: rect.left + rect.width / 2, y: (rect.top + (notesTop ?? rect.bottom)) / 2 };
+    return { x: rect.left + rect.width / 2, y: (rect.top + (notesTop() ?? rect.bottom)) / 2 };
   }
 
   function cancelNotesClick() {
@@ -1919,6 +1979,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       return (target instanceof HTMLElement || target instanceof SVGElement) &&
         (target === el || (el.contains(target) && target.matches(".shape, .hit, .task-box")));
     }
+    /** A control on the selected item: a connect button or a bend handle. */
+    function onHandle(target: EventTarget | null): target is HTMLElement | SVGElement {
+      return target instanceof Element && el.contains(target) && target.matches(".port, .bend");
+    }
     function canvasOverlayOpen() {
       return context || share || picker || library || help || palette || exportAction ||
         document.querySelector("dialog[open], :popover-open, .jam [role=dialog]:not([popover], dialog), .jam .appearance-menu");
@@ -1948,15 +2012,23 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         if (!e.repeat) setSpace(true);
         return;
       }
-      if (e.altKey && e.key === "F10" && edge && onBoard(e.target)) {
+      if (e.altKey && e.key === "F10" && !drag && !editing && e.target instanceof Element && el.contains(e.target) && !editableTarget(e.target)) {
         // The same key reaches the text controls from inside a label. Escape comes back.
-        e.preventDefault();
-        document.querySelector<HTMLElement>('.connector-inspector button[tabindex="0"]')?.focus();
+        if (focusTools()) e.preventDefault();
         return;
       }
       if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || e.altKey) return;
       const origin = e.target;
-      if (!onBoard(origin)) return;
+      const bar = origin instanceof Element && origin.closest(selectionTools);
+      if (bar && e.key === "Escape" && !editing && !bar.querySelector(":popover-open")) {
+        e.preventDefault();
+        returnToItem();
+        return;
+      }
+      const handle = onHandle(origin);
+      if (!handle && !onBoard(origin)) return;
+      // Enter presses a focused handle, and Tab leaves it.
+      if (handle && (e.key === "Enter" || e.key === "Tab")) return;
       if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
         e.preventDefault();
         const rect = canvas.current?.querySelector(".shape.selected, .chosen .hit")?.getBoundingClientRect();
@@ -1981,6 +2053,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         e.preventDefault();
         didDrag.current = true;
         endDrag();
+        return;
+      }
+      if (e.key === "Escape" && handle) {
+        // Back to the item. The next Escape clears the selection as usual.
+        e.preventDefault();
+        if (!e.repeat) returnToItem();
         return;
       }
       if (e.key === "Escape" && drilled && !editing && !e.repeat) {
@@ -2060,7 +2138,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         e.preventDefault();
         if (k === "s") void doc.save();
         else if (k === "o") void open();
-        else history(k === "y" || e.shiftKey);
+        else if (handle) {
+          // The handle stays focused for the next key, unless undo took it away.
+          flushSync(() => history(k === "y" || e.shiftKey));
+          if (origin.isConnected) origin.focus({ preventScroll: true });
+        } else history(k === "y" || e.shiftKey);
         return;
       }
       if (nudge[e.key] && hasLayers && !drag) {
@@ -2598,6 +2680,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
           backgroundSize: grid + "px " + grid + "px",
         }}
+        onFocus={event => {
+          const { target } = event;
+          if (target !== event.currentTarget && target.matches(":focus-visible") && !editableTarget(target)) showFocused(target);
+        }}
         onContextMenu={review ? undefined : event => {
           const target = event.target as Element;
           if (editableTarget(target)) return;
@@ -2728,9 +2814,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                     markerEnd={look ? head(look.end === "arrow", "to") : yarn !== undefined ? undefined : ring("to")
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
-                    aria-label={"Connector " + link.label}
+                    aria-label={connectorName(link)}
                     tabIndex={0}
-                    onFocus={() => select(link.id)}
+                    onFocus={() => { if (!returning.current) select(link.id); }}
                     className="hit"
                     data-yarn={yarn}
                     d={path.d}
@@ -2802,7 +2888,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 ...node.assetId && { "--image-unit": `${1 / cam.zoom}px`, "--mat": `${frameWidth(node)}px` },
               }}
               onFocus={review ? undefined : (e) => {
-                if (e.target !== e.currentTarget) return;
+                if (e.target !== e.currentTarget || returning.current) return;
                 // Tab steps between the members of the group being edited.
                 if (drilled && node.groupId === drilled.group && !isPairHost(board.nodes, node)) drillTo(node);
                 else select(node.id);

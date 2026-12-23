@@ -22,6 +22,7 @@
     "test:notes": "node test/notes.mjs",
     "test:presence": "node test/presence.mjs",
     "test:comments": "node test/comments.mjs",
+    "test:keyboard": "node test/keyboard.mjs",
     "test:tasks": "node test/tasks.mjs"
   },
   "dependencies": {
