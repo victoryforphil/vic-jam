@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commitTitles, currentBuildInfo, resolveBuildInfo } from "../build-info.ts";
+import { commitList, currentBuildInfo, resolveBuildInfo } from "../build-info.ts";
 import { buildCopyLine, buildSummary, parseBuild } from "./build-info.ts";
 
 const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
@@ -95,26 +95,26 @@ test("readGit reads only the checkout it belongs to", async () => {
   assert.equal(readGit(join(tmpdir(), "vic-jam-no-such-dir")), undefined);
 });
 
-test("titles skip merge wrappers, stay one bounded line each, and stop at 25", () => {
-  const sha2 = "b".repeat(40);
-  assert.deepEqual(commitTitles([
-    "Merge pull request #204 from x/y", "Merge branch 'main' into topic", "Merge remote-tracking branch 'origin/main'",
-    `Merge ${sha} into ${sha2}`, "", "  ", 7, "Merge duplicate <b>handlers</b> & \"quotes\"", "a\tb",
-  ]), ["Merge duplicate <b>handlers</b> & \"quotes\"", "a b"]);
-  assert.equal(commitTitles(Array.from({ length: 40 }, (_, i) => `t${i}`)).length, 25);
-  const long = commitTitles(["é".repeat(500)])[0]!;
+test("commits keep their order and merges, with one bounded line each, and start at the revision", () => {
+  const first = { hash: "a1b2c3d", subject: "Merge pull request #204 from x/y" };
+  assert.deepEqual(commitList([first, { hash: "bbbbbbb", subject: "a\tb <b>&</b>" }, { hash: "ccccccc", subject: "" }], sha),
+    [first, { hash: "bbbbbbb", subject: "a b <b>&</b>" }, { hash: "ccccccc", subject: "" }]);
+  assert.equal(commitList(Array(40).fill(first), sha).length, 25);
+  const long = commitList([{ ...first, subject: "é".repeat(500) }], sha)[0].subject;
   assert.equal(Array.from(long).length, 200);
   assert.ok(long.endsWith("…"));
+  for (const bad of [[], ["a title"], [{ hash: "bbbbbbb", subject: "elsewhere" }]]) assert.throws(() => commitList(bad, sha));
 });
 
-test("the constant keeps only text titles, at most 25, and only with a revision", () => {
-  assert.deepEqual(parseBuild({ sha, commits: ["a", 1, "", "b"] }), { sha, commits: ["a", "b"] });
-  assert.equal(parseBuild({ sha, commits: Array(30).fill("a") })?.commits?.length, 25);
+test("the constant keeps only well-formed commits, at most 25, and only with a revision", () => {
+  const good = { hash: "a1b2c3d", subject: "<b>text</b>" };
+  assert.deepEqual(parseBuild({ sha, commits: [good, "a", null, { hash: "nope", subject: "x" }, { hash: "a1b2c3d" }] }), { sha, commits: [good] });
+  assert.equal(parseBuild({ sha, commits: Array(30).fill(good) })?.commits?.length, 25);
   assert.deepEqual(parseBuild({ sha, commits: "a" }), { sha });
-  assert.deepEqual(parseBuild({ time: "2026-12-22T14:05:00Z", commits: ["a"] }), { time: "2026-12-22T14:05:00Z" });
+  assert.deepEqual(parseBuild({ time: "2026-12-22T14:05:00Z", commits: [good] }), { time: "2026-12-22T14:05:00Z" });
 });
 
-test("a build lists the titles reachable from its revision, from git or from the supplied file", async () => {
+test("a build lists the same commits as git log, from git or from the supplied file", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { execFileSync } = await import("node:child_process");
   const { tmpdir } = await import("node:os");
@@ -133,26 +133,32 @@ test("a build lists the titles reachable from its revision, from git or from the
     git("switch", "-q", "-c", "topic");
     commit("topic change");
     git("switch", "-q", "main");
-    git("merge", "-q", "--no-ff", "-m", "A custom merge title", "topic");
+    git("merge", "-q", "--no-ff", "-m", "Merge pull request #1 from x/topic", "topic");
     const head = git("rev-parse", "HEAD");
     const earlier = git("rev-parse", "HEAD~1");
 
     const listed = currentBuildInfo(app, {})?.commits;
+    const log = (revision: string) => git("log", "-25", "--format=%h %s", revision).split("\n");
+    const lines = (commits = listed) => commits?.map(({ hash, subject }) => `${hash} ${subject}`);
+    assert.deepEqual(lines(), log(head));
     assert.equal(listed?.length, 25);
-    assert.equal(listed?.[0], "topic change");
-    assert.ok(listed?.every(title => title === "topic change" || /^change \d+$/.test(title)));
+    assert.equal(listed?.[0].subject, "Merge pull request #1 from x/topic");
+    assert.equal(listed?.[1].subject, "topic change");
     // A given revision anchors the list, even when the checkout is somewhere else.
-    assert.equal(currentBuildInfo(app, { VIC_JAM_GIT_SHA: earlier })?.commits?.[0], "change 30");
+    assert.deepEqual(lines(currentBuildInfo(app, { VIC_JAM_GIT_SHA: earlier })?.commits), log(earlier));
 
     rmSync(join(dir, ".git"), { recursive: true });
     const env = { VIC_JAM_GIT_SHA: head };
     assert.deepEqual(currentBuildInfo(app, env), { sha: head });
-    writeFileSync(join(app, "build-commits.json"), JSON.stringify({ sha: head, commits: ["from the archive"] }));
-    assert.deepEqual(currentBuildInfo(app, env), { sha: head, commits: ["from the archive"] });
+    writeFileSync(join(app, "build-commits.json"), JSON.stringify({ sha: head, commits: listed }));
+    assert.deepEqual(currentBuildInfo(app, env), { sha: head, commits: listed });
     assert.deepEqual(currentBuildInfo(app, { VIC_JAM_GIT_SHA: earlier }), { sha: earlier });
     assert.equal(currentBuildInfo(app, {}), null);
-    writeFileSync(join(app, "build-commits.json"), "not json");
-    assert.deepEqual(currentBuildInfo(app, env), { sha: head });
+    // Anything else, such as the older list of titles, leaves the revision on its own.
+    for (const text of ["not json", ...[["a title"], [], listed!.slice(1)].map(commits => JSON.stringify({ sha: head, commits }))]) {
+      writeFileSync(join(app, "build-commits.json"), text);
+      assert.deepEqual(currentBuildInfo(app, env), { sha: head });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
