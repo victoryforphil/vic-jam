@@ -65,6 +65,9 @@
 .jam .table-sheet td[data-selected] { background-image:linear-gradient(var(--table-tint), var(--table-tint)) }
 .jam .table-sheet td[data-active] { outline:2px solid var(--accent); outline-offset:-2px; background-image:none }
 .jam .table-panel:not([data-editing]) .table-sheet td[data-active] { outline-color:var(--iu-line-control) }
+/* Content on its own shows no cell marker until someone is in the cells. */
+.jam .table-panel:is([data-view=table], [data-clean]):not([data-editing]) .table-sheet td[data-active] { outline-color:transparent }
+.jam .table-panel:is([data-view=table], [data-clean]):not([data-editing]) .table-sheet td[data-selected] { background-image:none }
 .jam .table-sheet table:focus-visible td[data-active] { outline-color:var(--jam-focus) }
 
 .jam .table-editor {
@@ -93,27 +96,28 @@
 /* The Table view: a document table that fits its text. Lines arrive already broken by the shared layout. */
 .jam .table-panel[data-view=table] .table-scroll { scrollbar-width:thin }
 .jam .table-panel[data-view=table] .table-sheet table { font:13px/18px var(--table-face); color:var(--iu-text-1) }
-.jam .table-panel[data-view=table] .table-sheet td {
-  background:transparent; border-right:1px solid var(--table-line); border-bottom:1px solid var(--table-line); vertical-align:top;
+/* Each look sets the same five values: rules between columns, between rows and under the header, and the fills. */
+.jam .table-card[data-look] {
+  --rule-column:var(--table-line); --rule-row:var(--table-line); --rule-head:var(--iu-line-edge);
+  --fill-head:color-mix(in srgb, var(--iu-text-1) 7%, var(--table-surface)); --fill-band:transparent;
 }
+.jam .table-card[data-look=rows] { --rule-column:transparent }
+.jam .table-card[data-look=minimal] { --rule-column:transparent; --rule-row:transparent; --fill-head:transparent; border-color:transparent; box-shadow:none }
+.jam .table-card[data-look=banded] {
+  --rule-column:transparent; --rule-row:transparent; --rule-head:transparent;
+  --fill-head:color-mix(in srgb, var(--iu-text-1) 13%, var(--table-surface)); --fill-band:color-mix(in srgb, var(--iu-text-1) 5%, var(--table-surface));
+}
+.jam .table-panel[data-view=table] .table-sheet td {
+  background-color:transparent; border-right-color:var(--rule-column); border-bottom-color:var(--rule-row); vertical-align:top;
+}
+.jam .table-panel[data-view=table] .table-sheet tr[data-band] td { background-color:var(--fill-band) }
+.jam .table-panel[data-view=table] .table-sheet td[data-header] { position:static; font-weight:600; background-color:var(--fill-head); border-bottom-color:var(--rule-head) }
+.jam .table-panel[data-view=table] .table-sheet td:last-child { border-right-color:transparent }
+.jam .table-panel[data-view=table] .table-sheet tr:last-child td { border-bottom-color:transparent }
 .jam .table-panel[data-view=table] .table-text {
   height:auto; padding:var(--pad-y) var(--pad-x); white-space:pre; overflow:hidden; text-overflow:clip; line-height:18px;
 }
-.jam .table-panel[data-view=table] .table-sheet td[data-header] {
-  position:static; font-weight:600; background:color-mix(in srgb, var(--iu-text-1) 7%, var(--table-surface));
-  border-bottom-color:var(--iu-line-edge);
-}
-.jam .table-card[data-look=rows] td { border-right-color:transparent !important }
-.jam .table-card[data-look=minimal] td { border-right-color:transparent !important; border-bottom-color:transparent }
-.jam .table-card[data-look=minimal] td[data-header] { background:transparent; border-bottom-color:var(--iu-line-edge) }
-.jam .table-card[data-look=banded] td { border-right-color:transparent !important; border-bottom-color:transparent }
-.jam .table-card[data-look=banded] tr[data-band] td { background:color-mix(in srgb, var(--iu-text-1) 4%, var(--table-surface)) }
-.jam .table-card[data-look=banded] td[data-header] { background:color-mix(in srgb, var(--accent) 14%, var(--table-surface)); border-bottom-color:transparent }
-.jam .table-panel[data-view=table] .table-sheet td:last-child { border-right-color:transparent !important }
-.jam .table-panel[data-view=table] .table-sheet tr:last-child td { border-bottom-color:transparent !important }
 .jam .table-panel[data-view=table] .table-editor { padding:0; line-height:18px; font-family:var(--table-face); min-height:0 }
-.jam .table-panel[data-view=table] td[data-selected] { background-image:linear-gradient(var(--table-tint), var(--table-tint)) }
-.jam .table-panel[data-view=table] td[data-active] { background-image:none }
 
 /* Viewers scroll, select and copy. */
 .jam .world[data-review] .table-panel :is(.table-head button, .table-scroll, .table-scroll *) { pointer-events:auto }

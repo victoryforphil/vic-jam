@@ -9,8 +9,8 @@ export interface GraphV1 {
   boardId: string;
   revision: number;
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
-  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "drawingId" | "source" | "language" | "cells"> &
-    Pick<Label, "label" | "runs"> & { blocks?: TextBlock[]; header?: boolean; parentId: string | null; symbolName?: string | null; drawingName?: string })[];
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "drawingId" | "source" | "language" | "cells" | "view" | "tableStyle" | "clean"> &
+    Pick<Label, "label" | "runs"> & { blocks?: TextBlock[]; header?: boolean; collapsed?: true; parentId: string | null; symbolName?: string | null; drawingName?: string })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin" |
     "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt">[];
   externalNodeIds: string[];
@@ -44,7 +44,8 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   const assets = new Set<string>();
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing.name]));
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
-    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId, drawingId, source, language, cells, header } = node;
+    const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId, drawingId, source, language, cells, header,
+      view, tableStyle, clean, collapsed } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
     if (assetId) assets.add(assetId);
     return {
@@ -54,7 +55,9 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
       ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
       ...(drawingId && { drawingId, drawingName: drawings.get(drawingId)! }),
       ...(type === "code" && { source, language }),
-      ...(type === "table" && { cells, header: header === true }),
+      ...(type === "table" && { cells, header: header === true, ...(view && { view }), ...(tableStyle && { tableStyle }) }),
+      // How a panel presents itself. The content above is complete either way.
+      ...(clean && { clean }), ...(collapsed !== undefined && { collapsed: true as const }),
     };
   }).sort(byId);
 

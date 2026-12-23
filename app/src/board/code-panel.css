@@ -15,6 +15,11 @@
 }
 .jam .code-panel[data-editing] .code-card { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
 .jam .code-panel[data-collapsed] .code-head { border-bottom-color:transparent }
+/* A clean panel is the source alone: no title bar, line numbers or scroll bars. It still scrolls. */
+.jam .world .code-panel[data-clean] .cm-gutters { display:none }
+.jam .world .code-panel[data-clean] .cm-line { padding-left:12px }
+.jam .world .code-panel[data-clean] .cm-scroller { scrollbar-width:none }
+.jam .world .code-panel[data-clean]:not([data-editing]) .cm-activeLine { background:none }
 
 .jam .code-head {
   flex:none; display:flex; align-items:center; gap:6px; height:34px; padding:0 4px 0 10px; cursor:move;

@@ -75,9 +75,9 @@ export function ShortcutHelp({ tools, close }: {
             ["Edit selected panel", "Enter"], ["Close find, then leave", "Esc"], ["Indent / outdent", "Tab", "Shift Tab"],
             ["Let Tab move focus", ...mod === "⌘" ? ["Shift", "Alt", "M"] : ["Ctrl", "M"]], ["Find and replace", mod, "F"],
           ])}
-          {group("While in a table", [
+          {group("While in a Sheet or Table", [
             ["Move between cells", "Arrows"], ["Edit cell, save and move down", "Enter"], ["Next / previous cell", "Tab", "Shift Tab"],
-            ["Leave the table", "Esc"], ["New line in a cell", "Alt", "Enter"], ["Clear cells", "Del"],
+            ["Leave the cells", "Esc"], ["New line in a cell", "Alt", "Enter"], ["Clear cells", "Del"],
             ["Insert row or column", "Alt", "Shift", "Arrows"], ["Delete row / column", "Alt", "Shift", "⌫ / " + mod + " ⌫"],
             ["Paste spreadsheet cells", mod, "V"], ["Select row / column", "Shift Space", "Ctrl Space"],
           ])}

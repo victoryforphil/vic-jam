@@ -96,13 +96,17 @@ export function wrapText(text: string, room: number, heavy = false): string[] {
   return lines;
 }
 
+/** Every second body row, counted from below the header. */
+export const isBand = (row: number, header: boolean) => row > 0 && (row - (header ? 1 : 0)) % 2 === 1;
+
 interface Fit { cells: Cells; header?: boolean; width: number; tableStyle?: TableStyle }
 
 const cache = new WeakMap<Cells, Map<string, TableLayout>>();
 
 /**
- * Lay out a table in `width`. Columns share the width in proportion to what their text asks for, no
- * column is narrower than 56 or than its longest word (up to 96), and rows grow to hold the wrapped text.
+ * Lay out a table in `width`. When all text fits on its own lines, columns share the width in
+ * proportion to it. Otherwise short columns get their full width first and the longest ones wrap. No column is
+ * narrower than 56 or than its longest word (up to 96), and rows grow to hold the wrapped text.
  * When the columns cannot all fit even at that least width, the table grows to the width they need.
  */
 export function fitTable({ cells, header, width, tableStyle }: Fit): TableLayout {
@@ -135,8 +139,15 @@ export function fitTable({ cells, header, width, tableStyle }: Fit): TableLayout
   if (sumFloor >= room) sizes = floor;
   else if (sumAsk <= room) sizes = ask.map(size => Math.floor(size * room / sumAsk));
   else {
-    const spare = room - sumFloor, wide = sumAsk - sumFloor;
-    sizes = floor.map((size, c) => size + Math.floor((ask[c] - size) * spare / wide));
+    // Raise one shared limit as far as the room allows. Short columns get all they ask for before a long one takes more.
+    const upTo = (limit: number) => floor.map((size, c) => Math.max(size, Math.min(ask[c], limit)));
+    let low = 0, high = room;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (upTo(middle).reduce((a, b) => a + b, 0) <= room) low = middle;
+      else high = middle - 1;
+    }
+    sizes = upTo(low);
   }
   // Whatever flooring left over goes to the widest column, so the columns end exactly at the width.
   const total = Math.max(room, sumFloor);

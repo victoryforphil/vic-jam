@@ -15,11 +15,14 @@ import {
   BringToFront,
   ChevronDown,
   ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleHelp,
   ClipboardPaste,
   CodeXml,
   Copy,
   Download,
+  Eye,
   FolderOpen,
   FileJson,
   History,
@@ -28,6 +31,7 @@ import {
   Maximize,
   Minus,
   NotebookPen,
+  PanelTopClose,
   Workflow,
   Pencil,
   Pin as Pushpin,
@@ -43,6 +47,7 @@ import {
   SendToBack,
   SquareSquare,
   Trash2,
+  Sheet,
   Table2,
   Type,
   Undo2,
@@ -146,8 +151,10 @@ import { CodePanel } from "./code-panel";
 import { TablePanel } from "./table-panel";
 import { runTableAction } from "./table-actions";
 import { tableCommands } from "./table-commands";
-import { cleanPatch, collapsePatch } from "./item-view";
-import { blankCells, formatTsv, tableSize, type TableAction } from "./table";
+import { canCollapse, cleanPatch, collapsePatch, isTableView, stylePatch, tableName, viewPatch } from "./item-view";
+import { ItemTools, lookNames } from "./item-tools";
+import { fitTable } from "./table-layout";
+import { blankCells, formatTsv, tableLooks, tableSize, type TableAction } from "./table";
 
 type Camera = Point & { zoom: number };
 type Connection = {
@@ -195,14 +202,15 @@ const toolAliases: Partial<Record<Tool, string>> = {
   select: "pointer cursor move", hand: "drag navigate", box: "rectangle square", ellipse: "circle oval",
   diamond: "rhombus", symbol: "shape library picker icons", bent: "elbow line link", straight: "arrow line link",
   yarn: "pin string thread link", section: "frame area", pen: "draw path freehand", text: "writing textbox label typography",
-  table: "grid spreadsheet rows columns cells data",
+  table: "grid spreadsheet table rows columns cells data",
 };
 // Words people search for that a context menu label leaves out.
 const actionAliases: Record<string, string> = {
   "Copy as PNG": "export image clipboard", "Save as PNG": "export image download",
   "Save as SVG": "export vector download", "Export graph JSON": "download data",
   "Copy section review link": "share url", "Change shape…": "replace swap symbol",
-  "Connect right": "quick connect", "Edit label": "rename text", "Delete": "remove",
+  "Connect right": "quick connect", "Hide controls": "clean content presentation", "Show controls": "clean editing toolbar",
+  "Show as Table": "switch view document simple", "Show as Sheet": "switch view spreadsheet grid", "Edit label": "rename text", "Delete": "remove",
 };
 // Category of each context menu action. The rest are edits.
 const actionCategories: Record<string, string> = {
@@ -546,6 +554,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const width = Math.max(tableSize.minWidth, size?.width ?? tableSize.width), height = Math.max(tableSize.minHeight, size?.height ?? tableSize.height);
       return { ...makeNode("table", at, width, height), fill: undefined, cells: blankCells(), header: true as const };
     }
+    if (type === "document-table") {
+      // The same three by three cells, drawn as a table that fits its text.
+      const cells = blankCells();
+      const { width, height } = fitTable({ cells, header: true, width: tableSize.width });
+      return { ...makeNode("table", at, width, height), fill: undefined, cells, header: true as const, view: "table" as const };
+    }
     if (type === "code") {
       // The theme colors a code panel.
       return { ...makeNode("code", at, 440, 280), fill: undefined, source: "", language: preferredLanguage() };
@@ -764,9 +778,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return runTableAction(doc, board.id, id, action, !!cloud);
   }
 
+  /** Change how a code panel, Sheet or Table shows, in one undo step. Text still being typed is saved first. */
+  function present(id: string, change: (node: BoardNode) => Partial<Omit<BoardNode, "id">> | undefined) {
+    doc.flush();
+    const node = doc.current.nodes.find(item => item.id === id);
+    const patch = node && change(node);
+    if (patch) commit({ type: "updateNode", id, patch });
+  }
+
   /** Text on most shapes, points on a path. */
   function openItem(id: string) {
     const node = byId.get(id);
+    // There is nothing to type in until a collapsed panel is open again.
+    if (node?.collapsed !== undefined) present(id, collapsePatch);
     if (node?.type === "path") reshape(id);
     else if (node?.type !== "drawing") edit(id);
   }
@@ -974,7 +998,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const asset = libraryAsset(type === "box" && category ? "rectangle" : type);
       const art = drawing ? <DrawingArt drawing={drawing} /> : asset ? <ShapeArt asset={asset} /> : undefined;
       const label = name ?? asset!.name;
-      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Table2 : undefined;
+      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Sheet : type === "document-table" ? Table2 : undefined;
       return {
         id: type, label, action: `Place ${label}`,
         icon: Icon ? <Icon /> : art,
@@ -983,7 +1007,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {art}
         </div>,
         run: () => {
-          placeShape(type, origin, undefined, !category && type !== "section" && type !== "code" && type !== "table");
+          placeShape(type, origin, undefined, !category && type !== "section" && type !== "code" && type !== "table" && type !== "document-table");
           if (category) rememberCreated(category, type);
         },
       };
@@ -1009,7 +1033,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       { id: "text", label: "Text", action: "Place Text", icon: <Type />, run: () => placeText(origin) },
       shapeEntry("section", "Section"),
       shapeEntry("code", "Code editor"),
-      shapeEntry("table", "Table"),
+      shapeEntry("table", "Sheet"),
+      shapeEntry("document-table", "Table"),
       group("flowchart", "Flowchart", ["document", "predefined-process", "delay"]),
       group("callouts", "Callouts", ["speech-bubble", "note", "annotation"]),
       { id: "recents", label: "Recent shapes", browse: <History />, entries: [
@@ -1188,6 +1213,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           run: deleteSectionWithContent },
       ] };
     }
+    // Hide or show the controls, and fold or open the panel.
+    const panel = !active || (active.type !== "code" && active.type !== "table") ? [] : [
+      { label: active.clean ? "Show controls" : "Hide controls", icon: active.clean ? Eye : PanelTopClose, run: () => present(active.id, cleanPatch) },
+      ...(canCollapse(active) ? [active.collapsed === undefined
+        ? { label: "Collapse to title bar", icon: ChevronsDownUp, run: () => present(active.id, collapsePatch) }
+        : { label: "Expand", icon: ChevronsUpDown, run: () => present(active.id, collapsePatch) }] : []),
+    ];
     if (active?.type === "code") return { label: "Code actions", actions: [
       copy,
       { label: "Edit code", icon: Pencil, shortcut: "Enter", run: () => edit(active.id) },
@@ -1195,6 +1227,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         void navigator.clipboard.writeText(active.source ?? "")
           .catch(() => doc.setError("Couldn’t copy the source. Select it in the panel and copy from the keyboard."));
       } },
+      ...panel,
       ...grouping,
       { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
@@ -1202,12 +1235,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ...layers,
       deleteItem,
     ] };
-    if (active?.type === "table") return { label: "Table actions", actions: [
+    if (active?.type === "table") return { label: `${tableName(active)} actions`, actions: [
       copy,
-      { label: "Edit table", icon: Pencil, shortcut: "Enter", run: () => edit(active.id) },
-      ...tableCommands.map(({ label, action, icon, shortcut }) => ({ label, icon, shortcut,
+      { label: "Edit cells", icon: Pencil, shortcut: "Enter", run: () => edit(active.id) },
+      isTableView(active)
+        ? { label: "Show as Sheet", icon: Sheet, run: () => present(active.id, node => viewPatch(node, "sheet")) }
+        : { label: "Show as Table", icon: Table2, run: () => present(active.id, node => viewPatch(node, "table")) },
+      ...panel,
+      // Alignment is in the Table's Style menu and the palette, so this menu stays short.
+      ...tableCommands.filter(command => !command.view).map(({ label, action, icon, shortcut }) => ({ label, icon, shortcut,
         run: () => tableAction(active.id, action.type === "header" ? { type: "header", on: !active.header } : action) })),
-      { label: "Copy table as spreadsheet text", icon: Copy, run: () => {
+      { label: "Copy as spreadsheet text", icon: Copy, run: () => {
         void navigator.clipboard.writeText(formatTsv(active.cells!))
           .catch(() => doc.setError("Couldn’t copy the table. Select cells in the panel and copy from the keyboard."));
       } },
@@ -1397,10 +1435,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
       place("Sections", "section", "Section", "frame area", <SectionIcon />);
       place("Code", "code", "Code editor", "panel snippet source program script", <CodeXml />);
-      place("Table", "table", "Table", "grid spreadsheet rows columns cells data", <Table2 />);
-      if (active?.type === "table") for (const { label, action, keywords } of tableCommands) {
-        add("Table", label, () => tableAction(active.id, action.type === "header" ? { type: "header", on: !active.header } : action),
+      place("Tables", "table", "Sheet", "table grid spreadsheet rows columns cells data", <Sheet />);
+      place("Tables", "document-table", "Table", "document grid rows columns cells fitted", <Table2 />);
+      if (active?.type === "table") for (const { label, action, keywords, view } of tableCommands) {
+        if (view && active.view !== view) continue;
+        add(tableName(active), label, () => tableAction(active.id, action.type === "header" ? { type: "header", on: !active.header } : action),
           { disabled: !!review, keywords });
+      }
+      if (active && isTableView(active)) {
+        for (const look of tableLooks) add("Table", `Table style: ${lookNames[look]}`, () => present(active.id, node => stylePatch(node, { look })),
+          { keywords: "look design lines borders stripes" });
+        const compact = active.tableStyle?.density === "compact";
+        add("Table", `Table spacing: ${compact ? "Roomy" : "Compact"}`, () => present(active.id, node => stylePatch(node, { density: compact ? undefined : "compact" })),
+          { keywords: "density padding" });
       }
       add("Place", "Text box", () => placeText(local(createPoint(canvas.current!), cam)), {
         keywords: "new canvas text typing", icon: <Type />,
@@ -2205,11 +2252,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               key={node.id}
               data-item={node.id}
               data-custom-frame={customFrame || undefined}
-              data-style-target={canStyle(node, "opacity") || undefined}
+              data-style-target={canStyle(node, "opacity") || table || undefined}
               role={node.type === "link" || code || table || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
               tabIndex={draft || (review && !code && !table) ? undefined : 0}
               aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !(text && editing === node.id) ? selection.has(node.id) : undefined}
-              aria-label={table ? `Table: ${node.label || "Table"}, ${node.cells!.length} by ${node.cells![0].length}. Enter edits.` : code ? `Code panel: ${node.label || languageNames[node.language!]}. Enter edits.` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
+              aria-label={table ? `${tableName(node)}${node.label ? ": " + node.label : ""}, ${node.cells!.length} by ${node.cells![0].length}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : code ? `Code panel: ${node.label || languageNames[node.language!]}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
                 : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
               className={
                 "shape " +
@@ -2236,7 +2283,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 section && (e.target as Element).closest(".outline") ? undefined : node)}
               // Viewers have no canvas editing, but still open a panel to select, copy and find.
               onKeyDown={!review || !(code || table) ? undefined : e => {
-                if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+                if (e.key !== "Enter" || e.target !== e.currentTarget || node.collapsed !== undefined) return;
                 e.preventDefault();
                 edit(node.id);
               }}
@@ -2273,8 +2320,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 onFlush={doc.flush} onDraft={(row, column, text) => doc.writeCell(node.id, row, column, text)} onDiscard={doc.discardCell}
                 onAction={action => tableAction(node.id, action)} onHistory={tableHistory}
                 onSave={() => void doc.save()} onError={doc.setError}
-                onClean={() => { const patch = cleanPatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
-                onCollapse={() => { const patch = collapsePatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }} />
+                onClean={() => present(node.id, cleanPatch)}
+                onCollapse={() => present(node.id, collapsePatch)} />
               : code ? <CodePanel node={node} sessionKey={`${board.id}:${node.id}`} source={node.source ?? ""}
                 selected={selected === node.id} active={editing === node.id} readOnly={!!review}
                 entry={codeEntry} view={`${cam.x} ${cam.y} ${cam.zoom}`} layout={layout}
@@ -2288,8 +2335,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   preferLanguage(language);
                   commit({ type: "updateNode", id: node.id, patch: { language } });
                 }}
-                onClean={() => { const patch = cleanPatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
-                onCollapse={() => { const patch = collapsePatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
+                onClean={() => present(node.id, cleanPatch)}
+                onCollapse={() => present(node.id, collapsePatch)}
                 allowance={() => codeAllowance(doc.current, node.id, !!cloud)}
                 onRefuse={() => doc.setError(codeLimitMessage)} />
               : node.type === "link" ? node.notion
@@ -2555,7 +2602,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           onFormat={formatLabel}
         />
       )}
-      {!review && active && !active.assetId && !editing && (!drag || active.type === "link") && !picker && (
+      {!review && active && !active.assetId && (!editing || active.type === "table" && editing === active.id) && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
           ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? active.notion ? (
@@ -2572,9 +2619,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   { type: "updateNode", id: node.id, patch: { preview } });
               }} />
           ) : active.type === "code" || active.type === "table" ? (
-            <Button variant="ghost" title="Delete" aria-label="Delete" onClick={remove}>
-              <Trash2 />
-            </Button>
+            <ItemTools node={active} boardId={board.id} onDelete={remove} onHistory={doc.history} onAction={action => tableAction(active.id, action)}
+              onView={view => present(active.id, node => viewPatch(node, view))}
+              onStyle={change => present(active.id, node => stylePatch(node, change))}
+              onClean={() => present(active.id, cleanPatch)}
+              onReturn={to => (to === "cells" ? canvas.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(active.id)}"] [role=grid]`)
+                : canvas.current)?.focus({ preventScroll: true })} />
           ) : <>
             {active.type !== "drawing" && active.type !== "text" && <>
             {active.path?.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"

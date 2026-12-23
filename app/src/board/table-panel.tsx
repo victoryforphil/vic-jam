@@ -1,6 +1,6 @@
 import {
   BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Check, ChevronsDownUp, ChevronsUpDown, Copy,
-  PanelTop, PanelTopClose, Table2, Trash2,
+  PanelTop, Sheet, Trash2,
 } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
@@ -10,9 +10,9 @@ import {
   cellName, columnName, formatTsv, maxCellLength, parseTsv, rangeOf, selectionText, spansCells, tableMetrics,
   type Cell, type Selection, type TableAction, type TableAlign,
 } from "./table";
-import { fitTable } from "./table-layout";
+import { fitTable, isBand } from "./table-layout";
 import { tableKey, tableSelection, useTableSelection } from "./table-view";
-import { PanelFloat, ShowControls } from "./panel-float";
+import { ShowControls } from "./panel-float";
 import "./table-panel.css";
 
 const { column: columnWidth, row: rowHeight, gutter, heading } = tableMetrics;
@@ -35,7 +35,7 @@ type Props = {
   onHistory: (redo: boolean) => void;
   onSave: () => void;
   onError: (message: string) => void;
-  /** Hide or show the editing controls. */
+  /** Bring back the editing controls of a clean panel. */
   onClean: () => void;
   /** Fold the Sheet to its title bar, or restore it. */
   onCollapse: () => void;
@@ -218,6 +218,8 @@ export function TablePanel({
   }
 
   function run(action: TableAction) {
+    // Rows and columns can move under an open cell, so its text is saved first.
+    if (!finishEdit(true)) return;
     onAction(action);
   }
 
@@ -429,7 +431,7 @@ export function TablePanel({
   }
 
   function copyAll() {
-    copyRange(formatTsv(cells), `Copied ${rows} × ${columns} table`);
+    copyRange(formatTsv(cells), `Copied ${rows} × ${columns} cells`);
   }
 
   // A press on a header control must neither move the panel nor take the caret from the cells.
@@ -446,14 +448,6 @@ export function TablePanel({
   const rowRange = (r: number) => r >= range.top && r <= range.bottom;
   const keyboardOnly = (event: React.MouseEvent) => event.detail === 0;
   const look = node.tableStyle?.look ?? "grid", compact = node.tableStyle?.density === "compact";
-
-  // Hiding or showing controls takes the button that was pressed with it. A keyboard user lands on its opposite number.
-  function toggleClean(event: React.MouseEvent) {
-    const keyboard = keyboardOnly(event), becoming = !clean;
-    onClean();
-    if (keyboard) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(becoming ? ".panel-show" : "[data-hide-controls]")?.focus());
-    else if (active) focusGrid();
-  }
 
   const rowTools = !readOnly && <>
     <div className="table-group" role="group" aria-label="Row">
@@ -477,16 +471,14 @@ export function TablePanel({
     <Button variant="ghost" iconOnly icon={<PanelTop />} pressed={header} title="Header row" aria-label="Header row"
       {...control} onClick={act({ type: "header", on: !header })} />
   </>;
-  const copyButton = <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy table as spreadsheet text"
-    aria-label={copied ? "Table copied" : "Copy table"} {...control} onClick={event => { copyAll(); if (event.detail) focusGrid(); }} />;
-  const hideButton = !readOnly && <Button variant="ghost" iconOnly icon={<PanelTopClose />} title="Hide controls" aria-label="Hide controls"
-    data-hide-controls="" {...control} onClick={toggleClean} />;
+  const copyButton = <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy as spreadsheet text"
+    aria-label={copied ? "Sheet copied" : "Copy sheet"} {...control} onClick={event => { copyAll(); if (event.detail) focusGrid(); }} />;
 
   const rowList = layout
     ? cells.map((_, r) => <ViewRow key={r} id={uid} row={r} lines={layout.lines[r]} header={header} height={layout.rows[r]}
       left={rowRange(r) ? range.left : -1} right={rowRange(r) ? range.right : -1}
       activeColumn={r === selection.focus.row ? selection.focus.column : -1} align={node.tableStyle?.align}
-      band={r > (header ? 0 : -1) && (r - (header ? 1 : 0)) % 2 === 1} />)
+      band={isBand(r, header)} />)
     : cells.map((line, r) => <Row key={r} id={uid} row={r} cells={line} header={header} gutter={numbered}
       left={rowRange(r) ? range.left : -1} right={rowRange(r) ? range.right : -1}
       activeColumn={r === selection.focus.row ? selection.focus.column : -1} />);
@@ -506,11 +498,10 @@ export function TablePanel({
     <div className="table-card" data-look={tableView ? look : undefined} data-density={tableView && compact ? "compact" : undefined}
       style={layout ? { "--pad-x": `${layout.padX}px`, "--pad-y": `${layout.padY}px` } as React.CSSProperties : undefined}>
       {numbered || collapsed ? <div className="table-head">
-        <Table2 aria-hidden="true" />
+        <Sheet aria-hidden="true" />
         <span className="table-title">{name}</span>
         {!collapsed && rowTools}
         {!collapsed && copyButton}
-        {!collapsed && hideButton}
         {!readOnly && <Button variant="ghost" iconOnly icon={collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
           title={collapsed ? "Expand" : "Collapse to title bar"} aria-label={collapsed ? "Expand" : "Collapse"} aria-expanded={!collapsed}
           {...control} onClick={event => { onCollapse(); if (!keyboardOnly(event)) onLeave(true); }} />}
@@ -522,7 +513,11 @@ export function TablePanel({
             <table ref={grid} role="grid" tabIndex={0} aria-label={`${name}. ${rows} rows, ${columns} columns. ${readOnly ? "Read only." : "Enter edits, Escape leaves."}`}
               aria-rowcount={rows + (numbered ? 1 : 0)} aria-colcount={columns + (numbered ? 1 : 0)} aria-activedescendant={activeId} aria-multiselectable="true"
               aria-readonly={readOnly || undefined} data-header={header || undefined}
-              onFocus={() => { if (!active) onActivate(); }}
+              onFocus={() => {
+                // The keyboard is back on the cells, so an open cell is done.
+                if (editor.current) finishEdit(true);
+                if (!active) onActivate();
+              }}
               style={{ width: layout ? layout.width - 2 : total, ["--sheet-head" as string]: `${top}px` }}>
               <colgroup>{numbered && <col style={{ width: gutter }} />}{cells[0].map((_, c) =>
                 <col key={c} style={{ width: layout ? layout.columns[c] : columnWidth }} />)}</colgroup>
@@ -545,16 +540,10 @@ export function TablePanel({
           <span className="table-ref" aria-hidden="true">{cellName(selection.focus)}</span>
           <span className="table-size" aria-hidden="true">{rows} × {columns}</span>
           <span className="table-hint" role="status">{notice || (readOnly ? "View only" : editing ? <><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</>
-            : active ? <><kbd>Enter</kbd> edit · <kbd>Esc</kbd> leave table</> : <><kbd>Enter</kbd> to edit</>)}</span>
+            : active ? <><kbd>Enter</kbd> edit · <kbd>Esc</kbd> leave</> : <><kbd>Enter</kbd> to edit</>)}</span>
         </div> : <span className="table-live" role="status">{notice}</span>}
       </>}
     </div>
-    {!readOnly && !collapsed && (clean
-      ? <ShowControls name={name} onShow={toggleClean} />
-      : tableView && <PanelFloat label={`${name} controls`}>
-        {rowTools}
-        {copyButton}
-        {hideButton}
-      </PanelFloat>)}
+    {!readOnly && !collapsed && clean && <ShowControls name={name} onShow={() => { onClean(); if (active) focusGrid(); else onLeave(true); }} />}
   </div>;
 }

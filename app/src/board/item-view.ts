@@ -8,7 +8,9 @@ type Patch = Partial<Omit<BoardNode, "id">>;
 
 export const isSheet = (node: BoardNode) => node.type === "table" && node.view !== "table";
 export const isTableView = (node: BoardNode) => node.type === "table" && node.view === "table";
-export const tableName = (node: BoardNode) => node.type === "table" ? (node.view === "table" ? "Table" : "Sheet") : "";
+export const tableName = (node: BoardNode) => isTableView(node) ? "Table" : "Sheet";
+export const canClean = (node: BoardNode) => node.type === "code" || node.type === "table";
+export const canCollapse = (node: BoardNode) => node.type === "code" || isSheet(node);
 
 /** Sheet to Table keeps the width and remembers the Sheet's size. Table to Sheet puts that size back. */
 export function viewPatch(node: BoardNode, view: "sheet" | "table"): Patch | undefined {
@@ -27,17 +29,17 @@ export function viewPatch(node: BoardNode, view: "sheet" | "table"): Patch | und
 
 export function stylePatch(node: BoardNode, change: Partial<TableStyle>): Patch | undefined {
   if (node.type !== "table") return undefined;
-  const style: TableStyle = { ...node.tableStyle, ...change };
-  if (JSON.stringify(style) === JSON.stringify(node.tableStyle ?? {})) return undefined;
-  return { tableStyle: style };
+  const now = node.tableStyle ?? {}, next = { ...now, ...change };
+  if ((next.look ?? "grid") === (now.look ?? "grid") && next.density === now.density && next.align === now.align) return undefined;
+  return { tableStyle: next };
 }
 
 export const cleanPatch = (node: BoardNode): Patch | undefined =>
-  node.type === "code" || node.type === "table" ? { clean: node.clean ? undefined : true } : undefined;
+  canClean(node) ? { clean: node.clean ? undefined : true } : undefined;
 
 /** Fold to the title bar, or put back the height the item had. A Table has no title bar to fold to. */
 export function collapsePatch(node: BoardNode): Patch | undefined {
-  if (node.type !== "code" && !isSheet(node)) return undefined;
+  if (!canCollapse(node)) return undefined;
   if (node.collapsed !== undefined) return { collapsed: undefined, height: node.collapsed };
   return { collapsed: node.height, height: collapsedHeight };
 }

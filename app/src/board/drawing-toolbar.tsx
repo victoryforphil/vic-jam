@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import {
   ArrowUpRight, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
-  PenTool, RotateCcw, Shapes, Square, Table2, Type, Workflow, X,
+  PenTool, RotateCcw, Shapes, Sheet, Square, Type, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarGroup, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
@@ -24,7 +24,7 @@ export const tools = [
   ["section", Frame, "Section", "Shift+S"],
   ["pen", PenTool, "Pen", "P"],
   ["text", Type, "Text", "T"],
-  ["table", Table2, "Table", "B"],
+  ["table", Sheet, "Sheet", "B"],
 ] as const;
 const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
 export type Tool = (typeof tools)[number][0];

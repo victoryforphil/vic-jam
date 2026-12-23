@@ -1,4 +1,4 @@
-import { Check, ChevronsDownUp, ChevronsUpDown, CodeXml, Copy, PanelTopClose } from "lucide-react";
+import { Check, ChevronsDownUp, ChevronsUpDown, CodeXml, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Button } from "../components/instrument/button";
 import { codeLanguages, languageNames, type CodeLanguage } from "./code";
@@ -23,7 +23,7 @@ type Props = Omit<CodeEditorProps, "name" | "language" | "onLeave"> & {
   onBlur: () => void;
   onLanguage: (language: CodeLanguage) => void;
   onError: (message: string) => void;
-  /** Hide or show the title bar and its controls. */
+  /** Bring back the title bar of a clean panel. */
   onClean: () => void;
   /** Fold to the title bar, or restore. */
   onCollapse: () => void;
@@ -71,12 +71,11 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
     else onLeave(true);
   }
 
-  // Hiding or showing controls takes the pressed button with it. A keyboard user lands on its opposite number.
-  function toggleClean(keyboard: boolean) {
-    const becoming = !clean;
+  // The button goes away with the press, so the keyboard returns to the source or to the canvas.
+  function showControls() {
     onClean();
-    if (keyboard) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(becoming ? ".panel-show" : "[data-hide-controls]")?.focus());
-    else if (active) root.current?.querySelector<HTMLElement>(".cm-content")?.focus({ preventScroll: true });
+    if (active) root.current!.querySelector<HTMLElement>(".cm-content")?.focus({ preventScroll: true });
+    else onLeave(true);
   }
 
   // A press on a header control must neither drag the panel nor take the caret.
@@ -122,8 +121,6 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
       {!collapsed && <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy source"
         aria-label={copied ? "Source copied" : "Copy source"} {...control}
         onClick={event => { copy(); if (event.detail) hand(); }} />}
-      {!readOnly && !collapsed && <Button variant="ghost" iconOnly icon={<PanelTopClose />} title="Hide controls" aria-label="Hide controls"
-        data-hide-controls="" {...control} onClick={event => toggleClean(event.detail === 0)} />}
       {!readOnly && <Button variant="ghost" iconOnly icon={collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
         title={collapsed ? "Expand" : "Collapse to title bar"} aria-label={collapsed ? "Expand" : "Collapse"} aria-expanded={!collapsed}
         {...control} onClick={event => { onCollapse(); if (event.detail) onLeave(true); }} />}
@@ -141,6 +138,6 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
       </>}
     </div>}
     </div>
-    {!readOnly && clean && !collapsed && <ShowControls name={node.label || "Code panel"} onShow={event => toggleClean(event.detail === 0)} />}
+    {!readOnly && clean && !collapsed && <ShowControls name={node.label || "Code panel"} onShow={showControls} />}
   </div>;
 }
