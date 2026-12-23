@@ -66,7 +66,7 @@ function CanvasPane() {
   const labelMode = useLabelMode();
   const placement = useToolPlacement();
   return <>
-    <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
+    <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move or resize freely.`} />
     <ChoiceRow label="Selection tools" help="Where the tools for a selected item appear.">
       <SegmentedControl label="Selection tools" choices={toolPlacements} value={placement} onChange={setToolPlacement} />
     </ChoiceRow>
