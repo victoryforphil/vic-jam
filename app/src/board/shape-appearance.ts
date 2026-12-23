@@ -62,6 +62,15 @@ export function appearanceEdits(nodes: readonly BoardNode[], changes: ShapeAppea
   return edits;
 }
 
+// A quiet slate tint reads on both papers: the same authored color and alpha, never rewritten by the theme.
+export const subtleShade = { backgroundColor: "#8a96a8", backgroundAlpha: 18 } as const;
+
+/** Shade a box, or take the shade off. Taking it off keeps the color and alpha for the next time. */
+export function shadeChanges(node: Shape): ShapeAppearance {
+  if (appearanceFor(node).background !== "none") return { background: "none" };
+  return { background: "solid", ...(node.appearance?.backgroundColor === undefined && subtleShade) };
+}
+
 export function previewAppearance(node: BoardNode, changes: ShapeAppearance) {
   const [edit] = appearanceEdits([node], changes);
   return edit?.type === "updateNode" ? { ...node, ...edit.patch } : node;

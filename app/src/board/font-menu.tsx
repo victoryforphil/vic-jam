@@ -6,6 +6,7 @@ import sans from "@fontsource/ibm-plex-sans/LICENSE?raw";
 import serif from "@fontsource/ibm-plex-serif/LICENSE?raw";
 import mono from "@fontsource/ibm-plex-mono/LICENSE?raw";
 import caveat from "@fontsource/caveat/LICENSE?raw";
+import patrickHand from "@fontsource/patrick-hand/LICENSE?raw";
 import "./font-menu.css";
 
 const sizes = [["Small", 16], ["Medium", 24], ["Large", 40], ["Extra large", 64], ["Huge", 96]] as const;
@@ -112,7 +113,7 @@ export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypograph
           </form>
           <details className="font-licenses">
             <summary>Font licenses</summary>
-            <pre>{[sans, serif, mono, caveat].join("\n\n")}</pre>
+            <pre>{[sans, serif, mono, caveat, patrickHand].join("\n\n")}</pre>
           </details>
         </div>
       )}

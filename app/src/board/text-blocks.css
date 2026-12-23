@@ -1,0 +1,25 @@
+/* Lines of a standalone text box. The editor and the canvas share these rules, and so does the size measurement. */
+.text-line { min-height: 1.35em }
+.text-line[data-block] { position: relative }
+.text-line[data-level="0"] { --indent: 0 }
+.text-line[data-level="1"] { --indent: 1 }
+.text-line[data-level="2"] { --indent: 2 }
+.text-line[data-level="3"] { --indent: 3 }
+.text-line[data-block=heading] { font-size: calc(1em * var(--text-scale, 1)); font-weight: 700; line-height: 1.25 }
+.text-line[data-block=heading]:not(:first-child) { margin-top: .3em }
+.text-line[data-block=bullet], .text-line[data-block=number] { padding-left: calc(1.4em * (var(--indent, 0) + 1)) }
+.text-line[data-block=bullet]::before, .text-line[data-block=number]::before {
+  position: absolute; left: calc(1.4em * var(--indent, 0)); width: 1.1em; text-align: right; user-select: none; pointer-events: none;
+}
+.text-line[data-block=bullet]::before { content: "•" }
+.text-line[data-block=bullet][data-level="1"]::before { content: "◦" }
+.text-line[data-block=bullet]:is([data-level="2"], [data-level="3"])::before { content: "▪" }
+.text-line[data-block=number]::before { content: attr(data-n) "." }
+.text-line[data-block=quote] {
+  padding-left: .75em; margin-left: .15em;
+  border-left: 3px solid color-mix(in srgb, currentColor 38%, transparent);
+}
+/* The structure controls sit below the formatting toolbar while editing a text box. */
+.jam .formatting.structure { top: 106px }
+.jam[data-layout="compact"] .formatting.structure { top: 112px }
+@media (max-width: 560px) { .jam[data-layout="compact"] .formatting.structure { top: 116px } }
