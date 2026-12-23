@@ -1,13 +1,14 @@
 // Code panel rules shared by the app and the Worker. Source is inert text and is never run.
 export const codeLanguages = [
   "plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown",
-  "python", "rust", "sql", "yaml", "shell",
+  "python", "rust", "sql", "yaml", "shell", "protobuf", "toml",
 ] as const;
 export type CodeLanguage = typeof codeLanguages[number];
 
 export const languageNames: Record<CodeLanguage, string> = {
   plain: "Plain text", javascript: "JavaScript", typescript: "TypeScript", jsx: "JSX", tsx: "TSX", json: "JSON",
   html: "HTML", css: "CSS", markdown: "Markdown", python: "Python", rust: "Rust", sql: "SQL", yaml: "YAML", shell: "Shell",
+  protobuf: "Protocol Buffers", toml: "TOML",
 };
 
 export const maxCodeBytes = 128 * 1024;
