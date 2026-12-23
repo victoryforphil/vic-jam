@@ -1733,6 +1733,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const cancelTap = () => spaceTap.current.cancel();
     const pointerMoved = () => spaceTap.current.pointerMoved();
     function focusChanged(e: FocusEvent) {
+      // Browsers can send copy and paste to the text highlight instead of to focus, and a board press never
+      // moves the highlight. Drop one left in a code block or notes. Text selected inside a focused card stays.
+      const highlight = document.getSelection();
+      if (onBoard(e.target) && (e.target === el || !e.target.contains(highlight?.anchorNode ?? null))) {
+        highlight?.removeAllRanges();
+      }
       // Opening the menu hands focus from the board to its first row, without interrupting a double tap.
       if (onBoard(e.relatedTarget) && inCreateMenu(e.target)) return;
       cancelTap();
