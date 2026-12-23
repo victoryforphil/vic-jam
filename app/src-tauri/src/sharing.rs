@@ -16,7 +16,7 @@ use tokio::{
     time::timeout,
 };
 
-const MAIN: &str = "https://jam.victoryfor.dev";
+pub(crate) const MAIN: &str = "https://jam.victoryfor.dev";
 const EXPIRED: &str = "Sharing disconnected. Sign in again.";
 
 fn origin() -> &'static str {

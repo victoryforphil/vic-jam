@@ -66,6 +66,10 @@ Use **Hide** beside a local draft to remove it from the list in this profile (th
 
 **My documents** follows you across machines. Signing in through the site’s existing Access login shows the cloud boards you created or opened on any device, with last-opened and last-edited times, [search and sort](docs/verification/my-documents.png) (last opened, last edited, title A–Z) and [light](docs/verification/my-documents-light.png) and [narrow](docs/verification/my-documents-narrow.png) layouts. **Rename** commits a revision-checked title to the board. **Remove** only hides it from your list on every device; the drawing, its links and other people’s lists are unchanged, and **Undo** restores it. Opening a board link, or **New document**, adds it again. Under **Add documents**, paste a board address, or choose **Add from this browser** once to bring in boards remembered here before this feature (only boards your account can edit; boards you removed stay removed; on a shared browser, add them only if they are yours). If the network drops after My documents has loaded in this tab, the [last list saved on this device](docs/verification/my-documents-offline.png) stays readable and is marked as possibly out of date. A freshly loaded page that can’t confirm who you are shows no saved titles at all. If a new or opened board can’t be added to My documents, a **Not added to My documents yet** notice keeps it visible with **Retry**; an expired session shows [Sign in again](docs/verification/my-documents-signin.png). **On this device** drafts are never uploaded by listing or opening them and work without signing in. Permanent deletion is not offered.
 
+Bookmark [My documents](https://jam.victoryfor.dev/documents) to open the library without opening or creating a board. In the installed app, choose **File → Open My documents on the web**. It opens the production library in your system browser using the site's existing sign-in. Local drafts stay on this device; nothing is uploaded.
+
+[Direct library page](docs/verification/documents-direct.png) · [Narrow dark layout](docs/verification/documents-direct-narrow.png)
+
 **Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps **Local drafts** and its explicit publish workflow. Keep a file backup before switching profiles or clearing site data.
 
 For read-only review of a local draft with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.
@@ -102,6 +106,8 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 ![Document settings and appearance preferences](docs/verification/settings.png)
 
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
+
+On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available.
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
 
@@ -149,6 +155,8 @@ npm --prefix app run tauri -- dev
 ```
 
 The native app embeds the Rust bridge and uses Tauri IPC. Docker is optional. To build a local macOS bundle, run `npm --prefix app run tauri -- build --debug --bundles app`. The app is under `target/debug/bundle/macos`. Use `npm --prefix app run tauri -- build` for your platform's normal release bundles and configure signing for distribution.
+
+To explicitly set build identity in a Linux release bundle, use the [release build command](docs/delivery.md#build-identity).
 
 ### Browser with Docker Compose
 

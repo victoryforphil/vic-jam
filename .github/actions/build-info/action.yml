@@ -1,0 +1,27 @@
+name: Record build info
+description: >-
+  Export the source revision, UTC time and channel to the later steps of this job, where
+  app/build-info.ts reads them. Leave sha empty to use the commit that is actually checked out.
+inputs:
+  sha:
+    description: Full commit SHA to record, for a pull request build that checked out a merge commit.
+    required: false
+    default: ""
+  channel:
+    description: main, preview or release.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GIVEN_SHA: ${{ inputs.sha }}
+        CHANNEL: ${{ inputs.channel }}
+      run: |
+        sha="${GIVEN_SHA:-$(git rev-parse HEAD)}"
+        [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Expected a full commit SHA, got '$sha'"; exit 1; }
+        {
+          echo "VIC_JAM_GIT_SHA=$sha"
+          echo "VIC_JAM_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "VIC_JAM_BUILD_CHANNEL=$CHANNEL"
+        } >> "$GITHUB_ENV"

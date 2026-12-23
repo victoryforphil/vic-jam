@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
@@ -20,9 +21,11 @@ import {
   CodeXml,
   Copy,
   Download,
+  ExternalLink,
   FolderOpen,
   FileJson,
   History,
+  Info,
   Link2,
   Magnet,
   Maximize,
@@ -94,7 +97,7 @@ import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
 import { snapMove, snapScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
-import { BoardSettings, SnapSwitches } from "./settings";
+import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
 import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
@@ -113,6 +116,9 @@ import { boardFiles, downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
 import { SectionExport, type ExportAction } from "./section-export";
 import { MyDocuments } from "./documents";
+import { copyBuild } from "./build-section";
+import { HostedFailure, hostedHint, useHostedDocuments } from "./hosted-documents";
+import { build, shortSha } from "../build-info";
 import { LocalDrafts, boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
 import { webBoardStore } from "./web-board-store";
 import { CustomFill } from "./custom-fill";
@@ -230,7 +236,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [palette, setPalette] = useState(false);
   const [recent, setRecent] = useState<BoardChoice[]>([]);
   const commandsRef = useRef<() => Entry[]>(() => []);
-  const settings = useRef<{ open: () => void }>(null);
+  const settings = useRef<SettingsControls>(null);
+  const hostedDocuments = useHostedDocuments();
+  const hosted = isTauri() && !web && !review ? hostedDocuments : undefined;
   const draftList = useRef<DraftControls>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const exportNotes = useRef(false);
@@ -1356,6 +1364,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
       add("File", web ? "My documents…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      if (hosted) add("File", "Open My documents on the web", hosted.open, { keywords: "cloud hosted library browser signed in online", icon: <ExternalLink /> });
+      add("File", "About this build", () => settings.current?.open("build"), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
+      add("File", "Copy build info", () => {
+        void copyBuild().then(ok => { if (!ok) doc.setError("Couldn’t copy. Open Settings → About this build and select the line."); });
+      }, { keywords: "version revision git sha commit date time updated pushed clipboard" });
       for (const choice of recent) {
         if (choice.kind !== "recovery" && choice.removed) continue;
         const id = boardChoiceKey(choice);
@@ -2467,7 +2480,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             ? <MyDocuments controls={draftList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
               list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} />
             : <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} />}
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} />}
+          {hosted && (
+            <Button role={actionRole} variant="ghost" title={hostedHint} aria-label="Open My documents on the web" onClick={hosted.open}>
+              <ExternalLink /> <span>{compact ? "Open My documents on the web" : "Web documents"}</span>
+            </Button>
+          )}
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
@@ -2481,6 +2499,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {compact && <div role="separator" />}
           <BoardSettings controls={settings} compact={compact} board={board} appearance={appearance}
             onRename={(title) => commit({ type: "title", title })} />
+          {compact && (
+            <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open("build")}
+              title="See the build revision and time, or copy them."
+              aria-label={`About this build: ${build ? shortSha(build) ?? "time only" : "unknown"}`}>
+              <Info /> <span>About this build</span><span className="menu-build" aria-hidden="true">{shortSha(build) ?? "unknown"}</span>
+            </Button>
+          )}
         </FileActions>
       </header>
       )}
@@ -2762,6 +2787,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </Button>}
       </Toolbar>
       {palette && <CommandMenu build={commandsRef} close={() => setPalette(false)} />}
+      {hosted && <HostedFailure failure={hosted.failure} dismiss={hosted.dismiss} />}
       {help && (
         <ShortcutHelp tools={tools.map(([, , name, key]) => [name, key])} close={(restore) => {
           setHelp(undefined);
