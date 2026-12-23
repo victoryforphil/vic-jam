@@ -1,10 +1,11 @@
+import { closeHistory } from "prosemirror-history";
 import { Fragment, Slice, type Node } from "prosemirror-model";
 import { EditorState, Plugin, Selection, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { safeLink, maxTextLength, type LabelRun, type RunStyle } from "./model.ts";
 import { finishLabel, formattedMarks, kindOf, lineNode } from "./label-state.ts";
 import { labelRuns } from "./runs.ts";
-import { fromMarkdown, listNumbers, maxListDepth, splitLines, toMarkdown, type BlockType, type LineKind } from "./text-blocks.ts";
+import { fromMarkdown, isList, listNumbers, maxListDepth, splitLines, toMarkdown, type BlockType, type LineKind } from "./text-blocks.ts";
 
 /** The most lines a text box can hold. Each line is one entry in the label, so this also bounds the board. */
 export const maxLines = 1000;
@@ -40,20 +41,21 @@ function setKinds(state: EditorState, change: (kind: LineKind, index: number) =>
 /** Turn the selected lines into a block, or back to paragraphs when they already are one. */
 export function toggleBlock(state: EditorState, type: BlockType, level?: number): Transaction {
   const kind = selectionKind(state);
-  const same = kind?.type === type && (type === "quote" || type === "number" || type === "bullet" ? true : kind.level === level);
+  const same = kind?.type === type && (type !== "heading" || kind.level === level);
   return setKinds(state, existing => {
     if (same) return paragraph;
-    // Keep the depth when moving between list kinds.
-    const list = (type === "bullet" || type === "number") && (existing?.type === "bullet" || existing?.type === "number");
-    return { type, ...(type !== "quote" && { level: list ? existing!.level : type === "heading" ? level : 0 }) };
+    // Keep the depth when moving between list kinds, and keep finished tasks finished.
+    const list = isList({ type }) && isList(existing);
+    return { type, ...(type !== "quote" && { level: list ? existing.level : type === "heading" ? level : 0 }),
+      ...(type === "task" && existing?.checked && { checked: existing.checked }) };
   });
 }
 
 /** Indent or outdent list items. Null when no selected line is a list item, so Tab keeps its usual job. */
 export function shiftList(state: EditorState, delta: 1 | -1): Transaction | null {
   const lines = touched(state).map(({ node }) => kindOf(node.attrs));
-  if (!lines.some(kind => kind?.type === "bullet" || kind?.type === "number")) return null;
-  const tr = setKinds(state, kind => kind && (kind.type === "bullet" || kind.type === "number")
+  if (!lines.some(isList)) return null;
+  const tr = setKinds(state, kind => isList(kind)
     ? { ...kind, level: Math.max(0, Math.min(maxListDepth, (kind.level ?? 0) + delta)) } : kind);
   return tr.docChanged || tr.steps.length ? tr : null;
 }
@@ -65,12 +67,15 @@ export function splitLine(state: EditorState, plain = false): Transaction {
   const kind = kindOf($from.parent.attrs);
   const empty = $from.parent.content.size === 0;
   if (kind && empty && !plain) {
-    const list = kind.type === "bullet" || kind.type === "number";
     // An empty nested item steps out one level first, like most editors.
-    return tr.setNodeMarkup($from.before(), undefined, lineNode(list && kind.level ? { ...kind, level: kind.level - 1 } : paragraph));
+    return tr.setNodeMarkup($from.before(), undefined, lineNode(isList(kind) && kind.level ? { ...kind, level: kind.level - 1 } : paragraph));
   }
   const marks = state.storedMarks ?? $from.marks();
-  const next: LineKind = plain || kind?.type === "heading" ? paragraph : kind;
+  // A new task starts unchecked. Enter before the words of a finished task moves its check down with them.
+  const fresh: LineKind = kind?.type === "task" ? { type: kind.type, level: kind.level } : kind;
+  const above = !plain && !empty && $from.parentOffset === 0 && kind?.checked;
+  const next: LineKind = plain || kind?.type === "heading" ? paragraph : above ? kind : fresh;
+  if (above) tr.setNodeMarkup($from.before(), undefined, lineNode(fresh));
   tr.split($from.pos, 1, [{ type: $from.parent.type, attrs: lineNode(next) }]);
   return tr.ensureMarks(marks).scrollIntoView();
 }
@@ -82,8 +87,7 @@ export function backspaceLine(state: EditorState): Transaction | null {
   const { $from } = selection;
   const kind = kindOf($from.parent.attrs);
   if (kind) {
-    const list = kind.type === "bullet" || kind.type === "number";
-    return state.tr.setNodeMarkup($from.before(), undefined, lineNode(list && kind.level ? { ...kind, level: kind.level - 1 } : paragraph));
+    return state.tr.setNodeMarkup($from.before(), undefined, lineNode(isList(kind) && kind.level ? { ...kind, level: kind.level - 1 } : paragraph));
   }
   return $from.index(0) > 0 ? state.tr.join($from.before()).scrollIntoView() : null;
 }
@@ -103,13 +107,20 @@ const prefixes: [RegExp, (match: RegExpExecArray) => Block][] = [
   [/^>$/, () => ({ type: "quote" })],
 ];
 
+const taskPrefix = (level?: number): typeof prefixes =>
+  [[/^(?:[-*+] )?\[([ xX])\]$/, m => ({ type: "task", level, ...(m[1] !== " " && { checked: true }) })]];
+
 function blockShortcut(view: EditorView, from: number, to: number, text: string) {
   if (text !== " ") return false;
   const { state } = view;
   const $from = state.doc.resolve(from);
-  if ($from.parent.type.name !== "line" || kindOf($from.parent.attrs)) return false;
+  if ($from.parent.type.name !== "line") return false;
+  const kind = kindOf($from.parent.attrs);
   const before = $from.parent.textBetween(0, $from.parentOffset);
-  for (const [pattern, make] of prefixes) {
+  // "- " has already made a bullet by the time "[ ]" is typed, so a task starts from one. Enter has already made
+  // the next task, so typing the syntax again there sets its check.
+  if (kind && kind.type !== "bullet" && kind.type !== "task") return false;
+  for (const [pattern, make] of kind ? taskPrefix(kind.level) : prefixes) {
     const match = pattern.exec(before);
     if (!match || from !== to && !state.selection.empty) continue;
     const tr = state.tr.delete($from.start(), from).setNodeMarkup($from.before(), undefined, lineNode(make(match)));
@@ -188,6 +199,59 @@ export function numbering() {
   });
 }
 
+/** Check or clear the task on the line starting at `pos`. */
+export function checkTask(state: EditorState, pos: number): Transaction | null {
+  const node = state.doc.nodeAt(pos);
+  const kind = node && kindOf(node.attrs);
+  if (kind?.type !== "task") return null;
+  // A check is its own undo step, never merged into the typing before it.
+  return closeHistory(state.tr).setNodeMarkup(pos, undefined, lineNode({ ...kind, checked: kind.checked ? undefined : true }));
+}
+
+/** Toggle every selected task together: all finished clears them, otherwise all become finished. */
+export function checkSelected(state: EditorState): Transaction | null {
+  const tasks = touched(state).filter(({ node }) => kindOf(node.attrs)?.type === "task");
+  if (!tasks.length) return null;
+  const checked = tasks.every(({ node }) => kindOf(node.attrs)!.checked) ? undefined : true;
+  const tr = closeHistory(state.tr);
+  for (const { node, pos } of tasks) tr.setNodeMarkup(pos, undefined, lineNode({ ...kindOf(node.attrs)!, checked }));
+  return tr;
+}
+
+/** A checkbox at the start of each task line in the editor. */
+export function taskBoxes() {
+  return new Plugin({
+    props: {
+      decorations(state) {
+        const boxes: Decoration[] = [];
+        state.doc.forEach((line, pos) => {
+          const kind = kindOf(line.attrs);
+          if (kind?.type !== "task") return;
+          const checked = !!kind.checked, name = line.textContent;
+          boxes.push(Decoration.widget(pos + 1, (view, at) => {
+            const box = document.createElement("button");
+            box.type = "button";
+            box.className = "task-box";
+            box.contentEditable = "false";
+            box.tabIndex = -1;
+            box.setAttribute("role", "checkbox");
+            box.setAttribute("aria-checked", String(checked));
+            box.setAttribute("aria-label", name || "Task");
+            // The caret stays where it was.
+            box.addEventListener("mousedown", event => event.preventDefault());
+            box.addEventListener("click", () => {
+              const tr = checkTask(view.state, at()! - 1);
+              if (tr) view.dispatch(tr);
+            });
+            return box;
+          }, { side: -1, ignoreSelection: true, stopEvent: () => true, key: `task-${checked}-${name}` }));
+        });
+        return DecorationSet.create(state.doc, boxes);
+      },
+    },
+  });
+}
+
 /** Markdown for a selection, or plain text when it carries no structure or styling. */
 export function selectionText(state: EditorState) {
   const slice = state.selection.content();
@@ -208,7 +272,7 @@ export function pasteText(state: EditorState, text: string, literal: boolean): T
   const kinds = parsed ? parsed.blocks ? Array.from(lines, (_, index) => parsed.blocks!.find(block => block.line === index)) : [] : [];
   const nodes = lines.map((runs, index) => {
     const kind = kinds[index];
-    return schema.nodes.line.create(lineNode(kind ? { type: kind.type, level: kind.level } : undefined),
+    return schema.nodes.line.create(lineNode(kind),
       runs.map(({ text: part, ...style }) => schema.text(part, parsed
         ? style.marks?.length || style.code || style.href ? [schema.mark("run", { style })] : []
         : marks)));

@@ -15,7 +15,8 @@
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:images": "node --experimental-strip-types test/images.mjs",
     "test:labels": "node test/labels.mjs",
-    "test:clipboard": "node test/clipboard.mjs"
+    "test:clipboard": "node test/clipboard.mjs",
+    "test:tasks": "node test/tasks.mjs"
   },
   "dependencies": {
     "@blocknote/core": "^0.58.0",
