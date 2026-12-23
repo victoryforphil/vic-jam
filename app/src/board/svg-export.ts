@@ -4,6 +4,7 @@ import { drawingMarkup } from "./custom-drawings.ts";
 import { yarnSvg } from "./yarn.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { languageNames } from "./code.ts";
+import { tableMetrics } from "./table.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
@@ -184,6 +185,45 @@ function codePicture(node: BoardNode) {
     (note ? text(`… ${note}`, y + height - 8, `${caption} font-size="11" font-style="italic"`) : "") + "</g>";
 }
 
+// A table as a picture: the cells that fit whole, a shaded header row, and a count of the rest. Long
+// cells are cut with an ellipsis. The graph JSON and section Markdown carry every cell in full.
+function tablePicture(node: BoardNode) {
+  const { x, y, width, height } = node, cells = node.cells!, { column, row } = tableMetrics;
+  const columns = cells[0].length;
+  const across = Math.max(1, Math.min(columns, Math.floor((width - 2) / column)));
+  let down = Math.max(1, Math.min(cells.length, Math.floor((height - 2) / row)));
+  const cut = across < columns || down < cells.length;
+  // Leave a line for the note, and drop a row if that is what it takes.
+  if (cut && down * row + 18 > height - 2 && down > 1) down--;
+  const hiddenRows = cells.length - down, hiddenColumns = columns - across;
+  const clip = `table-${stableId(node.id)}`;
+  const mono = `font-family="${fonts.Simple}" font-size="12" fill="#222833"`;
+  const per = Math.max(1, Math.floor((column - 16) / 6.6));
+  const fit = (value: string) => {
+    const [first, ...rest] = svgLabel(value).split(/\r\n?|\n/);
+    const line = first.replaceAll("\t", " ");
+    return line.length > per || rest.length ? line.slice(0, Math.max(1, per - 1)) + "…" : line;
+  };
+  let svg = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>` +
+    `<clipPath id="${clip}"><rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}" rx="7"/></clipPath><g clip-path="url(#${clip})">`;
+  if (node.header) svg += `<rect x="${x}" y="${y}" width="${width}" height="${row}" fill="#eef1f4"/>`;
+  for (let c = 1; c < across; c++) svg += `<path d="M${x + c * column} ${y}V${y + down * row}" stroke="#d3dae0"/>`;
+  for (let r = 0; r < down; r++) {
+    const top = y + r * row;
+    if (r) svg += `<path d="M${x} ${top}H${x + width}" stroke="#d3dae0"/>`;
+    for (let c = 0; c < across; c++) {
+      if (!cells[r][c]) continue;
+      svg += `<text xml:space="preserve" x="${x + c * column + 8}" y="${top + row / 2 + 4}" ${mono}${node.header && !r ? ' font-weight="700"' : ""}>${escapeText(fit(cells[r][c]))}</text>`;
+    }
+  }
+  if (cut) {
+    const note = [hiddenRows && `${hiddenRows} more ${hiddenRows === 1 ? "row" : "rows"}`,
+      hiddenColumns && `${hiddenColumns} more ${hiddenColumns === 1 ? "column" : "columns"}`].filter(Boolean).join(", ");
+    svg += `<text x="${x + 8}" y="${y + height - 7}" font-family="${fonts.Simple}" font-size="11" font-style="italic" fill="#5f6670">… ${note}</text>`;
+  }
+  return svg + "</g>";
+}
+
 // The light card from board-image.css, without its shadow. The picture keeps its exact rectangle.
 function picture(node: BoardNode, href: string) {
   const { x, y, width, height } = node;
@@ -263,6 +303,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
       content = picture(node, images.get(assetId)!);
     } else if (node.type === "code") {
       content = codePicture(node);
+    } else if (node.type === "table") {
+      content = tablePicture(node);
     } else if (node.type === "drawing") {
       const drawing = drawings.get(node.drawingId!);
       if (!drawing) throw new Error("Missing custom drawing for SVG export.");

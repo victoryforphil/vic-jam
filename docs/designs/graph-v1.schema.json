@@ -97,7 +97,7 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code", "text"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
@@ -110,7 +110,9 @@
         "drawingId": { "$ref": "#/definitions/id" },
         "drawingName": { "type": "string" },
         "source": { "type": "string" },
-        "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell"] }
+        "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell"] },
+        "cells": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "maxLength": 4096 } } },
+        "header": { "type": "boolean" }
       },
       "allOf": [{
         "if": { "properties": { "type": { "const": "symbol" } } },
@@ -128,6 +130,10 @@
         "if": { "properties": { "type": { "const": "code" } } },
         "then": { "required": ["source", "language"] },
         "else": { "properties": { "source": false, "language": false } }
+      }, {
+        "if": { "properties": { "type": { "const": "table" } } },
+        "then": { "required": ["cells", "header"] },
+        "else": { "properties": { "cells": false, "header": false } }
       }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },

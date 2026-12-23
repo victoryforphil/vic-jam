@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import {
   ArrowUpRight, Circle, Diamond, Frame, Hand, Maximize, MousePointer2, Pin,
-  PenTool, RotateCcw, Shapes, Square, Type, Workflow, X,
+  PenTool, RotateCcw, Shapes, Square, Table2, Type, Workflow, X,
 } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarGroup, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
@@ -24,6 +24,7 @@ export const tools = [
   ["section", Frame, "Section", "Shift+S"],
   ["pen", PenTool, "Pen", "P"],
   ["text", Type, "Text", "T"],
+  ["table", Table2, "Table", "B"],
 ] as const;
 const keyLabel = (shortcut: string) => shortcut.replace("Shift+", "⇧");
 export type Tool = (typeof tools)[number][0];
@@ -90,7 +91,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, appeara
     );
 
     // A section has no presets: it frames whatever you drag around. More shapes opens its own panel.
-    if (value === "section" || value === "symbol" || value === "pen" || value === "text") return (
+    if (value === "section" || value === "symbol" || value === "pen" || value === "text" || value === "table") return (
       <Button key={value} variant="ghost" aria-label={label} title={`${label} (${keyLabel(shortcut)})`}
         aria-keyshortcuts={shortcut} pressed={value === tool} onClick={() => choose(value)}
         icon={<span className="tool-glyph"><Glyph /></span>} iconOnly />
@@ -184,7 +185,7 @@ export function DrawingToolbar({ compact, tool, choose, shape, setShape, appeara
       }}>
       <ToolbarGroup label="Navigation">{tools.slice(0, 2).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
-      <ToolbarGroup label="Shapes and text">{[...tools.slice(2, 6), tools[11]].map(drawButton)}</ToolbarGroup>
+      <ToolbarGroup label="Shapes and text">{[...tools.slice(2, 6), tools[11], tools[12]].map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />
       <ToolbarGroup label="Connectors">{tools.slice(6, 9).map(drawButton)}</ToolbarGroup>
       <ToolbarSeparator />

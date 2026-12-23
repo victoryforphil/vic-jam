@@ -2,6 +2,7 @@ import { bounds, type Point } from "./geometry.ts";
 import { linkCardHeight } from "./links.ts";
 import type { BoardNode } from "./model.ts";
 import { isIcon, shapeAsset } from "./shapes.ts";
+import { tableSize } from "./table.ts";
 import { textMinWidth } from "./text-box.ts";
 
 export const corners = ["nw", "ne", "se", "sw"] as const;
@@ -22,9 +23,9 @@ function resizeSize(node: BoardNode, dx: number, dy: number) {
     return { width: size, height: size };
   }
   if (node.type === "text") return { width: Math.max(textMinWidth, node.width + dx), height: node.height };
-  const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : node.type === "code" ? 240 : 64;
+  const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : node.type === "code" ? 240 : node.type === "table" ? tableSize.minWidth : 64;
   const minHeight = node.type === "path" ? 1 : node.type === "link" ? node.notion ? 112 : linkCardHeight(node.preview)
-    : node.type === "code" ? 120 : 44;
+    : node.type === "code" ? 120 : node.type === "table" ? tableSize.minHeight : 44;
   return { width: Math.max(minWidth, node.width + dx), height: Math.max(minHeight, node.height + dy) };
 }
 
