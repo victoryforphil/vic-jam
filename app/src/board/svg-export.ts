@@ -15,7 +15,7 @@ import { noteName } from "./board-note.ts";
 import type { NoteLine } from "./note-lines.ts";
 import { hideUrls } from "./links.ts";
 import { labelRuns } from "./runs.ts";
-import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sections.ts";
+import { holdsLine, sectionBounds, sectionDepths, subtree } from "./sections.ts";
 import { detailInk, readableInk } from "./theme.ts";
 import { appearanceFor, appearanceInk, frameOutset, paintMarkup, shapePaint } from "./shape-appearance.ts";
 import { textInset, textLineHeight } from "./text-box.ts";
@@ -528,7 +528,7 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
     else sections.push({ depth, svg });
   }
   for (const edge of board.edges) {
-    if (section && ids && ![edge.from, edge.to].every(end => sectionHasEndpoint(section, ids, end))) continue;
+    if (section && ids && !holdsLine(section, ids, edge)) continue;
     const ends = edgeEnds(edge, byId);
     const path = edgePath(edge, ...ends);
     const id = stableId(edge.id);

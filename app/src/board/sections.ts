@@ -1,6 +1,7 @@
 import { bounds, edgeEnds, edgePath, type Point } from "./geometry.ts";
+import { selectionBounds } from "./selection.ts";
 import { yarnExtent } from "./yarn.ts";
-import type { Board, BoardNode, EdgePosition, Edit } from "./model.ts";
+import type { Board, BoardEdge, BoardNode, EdgePosition, Edit } from "./model.ts";
 
 type Bounds = Point & Pick<BoardNode, "width" | "height">;
 
@@ -150,12 +151,51 @@ export function carriedNodes(board: Board, selection: ReadonlySet<string>) {
   return withDescendants(board.nodes, chosen.map(node => node.id));
 }
 
-/** Everything that travels when the selection moves, with the notes pinned to any of it. */
+/**
+ * The lines with a free end that travel whole: those selected, and those of a group that is selected whole.
+ * Lines are not group members. A group takes a line when each end is on a member or free inside the group's bounds.
+ */
+export function carriedLines(board: Board, selection: ReadonlySet<string>) {
+  const groups = new Map<string, BoardNode[]>();
+  // A shape and its movable label are one object, not a group with lines of its own.
+  for (const node of board.nodes) {
+    if (!node.groupId || node.labelFor) continue;
+    const members = groups.get(node.groupId);
+    if (members) members.push(node);
+    else groups.set(node.groupId, [node]);
+  }
+  const frames = [...groups.values()].filter(members => members.length > 1 && members.every(node => selection.has(node.id)))
+    .map(members => ({ ids: new Set(members.map(node => node.id)), box: selectionBounds(members, [], selection)! }));
+  return new Set(board.edges.filter(edge => (typeof edge.from !== "string" || typeof edge.to !== "string") &&
+    (selection.has(edge.id) || frames.some(({ ids, box }) => holdsLine(box, ids, edge)))).map(edge => edge.id));
+}
+
+/** Everything that travels when the selection moves: nodes, the notes pinned to them, and lines with a free end. */
 export function movingNodes(board: Board, selection: ReadonlySet<string>) {
   const ids = carriedNodes(board, selection);
+  for (const id of carriedLines(board, selection)) ids.add(id);
   // A note holds nothing and carries no note, so one pass finds them all.
   for (const node of board.nodes) if (node.pinnedTo && ids.has(node.pinnedTo)) ids.add(node.id);
   return ids;
+}
+
+/**
+ * The new place of each free end that travels with `ids`. A line in the set takes its own free ends, and a section
+ * takes the free ends inside its frame, as it takes its nodes. `owner` is that line or section.
+ */
+export function movedEnds(board: Board, ids: ReadonlySet<string>, to: (point: Point, owner: string) => Point) {
+  const frames = board.nodes.filter(node => node.type === "section" && ids.has(node.id));
+  const depths = sectionDepths(board.nodes);
+  const lines = new Map<string, Partial<Pick<BoardEdge, "from" | "to">>>();
+  for (const edge of board.edges) {
+    for (const end of ["from", "to"] as const) {
+      const point = edge[end];
+      if (typeof point === "string") continue;
+      const owner = ids.has(edge.id) ? edge.id : parentFor(frames, { ...point, width: 0, height: 0 }, undefined, depths);
+      if (owner) lines.set(edge.id, { ...lines.get(edge.id), [end]: to(point, owner) });
+    }
+  }
+  return lines;
 }
 
 // Only moving roots change ownership. Exclude the whole moving set from drop targets.
@@ -183,11 +223,21 @@ export function moveEdits(board: Board, ids: Set<string>, delta: Point | ((id: s
     const parentId = moved && "parentId" in moved.patch ? moved.patch.parentId : host.parentId;
     if (parentId !== node.parentId) edits.push({ type: "updateNode", id: node.id, patch: { parentId } });
   }
+  const ends = movedEnds(board, ids, (point, owner) => {
+    const by = typeof delta === "function" ? delta(owner) : delta;
+    return { x: point.x + by.x, y: point.y + by.y };
+  });
+  for (const [id, patch] of ends) edits.push({ type: "updateEdge", id, patch });
   return edits;
 }
 
-export function sectionHasEndpoint(section: BoardNode, ids: ReadonlySet<string>, end: EdgePosition) {
+export function sectionHasEndpoint(section: Bounds, ids: ReadonlySet<string>, end: EdgePosition) {
   return typeof end === "string" ? ids.has(end) : contains(section, { ...end, width: 0, height: 0 });
+}
+
+/** A line is inside when both ends are: on one of the `ids`, or free within the frame. */
+export function holdsLine(frame: Bounds, ids: ReadonlySet<string>, edge: Pick<BoardEdge, "from" | "to">) {
+  return sectionHasEndpoint(frame, ids, edge.from) && sectionHasEndpoint(frame, ids, edge.to);
 }
 
 // World geometry, including outlying legacy children and external bends of internal paths.
@@ -210,7 +260,7 @@ export function sectionBounds(board: Board, id?: string, ids = id === undefined 
     include({ x: box.x + box.width, y: box.y + box.height });
   }
   for (const edge of board.edges) {
-    if (section && ids && ![edge.from, edge.to].every(end => sectionHasEndpoint(section, ids, end))) continue;
+    if (section && ids && !holdsLine(section, ids, edge)) continue;
     const ends = edgeEnds(edge, nodes);
     if (edge.route === "yarn") yarnExtent(...ends).forEach(include);
     else edgePath(edge, ...ends).points.forEach(include);

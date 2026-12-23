@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBoardFiles } from "./files.ts";
-import { edgeEnds, edgePath } from "./geometry.ts";
+import { edgeEnds, edgePath, type Point } from "./geometry.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type Board, type BoardEdge, type BoardNode } from "./model.ts";
-import { sectionBounds } from "./sections.ts";
+import { captureCanvasCopy } from "./canvas-clipboard.ts";
+import { readGraph } from "./graph-export.ts";
+import { carriedLines, moveEdits, movingNodes, sectionBounds } from "./sections.ts";
 import { exportSvg } from "./svg-export.ts";
 
 const frame: BoardNode = { id: "frame", type: "section", label: "Diagram", x: -50, y: -50, width: 400, height: 240 };
@@ -59,4 +61,64 @@ test("SVG and PNG source retain internal free ends and omit crossing edges", asy
   assert.deepEqual(sectionBounds(lineOnly), { x: -20, y: 10, width: 65, height: 22 });
   assert.match(await exportSvg(lineOnly), /id="edge-free"/);
   assert.equal(edgePath({ ...free, route: "bent" }, ...resolve(lineOnly, free)).d, "M -20 10 H 12.5 V 32 L 45 32");
+});
+
+const nudge = (b: Board, ids: string[], delta = { x: 100, y: 10 }) =>
+  applyBatch(b, { baseRevision: b.revision, edits: moveEdits(b, movingNodes(b, new Set(ids)), delta) });
+const ends = (b: Board) => Object.fromEntries(b.edges.map(edge => [edge.id, [edge.from, edge.to]]));
+const by = ({ x, y }: { x: number; y: number }) => ({ x: x + 100, y: y + 10 });
+/** From a shape outside the section to a free end inside it, and from a free end inside to one outside. */
+const pointing: BoardEdge = { id: "pointing", from: "far", fromSide: "left", to: { x: 200, y: 160 }, route: "straight", label: "" };
+const leaving: BoardEdge = { id: "leaving", from: { x: 0, y: 0 }, to: { x: 500, y: 0 }, route: "straight", label: "" };
+const far: BoardNode = { ...box, id: "far", parentId: undefined, x: 600 };
+const diagram = validateBoard({ ...original, nodes: [frame, box, far], edges: [free, incoming, outgoing, pointing, leaving] });
+
+test("a selected line takes its own free ends, and an attached end stays with its shape", () => {
+  assert.deepEqual(ends(nudge(diagram, ["free"])), { ...ends(diagram), free: [by(free.from as Point), by(free.to as Point)] });
+  const moved = nudge(diagram, ["in"]);
+  assert.deepEqual(ends(moved), { ...ends(diagram), in: [by(incoming.from as Point), "box"] });
+  assert.deepEqual(moved.nodes, diagram.nodes);
+  assert.deepEqual(undoBatch(moved, diagram).edges, diagram.edges);
+  assert.equal(movingNodes(original, new Set(["legacy"])).size, 0, "a line attached at both ends has nothing to move");
+  // Everything selected moves once, even an end that its section would also take.
+  const all = nudge(diagram, [...diagram.nodes, ...diagram.edges].map(item => item.id));
+  for (const [i, edge] of all.edges.entries()) for (const end of ["from", "to"] as const) {
+    const was = diagram.edges[i][end];
+    assert.deepEqual(edge[end], typeof was === "string" ? was : by(was));
+  }
+});
+
+test("move, copy, delete and export agree on the lines inside a section", async () => {
+  const inside = ["free", "in", "out"];
+  const moved = nudge(diagram, [frame.id]);
+  assert.deepEqual(ends(moved), {
+    free: [by(free.from as Point), by(free.to as Point)], in: [by(incoming.from as Point), "box"], out: ["box", by(outgoing.to as Point)],
+    // An end inside the frame goes with it, as an attached end goes with its shape. The other end stays.
+    pointing: ["far", by(pointing.to as Point)], leaving: [by(leaving.from as Point), leaving.to],
+  });
+  assert.deepEqual(undoBatch(moved, diagram).edges, diagram.edges);
+  assert.deepEqual(captureCanvasCopy(diagram, new Set([frame.id]))!.edges.map(edge => edge.id), inside);
+  const svg = await exportSvg(diagram, frame.id);
+  assert.deepEqual(diagram.edges.filter(edge => svg.includes(`"edge-${edge.id}"`) || svg.includes(`"pins-${edge.id}"`)).map(edge => edge.id), inside);
+  // The graph also lists a line that crosses the frame, for context.
+  assert.equal(readGraph(diagram, frame.id).edges.length, diagram.edges.length);
+  const deleted = applyBatch(diagram, { baseRevision: diagram.revision, edits: [{ type: "delete", id: frame.id, withContents: true }] });
+  assert.deepEqual(deleted.nodes.map(node => node.id), ["far"]);
+  assert.deepEqual(deleted.edges.map(edge => edge.id), ["pointing", "leaving"]);
+  assert.deepEqual(undoBatch(deleted, diagram).edges, diagram.edges);
+  const opened = applyBatch(diagram, { baseRevision: diagram.revision, edits: [{ type: "delete", id: frame.id }] });
+  assert.equal(opened.edges.length, diagram.edges.length, "Delete Section Only keeps the lines");
+});
+
+test("a whole group takes the lines on its members or inside its bounds", () => {
+  const pair = [{ ...box, parentId: undefined, groupId: "g" }, { ...far, x: 300, groupId: "g" }];
+  const across: BoardEdge = { ...free, id: "across", from: { x: 190, y: 60 }, to: { x: 280, y: 120 } };
+  const dangling: BoardEdge = { ...outgoing, id: "dangling", to: { x: 250, y: 90 } };
+  const grouped: Board = { ...original, nodes: pair, edges: [across, dangling, { ...free, id: "outside" }, { ...leaving, id: "through" }] };
+  const both = new Set(pair.map(node => node.id));
+  assert.deepEqual([...carriedLines(grouped, both)], ["across", "dangling"]);
+  assert.deepEqual(ends(nudge(grouped, [...both])), { ...ends(grouped),
+    across: [by(across.from as Point), by(across.to as Point)], dangling: ["box", by(dangling.to as Point)] });
+  assert.deepEqual(captureCanvasCopy(grouped, both)!.edges.map(edge => edge.id), ["across", "dangling"]);
+  assert.equal(carriedLines(grouped, new Set(["box"])).size, 0, "one member alone leaves them");
 });

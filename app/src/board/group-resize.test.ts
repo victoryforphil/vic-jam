@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bounds, edgeEnds } from "./geometry.ts";
-import { groupBox, scaledBox, scaleEdits, scaleMembers } from "./group-resize.ts";
+import { groupBox, scaledBox, scaleEdits, scaleGroup, scaleMembers } from "./group-resize.ts";
 import { activeDrill, groupScope, selectedGroup, ungroupEdits, withGroups } from "./groups.ts";
 import { applyBatch, createBoard, undoBatch, type Board, type BoardNode, type Edit } from "./model.ts";
 import { corners, resized } from "./resize.ts";
@@ -158,4 +158,65 @@ test("a shape in a scaled group keeps the room its label needs", () => {
   const placed = scaleMembers([node], new Set(["a"]), { x: 0, y: 0, width: 200, height: 200 }, { x: -100, y: -100 }, "se", undefined,
     shape => shape.height < 150 ? { width: shape.width, height: 150 } : undefined);
   assert.deepEqual(placed.get("a"), { x: 0, y: 0, width: 100, height: 150 });
+});
+
+const sign = (corner: typeof corners[number]) => ({ x: corner.endsWith("w") ? -1 : 1, y: corner.startsWith("n") ? -1 : 1 });
+/** The corner across from the handle. */
+const opposite = (box: { x: number; y: number; width: number; height: number }, corner: typeof corners[number]) =>
+  [corner.endsWith("w") ? box.x + box.width : box.x, corner.startsWith("n") ? box.y + box.height : box.y];
+
+test("shrinking stops for the whole selection when its first item reaches its minimum", () => {
+  const four = [[0, 0], [200, 0], [400, 0], [600, 300]].map(([x, y], i) => box("n" + i, x, y, { width: 160, height: 90, groupId: undefined }));
+  const all = new Set(four.map(node => node.id)), whole = groupBox(four, all)!;
+  for (const corner of corners) {
+    const placed = scaleMembers(four, all, whole, { x: -0.74 * 760 * sign(corner).x, y: -0.74 * 390 * sign(corner).y }, corner);
+    const after = four.map(node => ({ ...node, ...placed.get(node.id) }));
+    for (const node of after) assert.ok(Math.abs(node.width - 64) < 1e-9 && Math.abs(node.height - 44) < 1e-9, corner);
+    opposite(groupBox(after, all)!, corner).forEach((value, i) => assert.ok(Math.abs(value - opposite(whole, corner)[i]) < 1e-9, corner));
+    // Gaps of 40 keep the proportion of the boxes, 64 / 160.
+    assert.ok(Math.abs(after[1].x - after[0].x - 64 - 16) < 1e-9 && Math.abs(after[2].x - after[1].x - 64 - 16) < 1e-9, corner);
+  }
+});
+
+test("no handle moves the opposite corner or makes items overlap, whatever is selected", () => {
+  // Text wraps at 7 units a letter, and a shape needs room for its label.
+  const lines = (node: BoardNode, inset: number) => Math.ceil(node.label.length * 7 / (node.width - inset)) * 24;
+  const height = (node: BoardNode) => lines(node, 16) + 8;
+  const room = (node: BoardNode) => node.type === "box" && lines(node, 22) + 14 > node.height
+    ? { width: node.width, height: lines(node, 22) + 14 } : undefined;
+  const text = box("text", 0, 0, { type: "text", label: "A heading that wraps when it gets narrow", width: 320, height: 32 });
+  const base = [text, box("under", 0, 50, { width: 160, height: 90, label: "Some words here" }), box("beside", 200, 50, { width: 160, height: 90 }),
+    box("icon", 380, 60, { type: "note", label: "", view: "icon", width: 44, height: 44 }), box("low", 440, 60, { width: 120, height: 200 }),
+    box("end", 40, 230, { type: "text", label: "Last line of text", width: 180, height: 32 })];
+  const photo = box("photo", 600, 0, { type: "image", assetId: "a".repeat(64), width: 200, height: 100, framed: true });
+  const overlap = (a: BoardNode, b: BoardNode) => {
+    const p = bounds(a), q = bounds(b), slack = 1e-6;
+    return p.x + p.width > q.x + slack && q.x + q.width > p.x + slack && p.y + p.height > q.y + slack && q.y + q.height > p.y + slack;
+  };
+  for (const list of [base, [...base, photo]]) {
+    const all = new Set(list.map(node => node.id)), whole = groupBox(list, all)!;
+    for (const corner of corners) for (const x of [-0.9, -0.6, -0.3, 0, 0.4]) for (const y of [-0.9, -0.5, -0.1, 0, 0.4]) {
+      const placed = scaleMembers(list, all, whole, { x: x * whole.width * sign(corner).x, y: y * whole.height * sign(corner).y }, corner, height, room);
+      const after = list.map(node => ({ ...node, ...placed.get(node.id) })), at = `${list.length} ${corner} ${x} ${y}`;
+      opposite(groupBox(after, all)!, corner).forEach((value, i) => assert.ok(Math.abs(value - opposite(whole, corner)[i]) < 1e-6, at));
+      after.forEach((a, i) => after.slice(i + 1).forEach((b, j) => {
+        if (!overlap(list[i], list[i + 1 + j])) assert.ok(!overlap(a, b), `${at}: ${a.id} meets ${b.id}`);
+      }));
+    }
+  }
+});
+
+test("the free ends of a selected line, and of lines in a scaled section, scale with the rest in one batch", () => {
+  const start = board([box("s", 0, 0, { type: "section", width: 400, height: 300 }), box("b", 500, 0, { width: 300, height: 300 })], [
+    { id: "inside", label: "", from: { x: 40, y: 30 }, to: { x: 200, y: 150 }, route: "straight" },
+    { id: "picked", label: "", from: "b", fromSide: "bottom", to: { x: 500, y: 400 }, route: "straight" },
+    { id: "other", label: "", from: { x: 420, y: 0 }, to: { x: 450, y: 20 }, route: "straight" },
+  ]);
+  const set = new Set(["s", "b", "picked"]), whole = groupBox(start.nodes, set)!;
+  const { placed, ends } = scaleGroup(start, set, whole, { x: -400, y: -150 }, "se");
+  const result = apply(start, scaleEdits(start, placed, ends));
+  assert.deepEqual(result.edges.map(edge => [edge.from, edge.to]), [
+    [{ x: 20, y: 15 }, { x: 100, y: 75 }], ["b", { x: 250, y: 200 }], [{ x: 420, y: 0 }, { x: 450, y: 20 }],
+  ]);
+  assert.deepEqual(undoBatch(result, start).edges, start.edges);
 });
