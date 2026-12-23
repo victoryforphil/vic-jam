@@ -1,15 +1,20 @@
-.jam.docs-shell {
-  overflow:auto; user-select:text; background:var(--paper); color:var(--ink);
-  padding:0 var(--iu-space-3) var(--iu-space-6);
+.jam.docs-shell { overflow: hidden; user-select: text; background: var(--iu-surface-chrome) }
+
+/* The Settings shell without its frame: the rail and the drawings fill the window. */
+.board-settings.docs-page {
+  --docs-rail: 256px;
+  width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none;
 }
-.docs-bar { display:flex; align-items:center; gap:10px; max-width:720px; margin:0 auto; padding:14px 0 6px; font:600 14px var(--iu-font-ui) }
-.local-drafts.docs-page {
-  width:min(720px, 100%); max-height:none; margin:var(--iu-space-3) auto 0; padding:var(--iu-space-4);
-  background:var(--iu-surface-chrome); box-shadow:none;
+.docs-brand { display: flex; align-items: center; gap: 6px; padding-right: 12px; border-right: 1px solid var(--jam-divider); font: 600 14px var(--iu-font-ui); white-space: nowrap }
+.docs-page .docs-title { gap: 12px; padding-left: 18px }
+.docs-page .docs-title h1 { font-size: 16px }
+.docs-page > header { padding-right: 26px }
+.docs-page > .settings-pane { padding-bottom: 40px }
+/* The board's hover wash would hide which place is showing. */
+.board-settings.docs-page .settings-tabs .iu-button[aria-selected=true]:hover { background: var(--jam-selected); color: var(--jam-on-selected) }
+@media (max-width: 660px) {
+  .board-settings.docs-page > header { padding-right: 18px }
 }
-.docs-page .docs-head h1 { flex:1; margin:0; font-size:20px; font-weight:600 }
-.docs-shell:has(.docs-page[data-view=gallery]) .docs-bar { max-width:1080px }
-@media(max-width:560px) {
-  .jam.docs-shell { padding-inline:var(--iu-space-2) }
-  .local-drafts.docs-page { padding:var(--iu-space-3) }
+@media (max-width: 360px) {
+  .docs-brand { display: none }
 }

@@ -23,11 +23,7 @@ export function DocumentsPage({ navigate }: { navigate: Parameters<typeof webNav
 
   return (
     <main className="jam docs-shell" data-layout="compact">
-      <header className="docs-bar">
-        <AppMark surface={appearance.resolved} />
-        <span>Vic Jam</span>
-      </header>
-      <MyDocuments page compact current={{ id: "", cloud: false }} list={web.list} open={web.open} onNew={web.newBoard}
+      <MyDocuments brand={<span className="docs-brand"><AppMark surface={appearance.resolved} /><span>Vic Jam</span></span>} compact current={{ id: "", cloud: false }} list={web.list} open={web.open} onNew={web.newBoard}
         setRemoved={(choice, removed) => (choice.kind === "cloud" ? webBoardStore() : boardFiles).setRecentRemoved(choice.id, removed)} />
     </main>
   );

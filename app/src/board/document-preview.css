@@ -1,10 +1,10 @@
 /* Previews keep the drawing's own light inks, so ready ones sit on white paper in both themes. */
 .doc-preview {
   display:grid; place-items:center; box-sizing:border-box; width:100%; aspect-ratio:8 / 5; overflow:hidden;
-  background:var(--iu-surface-panel); border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1);
-  color:var(--iu-text-2); font:12px var(--iu-font-ui);
+  background:var(--iu-surface-panel); border:1px solid var(--jam-divider); border-radius:10px;
+  color:var(--iu-text-2); font:13px var(--iu-font-ui);
 }
-.doc-preview[data-state=ready] { background:#fff; padding:8px }
+.doc-preview[data-state=ready] { background:#fff; padding:14px }
 .doc-preview img { display:block; width:100%; height:100%; min-width:0; min-height:0; object-fit:contain }
 .doc-preview > span { display:inline-flex; align-items:center; gap:6px }
 .doc-preview svg { width:16px; height:16px }
