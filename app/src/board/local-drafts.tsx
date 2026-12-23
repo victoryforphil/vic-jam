@@ -1,14 +1,18 @@
-import { FolderClock, X } from "lucide-react";
+import { EyeOff, FolderClock, Trash2, X } from "lucide-react";
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../components/instrument/button";
+import { ActionMenu, type MenuAction } from "./action-menu";
+import { DeleteDrawing, type Deletion } from "./delete-drawing";
 import type { Draft } from "./files";
 import { HostedDocumentsAction, type Hosted } from "./hosted-documents";
+import { deleteLocalDraft } from "./image-use";
+import type { Board } from "./model";
 import "./local-drafts.css";
 
 export type RecentBoard = (Draft & { kind: "local" }) |
   { kind: "cloud"; id: string; title: string; removed?: boolean };
-export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string };
+export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string; revision?: number; deleted?: boolean };
 export type DraftControls = { show: (remove?: RecentBoard) => void };
 
 export function boardChoiceKey(choice: BoardChoice) {
@@ -25,14 +29,18 @@ type Props = {
   controls?: Ref<DraftControls>;
   /** Desktop only: open the signed-in web library in the system browser. */
   hosted?: Hosted;
+  /** The open drawing. Deleting it leaves it on screen, read-only. */
+  editor: { board: () => Board; imagesInUse: () => Iterable<string>; markDeleted: () => void };
 };
 
-export function LocalDrafts({ compact, web, current, list, open, setRemoved, controls, hosted }: Props) {
+export function LocalDrafts({ compact, web, current, list, open, setRemoved, controls, hosted, editor }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLButtonElement>(null);
   const [drafts, setDrafts] = useState<BoardChoice[]>([]);
   const [change, setChange] = useState<{ choice: RecentBoard; removed: boolean }>();
+  const [deleting, setDeleting] = useState<Deletion & { trigger: HTMLElement | null }>();
+  const [deleted, setDeleted] = useState("");
   const title = web ? "Recent boards" : "Local drafts";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,8 +49,28 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
   const recent = drafts.filter(draft => draft.kind === "recovery" || !draft.removed);
   const removedLocal = drafts.filter(draft => draft.kind === "local" && draft.removed);
 
+  async function confirmDeletion({ document, title }: Deletion) {
+    try {
+      await deleteLocalDraft(document.id, editor.imagesInUse);
+    } catch {
+      return { ok: false as const, message: "Couldn’t finish deleting this drawing from this profile. Try again." };
+    }
+    if (!current.cloud && current.id === document.id) editor.markDeleted();
+    setChange(undefined);
+    setDeleted(`“${title || "Untitled"}” was deleted. It can’t be restored.`);
+    setDrafts(rows => rows.filter(row => row.id !== document.id));
+    return { ok: true as const };
+  }
+
+  function closeDeletion(done: boolean) {
+    const trigger = deleting?.trigger;
+    setDeleting(undefined);
+    requestAnimationFrame(() => (done || !trigger?.isConnected ? heading.current : trigger)?.focus());
+  }
+
   function changeRecent(choice: RecentBoard, removed: boolean) {
     setError("");
+    setDeleted("");
     try {
       setRemoved(choice, removed);
       const key = boardChoiceKey(choice);
@@ -57,6 +85,7 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
     if (dialog.current?.open) return;
     setError("");
     setChange(undefined);
+    setDeleted("");
     setDrafts([]);
     setBusy(true);
     dialog.current?.showModal();
@@ -103,7 +132,15 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
       `Local draft ${draft.number} · ${corrupt ? "Cannot open" : "Revision " + draft.revision}`;
     const key = boardChoiceKey(draft);
     const name = draft.title || "Untitled";
-    const removeLabel = `Remove from Recents: ${name} (${detail})`;
+    const actions: MenuAction[] = [];
+    if (draft.kind !== "recovery" && !removed) {
+      actions.push({ label: "Remove from Recents", icon: <EyeOff />, disabled: busy, run: () => changeRecent(draft, true) });
+    }
+    if (draft.kind === "local") {
+      actions.push({ label: "Delete drawing…", icon: <Trash2 />, danger: true, disabled: busy || corrupt,
+        reason: corrupt ? "This version can’t read it, so it is kept. A newer version may open it." : undefined,
+        run: trigger => setDeleting({ document: { kind: "local", id: draft.id }, title: draft.title, trigger, onScreen: active ? editor.board : undefined }) });
+    }
     return (
       <li key={key}>
         <Button variant="ghost" className="draft-open" aria-current={active ? "true" : undefined}
@@ -113,11 +150,8 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
           {active && <span className="draft-current">Current</span>}
           <small>{detail}</small>
         </Button>
-        {draft.kind !== "recovery" && !removed && (
-          <Button variant="ghost" className="draft-remove" disabled={busy} title={removeLabel} aria-label={removeLabel}
-            ref={change && !change.removed && boardChoiceKey(change.choice) === key ? returnFocus : undefined}
-            onClick={() => changeRecent(draft, true)}>Remove from Recents</Button>
-        )}
+        <ActionMenu label={`Actions for ${name} (${detail})`} actions={actions}
+          triggerRef={change && !change.removed && boardChoiceKey(change.choice) === key ? returnFocus : undefined} />
       </li>
     );
   }
@@ -139,12 +173,12 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
           </div>
           <p id="draft-privacy">Removing a board only hides it from Recents in this profile. {web
             ? "Drawings, links and access stay unchanged."
-            : "Your saved drawings stay unchanged."}</p>
+            : "Your saved drawings stay unchanged."} Deleting is separate and permanent.</p>
           {error && <p role="alert">{error}</p>}
           <div className="draft-feedback">
             <div role="status">{change && (change.removed
               ? `“${change.choice.title || "Untitled"}” removed from Recents. Drawing kept.`
-              : `“${change.choice.title || "Untitled"}” restored to Recents.`)}</div>
+              : `“${change.choice.title || "Untitled"}” restored to Recents.`)}{deleted}</div>
             {change?.removed && <Button variant="secondary" ref={returnFocus} disabled={busy}
               aria-label={`Undo removal: ${change.choice.title || "Untitled"}`}
               onClick={() => changeRecent(change.choice, false)}>Undo</Button>}
@@ -162,6 +196,8 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
         </dialog>,
         document.body,
       )}
+      {deleting && createPortal(
+        <DeleteDrawing target={deleting} confirm={() => confirmDeletion(deleting)} close={closeDeletion} />, document.body)}
     </>
   );
 }

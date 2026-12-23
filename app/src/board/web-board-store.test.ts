@@ -62,3 +62,19 @@ test("Undo retains a hidden row even after new opens fill the visible list", () 
   store.setRecentRemoved(primary.id, false);
   assert.deepEqual(store.recents(), [...beforeUndo, { id: primary.id, title: primary.title }]);
 });
+
+test("a deleted cloud drawing leaves Recents and resume for good, and its recovery copy stays until deleted by name", () => {
+  const { data, store } = fixture();
+  store.journal("mine").write({ board: { ...primary, revision: 1 }, baseRevision: 0 });
+  store.journal("other").write({ board: { ...sibling, revision: 1 }, baseRevision: 0 });
+  store.markDeleted(primary.id);
+  assert.equal(store.last(), undefined);
+  store.remember({ ...primary, revision: 2 }, "explicit");
+  assert.equal(store.last(), undefined);
+  assert.deepEqual(store.recents().map(row => row.id), [sibling.id]);
+  assert.deepEqual(store.recoveries().map(row => [row.key, row.deleted]), [["mine", true], ["other", false]]);
+  // Only a drawing that can never sync again may lose its recovery copy.
+  assert.throws(() => store.deleteRecovery("other"), /can still sync/);
+  store.deleteRecovery("mine");
+  assert.deepEqual([...data.keys()].filter(key => key.includes("outbox")), ["vic-jam:web-outbox:other"]);
+});

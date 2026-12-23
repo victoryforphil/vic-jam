@@ -1,13 +1,15 @@
 import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
 import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code.ts";
-import { boardFiles as files, DraftConflict } from "./files.ts";
+import { boardFiles as files, DraftConflict, DraftDeleted } from "./files.ts";
+import { holdImages } from "./image-use.ts";
 import { tableLimitMessage, withCell } from "./table.ts";
-import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model.ts";
+import { applyBatch, createBoard, imageIds, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model.ts";
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
 const NOTE_DELAY = 400;
+const readOnlyMessage = "This drawing was deleted, so changes can’t be saved. Save a JSON copy or keep it as a local draft.";
 
 function initial() {
   try {
@@ -45,6 +47,11 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   const [error, setError] = useState(start.error);
   const [status, setStatus] = useState("Local draft");
   const [conflict, setConflict] = useState(false);
+  // This local draft was deleted, here or in another tab. What's on screen stays, read-only, until the user leaves.
+  // "unsaved" means edits exist only in this tab.
+  const [draftGone, setDraftGone] = useState<{ unsaved: boolean }>();
+  const isDeleted = () => cloud ? cloud.snapshot().status === "Deleted" : !!draftGone;
+  const flushing = useRef(false);
   // Typing reaches the board in short bursts, so each keystroke doesn't validate and store it.
   const typing = useRef<{ id: string; notes: string; timer: number }>(undefined);
   const [writing, setWriting] = useState(false);
@@ -52,7 +59,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   const cell = useRef<{ id: string; row: number; column: number; text: string }>(undefined);
 
   useEffect(() => {
-    if (review || cloud) return;
+    if (review || cloud || draftGone) return;
     if (!start.saveOnOpen && board === start.board && !board.revision && !board.nodes.length) return;
     let active = true;
     setStatus("Saving…");
@@ -64,7 +71,10 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
         setConflict(false);
       })
       .catch((reason) => {
-        if (active) {
+        if (active && reason instanceof DraftDeleted) {
+          setConflict(false);
+          setDraftGone(gone => gone ?? { unsaved: true });
+        } else if (active) {
           setStatus("Unsaved");
           setConflict(reason instanceof DraftConflict);
           setError(String(reason));
@@ -73,7 +83,10 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     return () => {
       active = false;
     };
-  }, [board, start, review, cloud]);
+  }, [board, start, review, cloud, draftGone]);
+
+  // Other tabs must not clean up images this editor can still show or undo to.
+  useEffect(() => review ? undefined : holdImages(), [review]);
 
   useEffect(() => {
     if (!cloud) return;
@@ -88,7 +101,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   useEffect(() => {
     if (review) return;
     function leave(event: BeforeUnloadEvent) {
-      const unfinished = cloud ? cloud.snapshot().unsafe : !!typing.current || !!cell.current || status === "Unsaved" || status === "Saving…";
+      const unfinished = cloud ? cloud.snapshot().unsafe : draftGone ? draftGone.unsaved : !!typing.current || !!cell.current || status === "Unsaved" || status === "Saving…";
       flush();
       if (unfinished) event.preventDefault();
     }
@@ -101,13 +114,21 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
       window.removeEventListener("beforeunload", leave);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [review, status, cloud]);
+  }, [review, status, cloud, draftGone]);
 
   function replace(next: Board) {
     if (review) return;
+    // A deleted drawing is read-only. Text typed before the deletion still joins the copy the user can export.
+    if (!flushing.current && refuse()) return;
     current.current = next;
     if (cloud) cloud.stage(next);
     else setBoard(next);
+  }
+
+  function refuse() {
+    if (!isDeleted()) return false;
+    setError(readOnlyMessage);
+    return true;
   }
 
   // Include text still in the debounce window without asking export to save or change the draft.
@@ -124,6 +145,16 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
   function flush() {
+    const outer = flushing.current; // Committing a cell flushes again on its way.
+    flushing.current = true;
+    try {
+      flushTyped();
+    } finally {
+      flushing.current = outer;
+    }
+  }
+
+  function flushTyped() {
     flushCell();
     if (!typing.current) return;
     clearTimeout(typing.current.timer);
@@ -139,7 +170,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function write(id: string, notes: string) {
-    if (review || current.current.nodes.find(node => node.id === id)?.notion) return;
+    if (review || current.current.nodes.find(node => node.id === id)?.notion || refuse()) return;
     if (typing.current && typing.current.id !== id) flush();
     // Keep the first timer. Steady typing still saves every burst.
     typing.current = { id, notes, timer: typing.current?.timer ?? window.setTimeout(flush, NOTE_DELAY) };
@@ -150,7 +181,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // Code goes to the board and its store with the keystroke, so closing or switching right away keeps it.
   // Like notes, it stays out of canvas history: each panel keeps its own undo.
   function writeSource(id: string, source: string) {
-    if (review) return;
+    if (review || refuse()) return;
     flush();
     const previous = current.current;
     const node = previous.nodes.find(item => item.id === id && item.type === "code");
@@ -171,7 +202,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // Typing in a table cell is held here until the cell is done or anything else asks to flush.
   // It is committed against the board as it is now, so another person's change to a different cell stays.
   function writeCell(id: string, row: number, column: number, text: string) {
-    if (review) return;
+    if (review || refuse()) return;
     if (cell.current && cell.current.id !== id) flushCell();
     cell.current = { id, row, column, text };
   }
@@ -213,7 +244,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   } | undefined>(undefined);
 
   function switchNotes(boardId: string, id: string, link?: { ref: string; source: string }) {
-    if (review) return false;
+    if (review || refuse()) return false;
     flush();
     const previous = current.current;
     const section = previous.nodes.find(node => node.id === id && node.type === "section");
@@ -249,7 +280,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function apply(edits: Edit[], amend = false) {
-    if (review) return;
+    if (review || (!flushing.current && refuse())) return;
     flush();
     const previous = current.current;
     try {
@@ -305,6 +336,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function history(redo = false) {
+    if (refuse()) return;
     flush();
     extension.current = undefined;
     const next = (redo ? future : past).current.pop();
@@ -328,9 +360,30 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     past.current = [];
     future.current = [];
     setError("");
-    replace(next);
+    // Leaving a deleted draft: the next one is a normal, editable board.
+    setDraftGone(undefined);
+    current.current = next;
+    if (cloud) cloud.stage(next);
+    else setBoard(next);
     return next;
   }
+
+  // The user deleted the open drawing from Documents. It stays on screen, read-only, with a way to keep a copy.
+  function markDeleted() {
+    flush();
+    if (cloud) cloud.markDeleted();
+    else setDraftGone({ unsaved: false });
+  }
+
+  /** Images the open drawing or its undo history can still show. */
+  function imagesInUse() {
+    const assets = new Set<string>();
+    for (const item of [current.current, ...past.current, ...future.current]) for (const asset of imageIds(item)) assets.add(asset);
+    return assets;
+  }
+
+  const mayLeaveDeleted = () => !draftGone?.unsaved ||
+    window.confirm("This drawing was deleted in another tab, and your last edits exist only here. Leave without saving a JSON copy?");
 
   async function openDraft(id: string) {
     if (review) return;
@@ -340,7 +393,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     }
     flush();
     const previous = current.current;
-    if (previous !== start.board || previous.revision || previous.nodes.length) {
+    if (!draftGone && (previous !== start.board || previous.revision || previous.nodes.length)) {
       try {
         await files.save(previous);
       } catch {
@@ -359,7 +412,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     const mine = snapshotForExport();
     const copy = { ...mine, id: crypto.randomUUID(), title: `${mine.title} (recovered)` };
     await files.save(copy);
-    cloud?.discard();
+    if (cloud) cloud.discard();
+    else switchTo(copy);
   }
 
   async function open(blank = false) {
@@ -375,7 +429,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
         return;
       }
     }
-    if (
+    if (draftGone ? !mayLeaveDeleted() :
       (current.current.nodes.length || status === "Unsaved") &&
       !window.confirm(status === "Unsaved"
         ? "This board could not be saved. Switch anyway and lose unsaved edits?"
@@ -415,7 +469,12 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     keepLocal,
     sync,
     conflict,
-    status: sync?.status ?? (writing && status !== "Unsaved" ? "Saving…" : status),
+    /** Set once the open drawing is known to be deleted. Edits are refused from then on. */
+    deleted: cloud ? sync?.status === "Deleted" : !!draftGone,
+    markDeleted,
+    imagesInUse,
+    mayLeaveDeleted,
+    status: sync?.status ?? (draftGone ? "Deleted" : undefined) ?? (writing && status !== "Unsaved" ? "Saving…" : status),
     error,
     setError,
     canUndo: !!past.current.length,

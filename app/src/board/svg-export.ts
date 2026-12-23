@@ -49,8 +49,15 @@ function stableId(id: string) {
   return id.replace(/[^a-z0-9-]/gi, c => `_${c.charCodeAt(0).toString(16)}_`);
 }
 
-async function embeddedPng(asset: string) {
-  const bytes = await (await localImage(asset)).arrayBuffer();
+export type ExportOptions = {
+  /** Where image bytes come from. Defaults to this profile's image store. */
+  loadImage?: (asset: string) => Promise<Blob>;
+  /** Draw a plain placeholder for an image that can't be loaded, instead of failing the whole picture. */
+  placeholderImages?: boolean;
+};
+
+async function embeddedPng(asset: string, load: (asset: string) => Promise<Blob> = localImage) {
+  const bytes = await (await load(asset)).arrayBuffer();
   pngSize(bytes);
   if (await imageId(bytes) !== asset) throw new Error("Image does not match the board asset.");
   // SVG may still load successfully when the browser silently drops an undecodable image.
@@ -351,7 +358,7 @@ export function sectionExportFrame(board: Board, section: BoardNode) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export async function exportSvg(board: Board, sectionId?: string): Promise<string> {
+export async function exportSvg(board: Board, sectionId?: string, options: ExportOptions = {}): Promise<string> {
   const ids = sectionId === undefined ? undefined : subtree(board, sectionId);
   const bounds = sectionBounds(board, sectionId, ids);
   const nodes = ids ? board.nodes.filter(node => ids.has(node.id)) : board.nodes;
@@ -399,8 +406,17 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     right = Math.max(right, x + width + outset); bottom = Math.max(bottom, y + height + outset);
     let content: string;
     if (node.type === "image" && assetId) {
-      if (!images.has(assetId)) images.set(assetId, await embeddedPng(assetId));
-      content = picture(node, images.get(assetId)!);
+      if (!images.has(assetId)) {
+        try {
+          images.set(assetId, await embeddedPng(assetId, options.loadImage));
+        } catch (error) {
+          if (!options.placeholderImages) throw error;
+          images.set(assetId, "");
+        }
+      }
+      const href = images.get(assetId)!;
+      content = href ? picture(node, href)
+        : `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#e6e9ec" stroke="#aab2ba" stroke-width="2" stroke-dasharray="6 4"/>`;
     } else if (node.type === "code") {
       content = codePicture(node);
     } else if (node.type === "table") {

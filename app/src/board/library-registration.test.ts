@@ -84,3 +84,12 @@ test("corrupt saved state is ignored", () => {
   storage.setItem("vic-jam:library-pending", "{not json");
   assert.deepEqual(setup(storage).registration.state().pending, []);
 });
+
+test("a drawing deleted before it could be listed is dropped instead of being retried", async () => {
+  const { registration, fixture } = setup();
+  fixture.fail = new LibraryError("server", 503, "down");
+  await registration.register(board(1), "One");
+  fixture.fail = new LibraryError("deleted", 410, "This drawing was deleted by its creator.");
+  await registration.retry();
+  assert.deepEqual(registration.state().pending, []);
+});

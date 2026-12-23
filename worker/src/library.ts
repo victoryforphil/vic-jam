@@ -46,9 +46,12 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
   const route = url.pathname.slice(prefix.length);
 
   // The board room alone decides who can open a board. A pointer only caches what the room reports.
-  async function observe(id: string): Promise<Observed | undefined> {
+  // "deleted" is its own answer: the board existed and its creator deleted it.
+  async function observe(id: string): Promise<(Observed & { canDelete: boolean }) | "deleted" | undefined> {
     const seen = await env.BOARDS.getByName(id).summary(access);
-    return seen.status === 200 ? { title: seen.title, revision: seen.revision, updatedAt: seen.updatedAt } : undefined;
+    if (seen.status === 410) return "deleted";
+    return seen.status === 200
+      ? { title: seen.title, revision: seen.revision, updatedAt: seen.updatedAt, canDelete: seen.canDelete } : undefined;
   }
 
   try {
@@ -66,10 +69,11 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
       const body = await json(request);
       if (typeof body?.id !== "string" || !webBoardId.test(body.id)) return fail("Expected a cloud board ID.", 400);
       const seen = await observe(body.id);
+      if (seen === "deleted") return fail("This drawing was deleted by its creator.", 410, { deleted: true });
       if (!seen) return fail("That board wasn’t found, or this account can’t edit it.", 404);
       const outcome = await library.add(body.id, seen);
       if (outcome === "full") return fail(`My documents holds ${libraryLimits.entries} boards. Remove some to add more.`, 409, { outcome });
-      return reply({ outcome, entry: { id: body.id, title: seen.title, revision: seen.revision, editedAt: seen.updatedAt } },
+      return reply({ outcome, entry: { id: body.id, title: seen.title, revision: seen.revision, editedAt: seen.updatedAt, canDelete: seen.canDelete } },
         outcome === "added" ? 201 : 200);
     }
 
@@ -83,9 +87,11 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
         if (!await library.has(id)) return { id, state: "unlisted" as const };
         try {
           const seen = await observe(id);
+          if (seen === "deleted") return { id, state: "deleted" as const };
           if (!seen) return { id, state: "unavailable" as const };
           await library.refresh(id, seen);
-          return { id, state: "ok" as const, title: seen.title, revision: seen.revision, editedAt: seen.updatedAt };
+          return { id, state: "ok" as const, title: seen.title, revision: seen.revision, editedAt: seen.updatedAt,
+            canDelete: seen.canDelete };
         } catch {
           return { id, state: "stale" as const };
         }
@@ -105,7 +111,7 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
       const unique = [...new Set(ids as string[])];
       for (const [index, id] of unique.entries()) {
         const seen = await observe(id).catch(() => undefined);
-        if (!seen) { count.skipped++; continue; }
+        if (!seen || seen === "deleted") { count.skipped++; continue; }
         const outcome = await library.add(id, seen, now - index, { restore: false, touch: false });
         if (outcome === "added") count.added++;
         else if (outcome === "present") count.present++;
@@ -141,15 +147,20 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
         if (!await library.has(id)) return fail("That board isn’t in My documents.", 404);
         const room = env.BOARDS.getByName(id);
         const current = await room.read(access);
+        if (current.status === 410) return fail("This drawing was deleted by its creator.", 410, { deleted: true });
         if (!("board" in current)) return fail("That board wasn’t found, or this account can’t edit it.", 404);
         if (current.board.revision !== base) {
           return fail("This document changed since the list loaded. Review the current title and try again.", 409,
             { revision: current.board.revision, title: current.board.title });
         }
-        if (current.board.title === title) return reply({ title, revision: current.board.revision, editedAt: (await observe(id))?.updatedAt ?? null });
+        if (current.board.title === title) {
+          const seen = await observe(id);
+          return reply({ title, revision: current.board.revision, editedAt: seen && seen !== "deleted" ? seen.updatedAt : null });
+        }
         const next = validateBoard(applyBatch(current.board, { baseRevision: current.board.revision, edits: [{ type: "title", title }] }));
         const saved = await room.save(access, next, current.board.revision, requestId,
           await digest(JSON.stringify({ board: next, baseRevision: current.board.revision })));
+        if (saved.status === 410) return fail("This drawing was deleted by its creator.", 410, { deleted: true });
         if (!("board" in saved)) {
           const latest = saved.status === 409 ? await room.read(access) : undefined;
           return fail(saved.status === 409
@@ -158,8 +169,8 @@ export async function handleLibrary(request: Request, env: Bindings, url: URL, h
           latest && "board" in latest ? { revision: latest.board.revision, title: latest.board.title } : {});
         }
         const seen = await observe(id);
-        if (seen) await library.refresh(id, seen);
-        return reply({ title: saved.board.title, revision: saved.board.revision, editedAt: seen?.updatedAt ?? null });
+        if (seen && seen !== "deleted") await library.refresh(id, seen);
+        return reply({ title: saved.board.title, revision: saved.board.revision, editedAt: seen && seen !== "deleted" ? seen.updatedAt : null });
       }
     }
     return fail("Unknown library route.", 404);

@@ -131,14 +131,7 @@ test("reconnect either end without losing direction, label or undo history", asy
   await narrow.keyboard.type("Submit");
   await narrow.keyboard.press("Enter");
   await narrow.locator(".shape").nth(1).click();
-  const incoming = await narrow.locator(".edge-label").boundingBox();
+  const item = await narrow.locator(".shape").nth(1).boundingBox();
   const palette = await narrow.locator(".colors").boundingBox();
-  assert.ok(palette.y > incoming.y + incoming.height && palette.y + palette.height < 730);
-  await narrow.keyboard.press("Escape");
-  await narrow.mouse.dblclick(195, 503);
-  await narrow.keyboard.type("Approve");
-  await narrow.keyboard.press("Enter");
-  await narrow.locator(".shape").nth(1).click();
-  const docked = await narrow.locator(".colors").boundingBox();
-  assert.ok(docked.y + docked.height < incoming.y);
+  assert.ok(palette.y + palette.height < item.y, "the palette stays by its item, even over a connector label");
 });

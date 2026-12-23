@@ -35,6 +35,10 @@ export function libraryRegistration(deps: { service: Pick<LibraryService, "open"
       set(without(id));
       return true;
     } catch (error) {
+      if (error instanceof LibraryError && error.kind === "deleted") {
+        set(without(id)); // Retrying can't help, so there is nothing to keep reminding about.
+        return false;
+      }
       const reason = error instanceof LibraryError && error.kind === "signin" ? "signin" as const : "other" as const;
       set([{ id, title, reason }, ...without(id)].slice(0, CAP));
       return false;

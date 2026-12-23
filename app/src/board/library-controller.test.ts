@@ -50,10 +50,10 @@ function fakeServer(libraryId = "library-a", initial: LibraryEntry[] = []) {
 }
 
 function setup(server = fakeServer("library-a", [entry(1, "Alpha"), entry(2, "Bravo"), entry(3, "Charlie")]), recents: Recent[] = [], storage = memory(),
-  session = sessionProof()) {
+  session = sessionProof(), more: Partial<Parameters<typeof libraryController>[0]> = {}) {
   let cleared = 0;
   const controller = libraryController({
-    session,
+    session, ...more,
     service: server.service, storage, origin: "https://jam.example.test", browserRecents: () => recents,
     clearBrowserRecents: () => { cleared++; recents = []; }, now: () => 1_000, requestId: () => "request-1",
   });
@@ -302,4 +302,56 @@ test("a saved list for a different library than the verified one is not shown", 
   await fixture.controller.load();
   assert.equal(fixture.state().phase, "error");
   assert.deepEqual(fixture.state().rows, []);
+});
+
+function deleting(answer: () => Promise<void>) {
+  const gone: string[] = [];
+  const fixture = setup(undefined, [], memory(), sessionProof(), { deleteCloud: answer, onDeleted: boardId => gone.push(boardId) });
+  return { ...fixture, gone };
+}
+
+test("delete keeps the row until the Worker confirms, then forgets it with no Undo, even if a stale list arrives", async () => {
+  let confirm!: () => void;
+  const fixture = deleting(() => new Promise(resolve => { confirm = resolve; }));
+  await fixture.controller.load();
+  const pending = fixture.controller.deleteDrawing(id(2));
+  assert.equal(fixture.state().rows.find(row => row.id === id(2))?.busy, "delete");
+  assert.deepEqual(fixture.gone, []);
+  confirm();
+  assert.deepEqual(await pending, { ok: true });
+  assert.deepEqual(fixture.gone, [id(2)]);
+  assert.equal(fixture.server.calls.includes("remove"), false, "deleting is not removing");
+  assert.equal(fixture.state().notice?.undo, undefined);
+  assert.match(fixture.state().notice!.text, /deleted for everyone/);
+  // The fake server still lists it, like a page that was already on its way.
+  await fixture.controller.load();
+  assert.deepEqual(fixture.state().rows.map(row => row.id).sort(), [id(1), id(3)]);
+  assert.equal(fixture.state().total, 2);
+  assert.equal(libraryCache(fixture.storage).read()?.entries.some(row => row.id === id(2)), false);
+});
+
+test("a refused deletion says nothing was deleted, and an unanswered one never claims that", async () => {
+  for (const [status, expected] of [[403, /Only the person.*Nothing was deleted/], [0, /may or may not be gone/], [503, /may or may not be gone/]] as const) {
+    const fixture = deleting(async () => { throw Object.assign(new Error("Only the person who created this drawing can delete it."), { status }); });
+    await fixture.controller.load();
+    const result = await fixture.controller.deleteDrawing(id(2));
+    assert.equal(result.ok, false);
+    assert.match((result as { message: string }).message, expected);
+    assert.deepEqual(fixture.gone, []);
+    const row = fixture.state().rows.find(item => item.id === id(2));
+    assert.ok(row && !row.busy);
+  }
+});
+
+test("someone else's deletion shows as Deleted, can't be deleted again and can only be removed", async () => {
+  const fixture = setup();
+  fixture.service.refresh = async ids => ids.map(boardId => boardId === id(2) ? { id: boardId, state: "deleted" as const }
+    : { id: boardId, state: "ok" as const, title: "Live", revision: 9, editedAt: 99, canDelete: boardId === id(1) });
+  await fixture.controller.load();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(fixture.state().rows.map(row => [row.id, !!row.deleted, row.canDelete]).sort(),
+    [[id(1), false, true], [id(2), true, false], [id(3), false, false]]);
+  await fixture.controller.remove(id(2));
+  assert.match(fixture.state().notice!.text, /already deleted/);
+  assert.equal(fixture.state().notice?.undo, undefined);
 });

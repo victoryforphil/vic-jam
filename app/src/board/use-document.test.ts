@@ -50,3 +50,25 @@ test("a code keystroke is in the cloud recovery journal at once", () => {
   open(undefined, cloud).writeSource("panel", "let b");
   assert.equal(journaled?.nodes[0].source, "let b");
 });
+
+test("a deleted cloud drawing refuses edits but keeps text typed before the deletion", () => {
+  const table: BoardNode = { id: "table", type: "table", x: 0, y: 0, width: 300, height: 100, label: "", cells: [["old"]] };
+  const board = applyBatch(createBoard(), { baseRevision: 0, edits: [{ type: "create", node: panel }, { type: "create", node: table }] });
+  let journaled: Board | undefined;
+  const cloud = cloudSync({ board, persist: entry => { journaled = entry?.board; }, online: () => true,
+    loadImage: async () => new Blob(), service: {} as never });
+  const doc = open(undefined, cloud);
+  doc.writeCell("table", 0, 0, "typed before");
+  doc.markDeleted();
+  const cells = () => doc.current.nodes.find(node => node.id === "table")!.cells;
+  assert.deepEqual(cells(), [["typed before"]]);
+  assert.deepEqual(journaled?.nodes.find(node => node.id === "table")!.cells, [["typed before"]]);
+
+  const kept = doc.current;
+  doc.writeSource("panel", "too late");
+  doc.writeCell("table", 0, 0, "too late");
+  doc.flush();
+  assert.equal(doc.commit({ type: "delete", id: "panel" }), undefined);
+  doc.history();
+  assert.deepEqual(doc.current, kept);
+});

@@ -107,7 +107,7 @@ import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
 import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
-import { useFillPosition } from "./use-fill-position";
+import { useSelectionTools } from "./use-fill-position";
 import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
 import { draftText, textEdits } from "./text-box";
 import { appearanceTargets, canHostLabel, companionOf, draftLabel, fixBlocker, fixEdits, followEdits, hostOf, isPairHost,
@@ -724,7 +724,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function canLeave() {
     doc.flush();
-    return (!cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
+    return (doc.mayLeaveDeleted() && !cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
       window.confirm("Recovery couldn't be saved in this profile. Leave without saving a JSON copy?");
   }
 
@@ -747,6 +747,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const listBoards = web?.list ??
     (async (): Promise<BoardChoice[]> => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })));
 
+  const openDrawing = { board: () => doc.snapshotForExport(), imagesInUse: doc.imagesInUse, markDeleted: doc.markDeleted };
+
   function setBoardRemoved(choice: RecentBoard, removed: boolean) {
     const store = choice.kind === "cloud" ? webBoardStore() : boardFiles;
     store.setRecentRemoved(choice.id, removed);
@@ -755,7 +757,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   async function openBoard(choice: BoardChoice) {
     if (choice.kind !== "local" || cloud) {
       if (canLeave()) await web?.open(choice);
-    } else {
+    } else if (doc.mayLeaveDeleted()) {
       const next = await doc.openDraft(choice.id);
       if (next) {
         choose();
@@ -767,7 +769,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   async function keepLocal() {
     try {
       await doc.keepLocal();
-      web?.local();
+      if (cloud) web?.local();
     } catch {
       doc.setError("Couldn’t keep a local draft. Save JSON before leaving.");
     }
@@ -1537,7 +1539,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           add("File / Remove from Recents", title, () => draftList.current?.show(choice), { id, detail });
         }
       }
-      if (cloud && doc.sync?.message) {
+      if (doc.deleted) add("File", "Keep deleted drawing as a local draft", () => void keepLocal(), { keywords: "recovery copy" });
+      else if (cloud && doc.sync?.message) {
         if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
         else add("Cloud", "Retry cloud save", () => cloud.retry(), { keywords: "sync upload" });
         add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
@@ -1852,6 +1855,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const cancelTap = () => spaceTap.current.cancel();
     const pointerMoved = () => spaceTap.current.pointerMoved();
     function focusChanged(e: FocusEvent) {
+      // Browsers can send copy and paste to the text highlight instead of to focus, and a board press never
+      // moves the highlight. Drop one left in a code block or notes. Text selected inside a focused card stays.
+      const highlight = document.getSelection();
+      if (onBoard(e.target) && (e.target === el || !e.target.contains(highlight?.anchorNode ?? null))) {
+        highlight?.removeAllRanges();
+      }
       // Opening the menu hands focus from the board to its first row, without interrupting a double tap.
       if (onBoard(e.relatedTarget) && inCreateMenu(e.target)) return;
       cancelTap();
@@ -2203,7 +2212,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
-  const fillPosition = useFillPosition(canvas);
+  useSelectionTools(() => canvas.current?.parentElement);
   const edgeShown = edge && paths.find(item => item.link.id === edge.id);
   const toScreen = (p: Point) => ({ x: cam.x + p.x * cam.zoom, y: cam.y + p.y * cam.zoom });
   const connectorBar = useConnectorBar(canvas, edge?.id, edgeShown && {
@@ -2678,9 +2687,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </Button>
           {web
             ? <MyDocuments controls={draftList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} />
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} editor={openDrawing} />
             : <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} />}
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} editor={openDrawing} />}
           {hosted && (
             <Button role={actionRole} variant="ghost" title={hostedHint} aria-label="Open My documents on the web" onClick={hosted.open}>
               <ExternalLink /> <span>{compact ? "Open My documents on the web" : "Web documents"}</span>
@@ -2713,7 +2722,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         <SharePanel key={board.id} board={board} progress={setUpload}
           section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
           close={closeShare} save={doc.save} />)}
-      {cloud && doc.sync?.message && (
+      {doc.deleted ? (
+        <section className="surface cloud-warning" aria-label="Drawing deleted" role="alert">
+          <strong>This drawing was deleted</strong>
+          <p>{doc.sync?.message ?? "It is no longer saved on this device. What’s on screen is read-only and goes away when you leave. Save a JSON copy to keep it."}</p>
+          <div className="share-actions">
+            <Button variant="primary" onClick={doc.save}>Save JSON copy</Button>
+            <Button variant="ghost" onClick={keepLocal}>Keep as local draft</Button>
+            <Button variant="ghost" onClick={() => draftList.current?.show()}>{web ? "My documents" : "Local drafts"}</Button>
+          </div>
+        </section>
+      ) : cloud && doc.sync?.message && (
         <section className="surface cloud-warning" aria-label="Cloud save recovery">
           <p>{doc.sync.message}</p>
           <div className="share-actions">
@@ -2777,7 +2796,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       )}
       {!review && active && !active.assetId && (!editing || active.type === "table" && editing === active.id) && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
-          ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
+          style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? active.notion ? (
             <NotionCardActions key={active.id} node={active} cloud={cloud && board.id} remove={remove} onError={doc.setError}
               apply={notion => commit({ type: "updateNode", id: active.id, patch: { notion } })} />
@@ -2856,7 +2875,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </Toolbar>
       )}
       {active?.assetId && !drag && !picker && (
-        <div className="surface image-actions" ref={fillPosition} onClick={event => {
+        <div className="surface image-actions" onClick={event => {
           // Keep F, undo and Delete working after a pointer click. Keyboard users stay on the button.
           if (event.detail) canvas.current?.focus({ preventScroll: true });
         }}>

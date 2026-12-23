@@ -4,3 +4,4 @@ target/
 app/src-tauri/gen/
 app/build-commits.json
 .DS_Store
+.wrangler/

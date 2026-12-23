@@ -123,6 +123,8 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
   }
   return {
     active,
+    /** Whether this profile made a review link that may still work. Reads no network. */
+    hasLink: () => { try { return !!read()?.viewer; } catch { return false; } },
     publish: (board: Board, current: Published | null, progress?: (upload?: ImageUpload) => void) =>
       exclusive(() => publish(board, current, progress)),
     revoke: () => exclusive(revoke),
