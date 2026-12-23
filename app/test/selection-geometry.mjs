@@ -133,3 +133,20 @@ test("a shrunk selection stops at the first minimum and keeps the opposite corne
     await undone();
   }
 });
+
+test("pressing one member moves or deletes the whole group with the lines inside it", async t => {
+  const board = start("synthetic-group", [box("a", 0, 0, { groupId: "g" }), box("b", 400, 200, { groupId: "g" })],
+    [line("free", { x: 220, y: 60 }, { x: 340, y: 160 }), line("outside", { x: 0, y: 340 }, { x: 200, y: 340 })]);
+  const { page, saved, screen, drag, undone } = await open(t, board);
+  await drag(screen(20, 20), [60, 40]);
+  const now = await saved();
+  near([now.at.a, now.at.b], [[60, 40], [460, 240]]);
+  near(points(now.line.free), [[280, 100], [400, 200]]);
+  assert.deepEqual(now.line.outside, [board.edges[1].from, board.edges[1].to]);
+  await undone();
+  await page.mouse.click(...screen(20, 20));
+  await page.keyboard.press("Delete");
+  const left = await saved();
+  assert.deepEqual([left.nodes, left.edges.map(edge => edge.id)], [[], ["outside"]]);
+  await undone();
+});
