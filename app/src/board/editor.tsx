@@ -114,6 +114,7 @@ import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./sel
 import { activeDrill, groupCandidates, groupEdits, groupScope, selectedGroup, toggleGroup, ungroupEdits, withGroups, type Drill } from "./groups";
 import { groupBox, linkedScale, scaleEdits, scaleGroup, scaleMembers, type Rect } from "./group-resize";
 import { PenLayer } from "./pen-layer";
+import { pinchCamera, trackPinch, wheelZooms, zoomCamera, type Camera } from "./canvas-gestures";
 import { pathPoints, pathShape, type PathPoint } from "./paths";
 import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
 import { leftBehind, snapMove, snapResize, snapScene, type ResizeScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
@@ -185,7 +186,6 @@ import { ItemTools, lookNames } from "./item-tools";
 import { fitTable } from "./table-layout";
 import { blankCells, formatTsv, tableLooks, tableSize, type TableAction } from "./table";
 
-type Camera = Point & { zoom: number };
 type Connection = {
   kind: "connect";
   start: Point;
@@ -327,6 +327,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [drag, setDrag] = useState<Drag>();
   const captured = useRef<number | undefined>(undefined);
   const middlePan = useRef(false);
+  // A comment or pin placed by touch waits for the finger to lift, because a second finger makes it a pinch.
+  const touchTap = useRef<{ id: number; act: (at: Point) => void }>(undefined);
+  const pinchStart = useRef(() => {});
+  // What was selected before the press that is still down.
+  const selectedBefore = useRef<{ ids: Set<string>; drill?: Drill }>(undefined);
   const didDrag = useRef(false);
   const [pos, setPos] = useState(zero);
   // Control or Command held while a connector end moves, so it slides without the stops.
@@ -596,11 +601,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   function zoom(factor: number, at = center()) {
-    setCam((prev) => {
-      const p = local(at, prev);
-      const zoom = Math.min(4, Math.max(0.15, prev.zoom * factor));
-      return { zoom, x: at.x - p.x * zoom, y: at.y - p.y * zoom };
-    });
+    setCam(prev => zoomCamera(prev, factor, at));
   }
 
   function fitSection(id = selected) {
@@ -633,7 +634,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     else fit(board);
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
+    const zooms = wheelZooms();
     function wheel(e: WheelEvent) {
+      const zooming = zooms(e);
       if (e.target instanceof Element && e.target.closest("[data-notion-scroll]")) return;
       // A code panel or table being edited keeps its wheel. A selected one does while it has somewhere to scroll.
       // Pinch and Control-wheel still zoom the board.
@@ -646,12 +649,18 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       e.preventDefault();
       setContext(undefined);
       if (captured.current !== undefined) endDrag();
-      if (e.ctrlKey || e.metaKey || e.deltaMode || Math.abs(e.deltaY) >= 80)
-        zoom(Math.exp(-e.deltaY * 0.003), { x: e.clientX, y: e.clientY });
+      if (zooming) zoom(Math.exp(-e.deltaY * 0.003), { x: e.clientX, y: e.clientY });
       else setCam((c) => ({ ...c, x: c.x - e.deltaX, y: c.y - e.deltaY }));
     }
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    const stopPinch = trackPinch(el, {
+      start: () => pinchStart.current(),
+      move: (before, after) => setCam(prev => pinchCamera(prev, before, after)),
+    });
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      stopPinch();
+    };
   }, []);
 
   const centered = (at: Point, { width, height }: Pick<BoardNode, "width" | "height">) =>
@@ -1723,10 +1732,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const menu = state.createOnly ? undefined : contextActions(world);
     const comment = comments && !doc.deleted ? [{ label: "Add comment", icon: MessageCirclePlus, shortcut: "C", run: () => commentAt(world) }] : [];
     const hasItems = !!(nodes.length || paths.length);
-    const actions = menu ? [...menu.actions.slice(0, 1), ...comment, ...menu.actions.slice(1)] : [
+    const paste = { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) };
+    // A section's inside is also open canvas, so its menu keeps Paste.
+    const actions = menu ? [...menu.actions.slice(0, 1), ...(menu.create ? [paste] : []), ...comment, ...menu.actions.slice(1)] : [
       ...(!state.createOnly ? [
         { label: "Select All", icon: Scan, ...clipboardShortcut("A"), run: selectAll, disabled: !hasItems },
-        { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) },
+        paste,
         ...comment,
       ] : []),
       ...(hasItems ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []),
@@ -2362,6 +2373,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       setPos(point(e));
       return;
     }
+    selectedBefore.current = { ids: selection, drill };
     setPicker(undefined);
     setHelp(undefined);
     setShare(undefined);
@@ -2481,11 +2493,31 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (next?.node !== aim?.node || next?.side !== aim?.side || next?.at !== aim?.at) setAim(next);
   }
 
+  pinchStart.current = () => {
+    cancelNotesClick();
+    // A connector that follows the pointer between presses was not started by this finger. It waits for the next tap.
+    if (connection?.quick) captured.current = undefined;
+    else if (captured.current !== undefined && selectedBefore.current) {
+      selectOnly(selectedBefore.current.ids);
+      setDrill(selectedBefore.current.drill);
+    }
+  };
+
   function cancelPointer(e: Pointer) {
+    if (e.pointerId === touchTap.current?.id) touchTap.current = undefined;
     if (e.pointerId === captured.current) {
       didDrag.current = true;
       endDrag();
     }
+  }
+
+  /** Places something without selecting, dragging or drawing: at once for a mouse, on release for a finger. */
+  function placeOnTap(e: Pointer, act: (at: Point) => void) {
+    e.preventDefault();
+    e.stopPropagation();
+    didDrag.current = true;
+    if (e.pointerType === "touch") touchTap.current = { id: e.pointerId, act };
+    else act(local(point(e), cam));
   }
 
   function finish(e: Pointer) {
@@ -2736,11 +2768,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           if (editableTarget(target)) return;
           event.preventDefault();
           rememberCreatePoint(event);
-          const id = target.closest("[data-item]")?.getAttribute("data-item") ?? "";
-          showContext(id, point(event), event.currentTarget);
+          // A frame's inside takes no pointer events, so find it as a left click does.
+          const at = point(event);
+          const id = target.closest("[data-item]")?.getAttribute("data-item") ??
+            sectionAt(nodes, depths, local(at, cam), cam.zoom) ?? "";
+          showContext(id, at, event.currentTarget);
         }}
         onPointerMoveCapture={event => { if (!event.buttons) createPointer.current = point(event); }}
-        onPointerUpCapture={rememberCreatePoint}
+        onPointerUpCapture={event => {
+          rememberCreatePoint(event);
+          const tap = touchTap.current;
+          if (tap?.id !== event.pointerId) return;
+          touchTap.current = undefined;
+          tap.act(local(point(event), cam));
+        }}
         onPointerDownCapture={event => {
           rememberCreatePoint(event);
           if (review || editableTarget(event.target)) return;
@@ -2751,22 +2792,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             return;
           }
           if (commenting && event.button === 0 && !space) {
-            // The press chooses a place. It never selects, drags or draws.
-            event.preventDefault();
-            event.stopPropagation();
-            didDrag.current = true;
-            commentAt(local(point(event), cam));
+            placeOnTap(event, at => commentAt(at));
             return;
           }
           if (comments?.active && !(event.target as Element).closest(".comment-pin")) comments.close();
           if (pinning && event.button === 0 && !space) {
-            // The press chooses an item. It never selects, drags or draws.
-            event.preventDefault();
-            event.stopPropagation();
-            didDrag.current = true;
-            const to = pinTarget(local(point(event), cam));
-            if (to) pinNote(pinning.note, to);
-            canvas.current?.focus({ preventScroll: true });
+            placeOnTap(event, at => {
+              const to = pinTarget(at);
+              if (to) pinNote(pinning.note, to);
+              canvas.current?.focus({ preventScroll: true });
+            });
             return;
           }
           if (connection?.quick) begin(event);

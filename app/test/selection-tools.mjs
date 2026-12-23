@@ -330,3 +330,91 @@ test("tools can always sit in one row over the dock, for items, connectors and l
   for (const tool of narrow) assert.ok(tool.x >= 0 && tool.x + tool.width <= 390);
   assert.ok(Math.max(...narrow.map(bottom)) > 600, "over the dock");
 });
+
+test("a narrow phone keeps every drawing tool in order, at a size a finger can hit", async t => {
+  const { page } = await openBoard(t, { width: 360, height: 740 });
+  const keys = await page.locator(".compact-tools .iu-toolbar-group > button").evaluateAll(buttons =>
+    buttons.map(button => ({ label: button.getAttribute("aria-label"), ...button.getBoundingClientRect().toJSON() })));
+  assert.equal(keys.length, 14);
+  for (const key of keys) assert.ok(key.width >= 40 && key.height >= 40, `${key.label} ${key.width} × ${key.height}`);
+  const read = [...keys].sort((a, b) => a.y - b.y || a.x - b.x);
+  assert.deepEqual(read.map(key => key.label), keys.map(key => key.label), "reading order");
+  assert.equal(new Set(keys.map(key => Math.round(key.y))).size, 2);
+  const zoom = await page.getByRole("button", { name: "Fit board", exact: true }).boundingBox();
+  assert.ok(bottom(zoom) <= Math.min(...keys.map(key => key.y)), "zoom row clears the dock");
+});
+
+test("tools kept over the dock never cover the save status", async t => {
+  const { page, item, rect, bars, frames } = await openBoard(t);
+  await page.evaluate(() => localStorage.setItem("vic-jam:selection-tools", "dock"));
+  await page.reload();
+  await page.getByText("Review", { exact: true }).waitFor();
+  for (const [width, height] of [[360, 740], [768, 1024], [983, 700]]) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Fit board", exact: true }).click();
+    for (const long of [false, true]) {
+      await page.keyboard.press("Escape");
+      // Stands in for Offline and Sync error, which use the same place.
+      if (long) await page.locator(".compact-status").evaluate(el => el.textContent = "Sync error: changes are kept on this device");
+      // Inside the frame: its title would open Notes, which hides the status.
+      const area = await rect(item("area"));
+      await page.mouse.click(area.x + area.width * .75, area.y + area.height * .75);
+      await frames();
+      const status = await rect(".compact-status");
+      const tools = await bars();
+      assert.ok(tools.length, "tools are visible");
+      for (const tool of tools) assert.ok(!overlaps(tool, status), `${width}: ${JSON.stringify({ tool, status })}`);
+    }
+    // A connector has its own bar, which the same setting keeps over the dock.
+    await page.keyboard.press("Escape");
+    await page.locator('.edge-label[data-item="e"]').click();
+    await frames();
+    assert.ok(!overlaps(await rect(".connector-inspector"), await rect(".compact-status")), `${width}: connector`);
+  }
+});
+
+test("Appearance stays inside a window that narrows under it", async t => {
+  const { page, item, rect, frames } = await openBoard(t, { width: 1280, height: 800 });
+  const at = await rect(item("low"));
+  await page.mouse.click(at.x + 20, at.y + 20);
+  await frames();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  const panel = page.locator(".iu-toolbar-popover:popover-open");
+  await panel.waitFor();
+  for (const [width, height] of [[600, 480], [360, 740], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await frames();
+    const box = await panel.boundingBox();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && bottom(box) <= height,
+      `${width} × ${height}: ${JSON.stringify(box)}`);
+  }
+});
+
+test("a right click inside a section acts on it, as a left click does", async t => {
+  const { page, item, rect } = await openBoard(t);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const menu = page.getByRole("menu", { name: "Section actions" });
+  const selected = () => page.locator(".shape.selected").evaluateAll(shapes => shapes.map(shape => shape.dataset.item));
+  const entry = name => menu.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+  const outer = await rect(item("outer"));
+  const inner = await rect(item("inner"));
+  const inside = { x: inner.x + 120, y: inner.y + 130 };
+  for (const [at, id] of [[{ x: outer.x + 100, y: bottom(outer) - 30 }, "outer"], [inside, "inner"]]) {
+    for (const button of ["left", "right"]) {
+      await page.keyboard.press("Escape");
+      await page.mouse.click(at.x, at.y, { button });
+      assert.deepEqual(await selected(), [id], `${button} click`);
+    }
+    for (const name of ["Rename section", "Add notes", "Save as PNG", "Paste"]) assert.ok(await entry(name).isVisible(), name);
+    await page.keyboard.press("Escape");
+  }
+  await page.mouse.click(inside.x, inside.y, { button: "right" });
+  await entry("Copy").first().click();
+  await page.mouse.click(inside.x + 40, inside.y + 20, { button: "right" });
+  await entry("Paste").click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("vic-jam:board:selection-tools")).nodes.length > 10);
+  const pasted = await rect(".shape.selected");
+  // Canvas copies land a 24 px step from the pointer.
+  assert.ok(Math.abs(middle(pasted) - (inside.x + 64)) < 3 && Math.abs(pasted.y + pasted.height / 2 - (inside.y + 44)) < 3,
+    `pasted at the pointer ${JSON.stringify(pasted)}`);
+});

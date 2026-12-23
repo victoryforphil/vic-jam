@@ -33,6 +33,9 @@ export function PenLayer({ cam, toBoard, draft, initial, closed = false, panning
   const [cursor, setCursor] = useState<Point>();
   const [chosen, choose] = useState(-1);
   const drag = useRef<{ index: number; part: Part; from: Point; moved?: boolean; closing?: boolean }>(undefined);
+  // What a cancelled press goes back to, and what a tap that adds no point does once the finger lifts.
+  const before = useRef(points);
+  const tap = useRef<() => void>(undefined);
   const screen = (p: Point) => ({ x: cam.x + p.x * cam.zoom, y: cam.y + p.y * cam.zoom });
   const near = (a: Point | undefined, b: Point) => !!a && Math.hypot(a.x - b.x, a.y - b.y) * cam.zoom <= 9;
   const change = (index: number, next: PathPoint) => setPoints(points.map((point, i) => i === index ? next : point));
@@ -73,13 +76,16 @@ export function PenLayer({ cam, toBoard, draft, initial, closed = false, panning
     event.stopPropagation();
     (event.currentTarget.closest(".canvas") as HTMLElement | null)?.focus({ preventScroll: true });
     const at = toBoard(event);
+    const act = (run: () => void) => { if (event.pointerType === "touch") tap.current = run; else run(); };
+    before.current = points;
+    tap.current = undefined;
     if (editing) {
       const [index, part] = ((event.target as Element).getAttribute("data-point") ?? "").split(" ");
-      if (!part) return leave();
+      if (!part) return act(leave);
       choose(+index);
       drag.current = { index: +index, part: part as Part, from: at };
     } else if (points.length > 1 && near(points[0], at)) drag.current = { index: 0, part: "in", from: at, closing: true };
-    else if (points.length > 1 && near(points.at(-1), at)) return finish(points, false);
+    else if (points.length > 1 && near(points.at(-1), at)) return act(() => finish(points, false));
     else {
       const point = snapped(points.at(-1), at, event.shiftKey);
       setPoints([...points, point]);
@@ -112,8 +118,17 @@ export function PenLayer({ cam, toBoard, draft, initial, closed = false, panning
   function release() {
     const held = drag.current;
     drag.current = undefined;
-    if (held?.closing) finish(points, true);
+    const run = tap.current;
+    tap.current = undefined;
+    if (run) run();
+    else if (held?.closing) finish(points, true);
     else if (editing && held?.moved) finish(points, closed);
+  }
+
+  function cancel() {
+    if (drag.current) setPoints(before.current);
+    drag.current = undefined;
+    tap.current = undefined;
   }
 
   // Double-click an anchor to switch between a corner and a smooth point.
@@ -134,7 +149,7 @@ export function PenLayer({ cam, toBoard, draft, initial, closed = false, panning
   return (
     <svg className="pen-layer" data-editing={editing || undefined} data-panning={panning || undefined}
       onPointerDown={press} onPointerMove={move} onPointerUp={release}
-      onPointerCancel={() => { drag.current = undefined; if (initial) setPoints(initial); }}
+      onPointerCancel={cancel}
       onDoubleClick={event => event.stopPropagation()}>
       <path className="pen-line" d={pathData(drawn, closed)} />
       {!editing && tail && cursor && !drag.current && (
