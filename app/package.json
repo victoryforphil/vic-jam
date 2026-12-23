@@ -15,6 +15,7 @@
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:images": "node --experimental-strip-types test/images.mjs",
     "test:labels": "node test/labels.mjs",
+    "test:text": "node test/text-fit.mjs",
     "test:pickers": "node test/pickers.mjs",
     "test:clipboard": "node test/clipboard.mjs",
     "test:settings": "node test/settings.mjs",

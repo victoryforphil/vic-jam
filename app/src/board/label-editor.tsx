@@ -236,7 +236,10 @@ export function LabelEditor({ value, defaultSize, multiline = false, grows = fal
     }
   }
 
-  return <div className="label-editor" onPointerDown={event => event.stopPropagation()}
+  // The caption drops its typeface and size during an edit. The editor takes them, so lines keep their place.
+  const look = finishLabel(state);
+  return <div className="label-editor" data-leading={look.runs ? "runs" : look.typeface || look.fontSize ? "font" : undefined}
+    data-typeface={look.typeface} style={{ fontSize: look.fontSize }} onPointerDown={event => event.stopPropagation()}
     onDoubleClick={event => event.stopPropagation()}
     onBlur={event => {
       if (!event.currentTarget.contains(event.relatedTarget) && !toolbar.current?.contains(event.relatedTarget)) finish("blur");

@@ -2896,7 +2896,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 style={{ color: section && !fill ? undefined : ink, ...node.symbol && symbolCaption(node, fill, ink),
                   fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
                 data-typeface={editing === node.id ? undefined : node.typeface}
-                data-format={editing === node.id ? undefined : node.marks?.join(" ")}>
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
+                title={section && editing !== node.id && node.label || undefined}>
                 {label(node) || (section ? "Section" : node.symbol && !shapeAsset(node) && node.symbol)}
               </div>
             );
