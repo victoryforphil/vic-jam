@@ -1,0 +1,5 @@
+/* The hook places these bars by the selection, so their font menu cannot assume top center. */
+.jam .formatting[data-menu] .font-options { left:var(--menu-x); right:auto; top:0; bottom:auto; max-height:var(--menu-room) }
+.jam .formatting[data-menu~=up] .font-options { top:auto; bottom:0 }
+.jam .formatting[data-menu~=stack] .font-options { top:calc(100% + 12px) }
+.jam .formatting[data-menu~=stack][data-menu~=up] .font-options { top:auto; bottom:calc(100% + 12px) }

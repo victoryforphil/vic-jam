@@ -110,3 +110,7 @@ Grouped shapes could be moved but not resized, and the only way to scale or move
 ### 2026-12-22 · F24 formatting applies immediately
 
 The user asked for color and style changes to take effect from the gesture, with no Apply step, and for the formatting menus to be smoothed out and matured after a design review. A choice applies on click. A drag or typed value previews live and commits one undo step on release, Enter or blur. Escape cancels an active drag or invalid text, otherwise it closes without reverting what was applied. Mixed selections change only the touched property. Appearance is one compact panel (Fill, Stroke, Layer) and the custom picker lives inside it. Custom font size follows the same model. Review notes and mock: [#181](https://github.com/victoryforphil/vic-jam/issues/181#issuecomment-7977002900). Recheck against future builds that no color or style control reintroduces Apply or Cancel.
+
+### 2026-12-22 · F25 tools next to the clicked item
+
+The floating toolbar appeared far from the clicked item. Keep a compact set of tools just above the selection. Without room there, use a selection-only row just above the bottom tool dock, not a detached bar at top center. Remove it on deselection and keep the item and its handles clear. This replaces the F21 rule only in form: the tools still stay off other section title rows. Connectors keep their own inspector. [#201 Tools next to the clicked item](https://github.com/victoryforphil/vic-jam/issues/201)
