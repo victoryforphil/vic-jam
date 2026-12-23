@@ -68,14 +68,14 @@
   --dock-height:52px;
   position:absolute; bottom:var(--dock-bottom); left:50%; transform:translateX(-50%); z-index:5;
   height:var(--dock-height);
-  padding:5px; max-width:calc(100vw - 12px); flex-wrap:nowrap;
+  padding:5px; max-width:calc(100% - var(--notes-width) - 16px); flex-wrap:nowrap;
   border-color:var(--jam-divider); border-radius:13px;
 }
 .jam .compact-tools .iu-toolbar-start { gap:5px; flex-wrap:nowrap }
-.jam .compact-tools .iu-toolbar-group { gap:2px; flex-wrap:nowrap }
+.jam .compact-tools .iu-toolbar-group { min-width:0; gap:2px; flex-wrap:nowrap }
 .jam .compact-tools .iu-toolbar-separator { margin-block:6px; background:var(--jam-divider) }
 .jam .compact-tools .iu-toolbar-group > .iu-button {
-  position:relative; width:40px; min-width:0; height:40px; border-radius:8px; padding:0;
+  position:relative; width:40px; min-width:0; height:40px; border-radius:8px; padding:0; flex-shrink:1;
 }
 .tool-glyph { position:absolute; inset:0; display:grid; place-items:center }
 .tool-glyph svg { width:20px; height:20px }
@@ -118,8 +118,9 @@
 @media(max-width:620px), (max-height:610px), (pointer:coarse) and (max-height:760px) {
   .tool-fills { grid-template-columns:repeat(2,var(--option)) }
 }
-@media(max-width:1140px) {
-  .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:73px }
+/* Leave room for the centered drawing tools and the wider, right-aligned zoom bar. */
+@media(max-width:1180px) {
+  .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:74px }
   .jam[data-layout="compact"] .compact-status { bottom:123px; left:12px }
   .jam .cloud-warning { bottom:147px; left:12px }
   .jam[data-layout="compact"] .help { bottom:125px }
@@ -141,8 +142,16 @@
   /* Share the 8 px edges of the file bar and zoom row; spread the groups across. */
   .jam .compact-tools { left:8px; right:8px; width:auto; transform:none; max-width:none }
   .jam .compact-tools .iu-toolbar-start { flex:1; justify-content:space-between; gap:0 }
-  .jam .compact-tools .iu-toolbar-group > .iu-button { width:min(7.4vw,40px) }
   .jam .compact-tools .iu-toolbar-group { gap:1px }
+}
+@media(max-width:450px) {
+  .jam[data-layout="compact"] .undo { left:8px }
+  .jam[data-layout="compact"] .zoom { right:8px }
+  .jam[data-layout="compact"] :is(.zoom,.undo) .iu-toolbar-start { gap:1px }
+  .jam[data-layout="compact"] :is(.zoom,.undo) .iu-button {
+    min-width:0; width:clamp(26px,7.5vw,34px);
+  }
+  .jam[data-layout="compact"] .zoom .iu-button:nth-child(2) { width:42px }
 }
 @media(max-width:380px) {
   .jam[data-layout="full"] .filebar .brand { display:none }
