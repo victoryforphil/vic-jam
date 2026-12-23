@@ -72,3 +72,38 @@ test("a deleted cloud drawing refuses edits but keeps text typed before the dele
   doc.history();
   assert.deepEqual(doc.current, kept);
 });
+
+test("text in an open label is stored at once, off the board and out of history, on local and cloud boards", async () => {
+  const box: BoardNode = { id: "box", type: "box", x: 0, y: 0, width: 168, height: 96, label: "Old" };
+  const typed = (label: string) => [{ type: "updateNode" as const, id: "box", patch: { label } }];
+
+  const doc = open();
+  doc.commit({ type: "create", node: box });
+  const { current } = doc;
+  const stored = () => (JSON.parse(data.get("vic-jam:board:" + current.id)!) as Board).nodes.find(node => node.id === "box")!.label;
+  doc.holdLabel(typed("New name"));
+  await Promise.resolve();
+  assert.equal(stored(), "New name");
+  assert.equal(doc.current, current);
+  doc.holdLabel(); // Escape.
+  await Promise.resolve();
+  assert.equal(stored(), "Old");
+  doc.holdLabel(typed("Half"));
+  doc.commit(...typed("Whole"));
+  assert.equal(doc.current.nodes.find(node => node.id === "box")!.label, "Whole");
+  doc.history(); // One step back is the text from before the edit.
+  assert.equal(doc.current.nodes.find(node => node.id === "box")!.label, "Old");
+
+  const board = applyBatch(createBoard(), { baseRevision: 0, edits: [{ type: "create", node: box }] });
+  let journal: { board: Board; baseRevision: number | null } | undefined;
+  const cloud = cloudSync({ board, persist: entry => { journal = entry; }, online: () => true,
+    loadImage: async () => new Blob(), service: {} as never });
+  const shared = open(undefined, cloud);
+  shared.holdLabel(typed("New name"));
+  assert.equal(journal?.board.nodes[0].label, "New name");
+  // Recovery refuses a journal that is not newer than its base.
+  assert.ok(journal!.board.revision > journal!.baseRevision!);
+  assert.equal(cloud.snapshot().board, board);
+  shared.holdLabel();
+  assert.equal(journal, undefined);
+});

@@ -1,5 +1,6 @@
 // Run after npm run build. Use a new browser profile and loopback preview for every run.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -357,4 +358,130 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   await press("Enter");
   assert.equal(await edge.locator("a").count(), 0);
   assert.equal(await edge.locator("[data-code]").textContent(), "POST");
+});
+
+const long = "Check the queue, retry the job three times with a longer delay each time, then park it, page the release owner, and write down what happened in the incident log";
+const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem("vic-jam:board:" + localStorage.getItem("vic-jam:last-board"))));
+
+async function openNodes(page, nodes, edges = []) {
+  const chooser = page.waitForEvent("filechooser");
+  await fileAction(page, "Open JSON");
+  const board = { formatVersion: 1, id: "labels", title: "Labels", revision: 1, nodes, edges };
+  await (await chooser).setFiles({ name: "labels.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(board)) });
+  await page.locator(`[data-item="${nodes[0].id}"]`).first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+const box = { type: "box", x: 0, y: 0, width: 168, height: 96, label: "" };
+const shot = async (page, name) => {
+  if (process.env.LABEL_EVIDENCE) await page.screenshot({ path: `${process.env.LABEL_EVIDENCE}/${name}.png` });
+};
+
+test("a reload in the middle of an edit keeps the text of every canvas editor", async t => {
+  const page = await openBoard(t);
+  const { keyboard } = page, status = page.locator(".iu-status-bar, .compact-status").first();
+  await openNodes(page, [
+    { ...box, id: "a", label: "Old" }, { ...box, id: "b", x: 420, label: "Next" },
+    { id: "s", type: "section", x: -60, y: 220, width: 700, height: 240, label: "Plan" },
+  ], [{ id: "e", from: "a", to: "b", fromSide: "right", toSide: "left", route: "straight", label: "sends" }]);
+  const editors = [
+    [() => page.locator('.shape[data-item="a"]').dblclick(), board => board.nodes.find(node => node.id === "a").label],
+    [() => page.locator('.shape[data-item="s"] .caption').dblclick(), board => board.nodes.find(node => node.id === "s").label],
+    [() => page.locator(".edge-label").dblclick(), board => board.edges[0].label],
+    [async () => { await keyboard.press("t"); await page.mouse.click(300, 880); }, board => board.nodes.find(node => node.type === "text")?.label],
+  ];
+  for (const [index, [edit, read]] of editors.entries()) {
+    await edit();
+    await page.locator(".label-editor").waitFor();
+    await keyboard.press("ControlOrMeta+a");
+    await keyboard.type(`Kept ${index}`);
+    await page.getByText("Editing…", { exact: true }).first().waitFor();
+    assert.equal(await page.getByText("Saved locally", { exact: true }).count(), 0);
+    // Storage follows each key within a moment. A reload before that asks first.
+    await page.waitForFunction(text => localStorage.getItem("vic-jam:board:" + localStorage.getItem("vic-jam:last-board")).includes(text), `"Kept ${index}"`);
+    await page.reload();
+    await page.locator(".shape").first().waitFor();
+    assert.equal(read(await stored(page)), `Kept ${index}`);
+    assert.equal(await page.locator(".label-editor").count(), 0);
+  }
+  // Escape still gives the text up, in storage too.
+  await page.locator('.shape[data-item="a"]').dblclick();
+  await keyboard.type("Not this");
+  await keyboard.press("Escape");
+  await page.reload();
+  await page.locator(".shape").first().waitFor();
+  assert.equal((await stored(page)).nodes.find(node => node.id === "a").label, "Kept 0");
+
+  // With storage full, nothing holds the text, so leaving asks first.
+  const leaves = () => page.evaluate(() => dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  await page.getByText("Saved locally", { exact: true }).first().waitFor();
+  assert.ok(await leaves());
+  await page.locator('.shape[data-item="a"]').dblclick();
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); }; });
+  await keyboard.type("At risk");
+  assert.ok(!await leaves());
+});
+
+test("Save JSON works from a label and a text box, and the file has the typed text", async t => {
+  const page = await openBoard(t);
+  await openNodes(page, [{ ...box, id: "a", label: "Old" }]);
+  for (const [key, start] of [
+    ["Meta+s", () => page.locator('.shape[data-item="a"]').dblclick()],
+    ["Control+s", async () => { await page.keyboard.press("t"); await page.mouse.click(300, 800); }],
+  ]) {
+    await start();
+    await page.keyboard.type(`Typed ${key}`);
+    const download = page.waitForEvent("download");
+    await page.evaluate(() => addEventListener("keydown", event => { window.prevented = event.defaultPrevented; }, { capture: false, once: true }));
+    await page.keyboard.press(key);
+    const { nodes } = JSON.parse(await readFile(await (await download).path(), "utf8"));
+    assert.equal(nodes.at(-1).label, `Typed ${key}`);
+    assert.equal(await page.locator(".label-editor").count(), 0);
+  }
+});
+
+test("a default label grows its shape like a set font does, in one undo step", async t => {
+  const page = await openBoard(t);
+  const item = id => page.locator(`.shape[data-item="${id}"]`);
+  const fits = id => item(id).locator(".caption").evaluate(el => el.scrollHeight <= el.clientHeight + 1);
+  const size = id => item(id).evaluate(el => [el.offsetWidth, el.offsetHeight]);
+  const textTop = id => item(id).evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector(".ProseMirror") ?? el.querySelector(".caption"));
+    return range.getClientRects()[0].top;
+  });
+  await openNodes(page, [{ ...box, id: "plain" }, { ...box, id: "sized", x: 260, fontSize: 16, typeface: "Simple" },
+    { ...box, id: "diamond", type: "diamond", x: 520 }, { ...box, id: "ellipse", type: "ellipse", x: 780 },
+    { ...box, id: "roomy", x: 1040, width: 300, height: 260, label: "Fits" }]);
+  for (const id of ["plain", "sized", "diamond", "ellipse"]) {
+    await item(id).dblclick();
+    await page.keyboard.type(long);
+    if (id === "plain") await shot(page, "label-growth-typing");
+    const [while_, top] = [await size(id), await textTop(id)];
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await size(id), while_);
+    assert.ok(await fits(id), id);
+    t.diagnostic(`${id}: ${while_.join(" × ")}, first line moved ${(await textTop(id) - top).toFixed(1)} px`);
+  }
+  assert.deepEqual(await size("plain"), await size("sized"));
+  assert.equal((await size("plain"))[0], 168);
+  await shot(page, "label-growth-after");
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.deepEqual(await size("ellipse"), [168, 96]);
+  assert.equal(await item("ellipse").locator(".caption").textContent(), "");
+
+  // A size that has room for its label stays as the user set it.
+  await item("roomy").dblclick();
+  await page.keyboard.type("Still fits");
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await size("roomy"), [300, 260]);
+
+  // Dragging the corner in stops where the label would be cut off.
+  await item("plain").click();
+  const from = await item("plain").boundingBox();
+  await page.mouse.move(from.x + from.width, from.y + from.height);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width, from.y + 60, { steps: 5 });
+  await page.mouse.up();
+  assert.ok(await fits("plain"));
+  await shot(page, "label-growth-resized");
 });
