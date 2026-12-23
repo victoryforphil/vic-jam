@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>VTOL aircraft</title>
+  <path d="M24 4C26.5 4 27.5 7 27.5 10V19H31.5V25H27.5V37H34V43H27L24 44L21 43H14V37H20.5V25H16.5V19H20.5V10C20.5 7 21.5 4 24 4z"/>
+  <circle cx="10" cy="22" r="7"/>
+  <circle cx="38" cy="22" r="7"/>
+  <path d="M10 22V18M10 22L13.46 24M10 22L6.54 24M38 22V18M38 22L41.46 24M38 22L34.54 24M22.5 9H25.5" fill="none" stroke="currentColor"/>
+</svg>
