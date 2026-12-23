@@ -52,10 +52,11 @@ export function BuildSection({ info = build }: { info?: Build }) {
       {info?.sha && <>
         <h4 id={changes}>Recent changes</h4>
         {info.commits
-          ? <ol className="build-changes" aria-labelledby={changes}>
-              {info.commits.map((title, index) => <li key={index}>{title}</li>)}
-            </ol>
-          : <p>Commit titles weren’t recorded in this build.</p>}
+          ? <table className="build-changes" aria-labelledby={changes}>
+              <thead><tr><th scope="col">Hash</th><th scope="col">Commit message</th></tr></thead>
+              <tbody>{info.commits.map(({ hash, subject }) => <tr key={hash}><td>{hash}</td><td>{subject}</td></tr>)}</tbody>
+            </table>
+          : <p>Commits weren’t recorded in this build.</p>}
       </>}
     </div>
   );

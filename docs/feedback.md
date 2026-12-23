@@ -130,3 +130,7 @@ The code editor's Tab moved too far. The user asked for a default of 2 spaces th
 ### 2026-12-22 · F29 tools always above the dock
 
 F26 keeps tools next to the selection. The user also wants the choice of a constant second row just above the drawing dock, for items, connectors and label editing. Near the selection stays the default. The row still leaves with the selection. [#212 Selection tool placement](https://github.com/victoryforphil/vic-jam/issues/212). Evidence: [both choices](verification/selection-tools-dock.png).
+
+### 2026-12-22 · F30 build history reads like git log
+
+The numbered list in About left out merges and hashes. The user asked for a compact table, **Hash** and **Commit message**, with the latest 25 commits in `git log` order. Merges are included and the built revision is first. This replaces the title list from #207. [#217 Build history](https://github.com/victoryforphil/vic-jam/issues/217). Evidence: [About pane](verification/settings.png).

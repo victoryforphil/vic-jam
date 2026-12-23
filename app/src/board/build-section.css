@@ -11,10 +11,10 @@
 .board-settings .build-section p.build-status { min-height:1.4em; margin-top:6px }
 .board-settings .build-line:focus-visible { outline:2px solid var(--jam-focus); outline-offset:1px }
 .board-settings .build-section h4 { margin:10px 0 6px; font-size:15px; font-weight:600 }
-.board-settings .build-changes {
-  margin:0; padding:0 0 0 26px; font-size:13px; line-height:1.45;
-}
-.board-settings .build-changes li { padding:3px 0; overflow-wrap:anywhere }
-.board-settings .build-changes li::marker { color:var(--iu-text-2); font-family:var(--iu-font-data) }
+.build-changes { width:100%; border-collapse:collapse; font-size:13px; line-height:1.45; text-align:left }
+.build-changes :is(th, td) { padding:5px 0; vertical-align:top; border-bottom:1px solid var(--iu-line-hairline); overflow-wrap:anywhere }
+.build-changes th { color:var(--iu-text-2); font-weight:500; border-color:var(--jam-divider) }
+.build-changes :is(th, td):first-child { width:1%; padding-right:18px; white-space:nowrap }
+.build-changes td:first-child { color:var(--iu-text-2); font:12px/19px var(--iu-font-data) }
 @media(max-width:480px) { .build-copy { flex-direction:column; align-items:stretch } }
 .jam .file-actions .menu-build { margin-left:auto; color:var(--iu-text-2); font:12px var(--iu-font-data) }

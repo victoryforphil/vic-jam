@@ -125,7 +125,7 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 
 [Settings at phone width](docs/verification/settings-narrow.png)
 
-On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available. **Recent changes** lists up to 25 commit titles from that revision. For container and archive builds, see [Build identity](docs/delivery.md#build-identity).
+On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available. **Recent changes** lists the hash and message of the latest 25 commits, in `git log` order from that revision. For container and archive builds, see [Build identity](docs/delivery.md#build-identity).
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
 

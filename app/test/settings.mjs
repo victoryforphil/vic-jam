@@ -1,5 +1,6 @@
 // Run after npm run build. Every run uses a new browser profile and a loopback preview.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -59,7 +60,11 @@ test("each entry point opens its own pane and the keyboard reaches every categor
   await focused(tab(page, "About"));
   await pane(page).getByText("Revision", { exact: true }).waitFor();
   await pane(page).getByRole("button", { name: "Copy" }).waitFor();
-  assert.equal(await pane(page).locator(".build-changes li").count(), 25);
+  const table = pane(page).getByRole("table", { name: "Recent changes" });
+  assert.deepEqual(await table.getByRole("columnheader").allTextContents(), ["Hash", "Commit message"]);
+  const rows = await table.locator("tbody tr").evaluateAll(rows => rows.map(row => [...row.cells].map(cell => cell.textContent).join(" ")));
+  const revision = (await pane(page).locator(".build-line").textContent()).match(/[0-9a-f]{40}/)[0];
+  assert.deepEqual(rows, execFileSync("git", ["log", "-25", "--format=%h %s", revision], { encoding: "utf8" }).trimEnd().split("\n"));
   await dialog(page).getByRole("button", { name: "Close settings" }).click();
 
   const magnet = page.getByRole("button", { name: "Snapping", exact: true });
