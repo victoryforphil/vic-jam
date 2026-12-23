@@ -25,6 +25,30 @@ test("a response keeps valid peers, and drops anything it doesn't know", () => {
   assert.throws(() => readPresence({ peers: [] }));
 });
 
+test("a response can list an MCP agent, with no window state or pointer of its own", () => {
+  const agent = { ...peer, kind: "agent", name: "MCP" };
+  const busy = { ...agent, visible: false, editing: true, cursor: { x: 4, y: 5 }, trail: [{ x: 1, y: 2 }] };
+  for (const input of [agent, busy]) {
+    assert.deepEqual(readPresence({ revision: 1, peers: [{ ...input, email: "x" }] }).peers,
+      [{ ...agent, visible: true, editing: false, cursor: null, trail: [] }]);
+  }
+  // The same checks as for a window still apply.
+  for (const bad of [{ ...agent, kind: "Agent" }, { ...agent, kind: "mcp" }, { ...agent, name: "" }, { ...agent, color: 99 }, { ...agent, cursor: undefined }]) {
+    assert.deepEqual(readPresence({ revision: 1, peers: [bad] }).peers, [], JSON.stringify(bad));
+  }
+});
+
+test("a beat can't claim to be an agent", () => {
+  assert.equal(readBeat({ ...beat, kind: "agent" }), undefined);
+  assert.equal(readBeat({ ...beat, kind: "agent", name: "MCP", leave: true }), undefined);
+});
+
+test("an agent is named apart from windows, and yours is never called you", () => {
+  const names = presenceNames("web", [{ kind: "agent", mine: true, name: "MCP" }, { kind: "agent", mine: false, name: "MCP" },
+    { kind: "web", mine: false, name: "MCP" }, { kind: "desktop", mine: true, name: "A" }]);
+  assert.deepEqual(names.map(({ who, where }) => `${who} · ${where}`), ["You · Web", "MCP · Agent", "MCP · Agent 2", "MCP · Web", "You · Desktop"]);
+});
+
 test("windows of one account are told apart by kind, then by number, and so are two people with one name", () => {
   const names = presenceNames("web", [{ kind: "desktop", mine: true, name: "A" }, { kind: "web", mine: true, name: "A" },
     { kind: "web", mine: false, name: "A" }, { kind: "desktop", mine: false, name: "A" }, { kind: "web", mine: false, name: "A" }]);
