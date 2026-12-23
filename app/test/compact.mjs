@@ -137,11 +137,16 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     // Up moves one row: one column on wide screens, two on phones.
     await press("ArrowUp");
     assert.ok(await focused(width === 390 ? button("Use fill #ffefac") : white));
-    // End is not covered: in Chromium it aims at the hidden screen color picker button and focus stays put.
     await press("Home");
     assert.ok(await focused(button("Close tool options")));
+    // The closed custom color popover holds a screen picker button. End and Down must skip what is not on screen.
+    await press("End");
+    assert.ok(await focused(button("Custom fill")));
     await press("ArrowDown");
-    assert.ok(await focused(button("Large")));
+    await options.waitFor({ state: "hidden" });
+    assert.ok(await focused(button("Box")));
+    await press("Enter");
+    await page.locator(".tool-fills > button:focus").waitFor();
     await press("Escape");
     await options.waitFor({ state: "hidden" });
     assert.ok(await focused(button("Box")));

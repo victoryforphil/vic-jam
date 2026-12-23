@@ -53,7 +53,9 @@ interface Props {
 }
 
 function moveOption(panel: HTMLElement, button: HTMLButtonElement, key: string) {
-  const items = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(dialog *)"));
+  // Closed popovers inside the panel keep their buttons, such as the screen color picker. Only visible ones count.
+  const items = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(dialog *)"))
+    .filter(item => item.getClientRects().length);
   const index = items.indexOf(button);
   const fills = button.closest(".tool-fills");
   const columns = fills ? getComputedStyle(fills).gridTemplateColumns.split(" ").length : 1;
