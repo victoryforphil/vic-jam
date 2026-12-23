@@ -171,6 +171,8 @@ The charcoal canvas uses gray dots and connectors. Changing appearance keeps the
 
 ## Get started with an agent
 
+For a cloud drawing, open **Settings → Agents**, grant Read or Edit for up to 24 hours, then download the connector and copy the setup command and handoff. Use Node 22+ and cloudflared on the agent machine. In a fresh chat, start with `board_guide` and `board_graph`. The connector handles Access sign-in. You can turn access off in Settings. [Codex walkthrough](docs/agent-clients/README.md#connect-codex-to-a-cloud-drawing) · [Portable agent skill](.agents/skills/vicjam-mcp/SKILL.md)
+
 Run `./cli/vicjam.mts --help` from the checkout (Node ≥22.19, no install). Start with the [board-files skill](.agents/skills/vicjam-board-files/SKILL.md) to inspect, validate, edit and reopen a synthetic `.vicjam.json` without publishing it.
 
 For published boards, load the [board-operations skill](.agents/skills/vicjam-board-operations/SKILL.md). The [MCP client guide](docs/agent-clients/README.md) has copyable configs for OMP, Pi, Codex, Claude Code and OpenCode2, plus a loopback-only rehearsal. Hosted use is a separate opt-in; site Access and board grants serve different purposes.
