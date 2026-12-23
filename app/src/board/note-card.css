@@ -52,7 +52,8 @@
 .note-document pre code { padding:0; background:none; white-space:pre }
 .note-document blockquote { margin-inline:0; padding-inline-start:12px; border-inline-start:3px solid var(--dot); color:var(--muted-ink) }
 .note-document hr { border:0; border-top:1px solid var(--dot); margin:.9em 0 }
-.note-document table { border-collapse:collapse; font-size:.93em }
+/* Cells keep words whole. A wide table scrolls inside the note. */
+.note-document table { border-collapse:collapse; font-size:.93em; overflow-wrap:normal }
 .note-document :is(th, td) { padding:4px 9px; border:1px solid var(--dot); vertical-align:top; text-align:left }
 .note-document th { font-weight:600; background:color-mix(in srgb, var(--ink) 6%, transparent) }
 .note-document .note-raw { color:var(--muted-ink); white-space:pre-wrap }

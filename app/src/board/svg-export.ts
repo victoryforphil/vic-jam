@@ -11,7 +11,8 @@ import { isTableView, tableName } from "./item-view.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
-import { noteName, plainLine } from "./board-note.ts";
+import { noteName } from "./board-note.ts";
+import type { NoteLine } from "./note-lines.ts";
 import { hideUrls } from "./links.ts";
 import { labelRuns } from "./runs.ts";
 import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sections.ts";
@@ -73,6 +74,12 @@ async function embeddedPng(asset: string, load: (asset: string) => Promise<Blob>
   let binary = "";
   for (let i = 0; i < data.length; i += 32768) binary += String.fromCharCode(...data.subarray(i, i + 32768));
   return `data:image/png;base64,${btoa(binary)}`;
+}
+
+// The same box as on the canvas, `unit` being the size of the text beside it.
+function taskBox(left: number, top: number, unit: number, ink: string, checked: boolean) {
+  const box = `<rect x="${left + 0.05 * unit}" y="${top + 0.05 * unit}" width="${0.8 * unit}" height="${0.8 * unit}" rx="${0.15 * unit}" fill="none" stroke="${ink}" stroke-width="${0.1 * unit}"/>`;
+  return checked ? `${box}<path d="M${left + 0.22 * unit} ${top + 0.46 * unit}L${left + 0.39 * unit} ${top + 0.63 * unit}L${left + 0.69 * unit} ${top + 0.26 * unit}" fill="none" stroke="${ink}" stroke-width="${0.12 * unit}"/>` : box;
 }
 
 function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D | null,
@@ -183,9 +190,7 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     if (row.mark) extras.push(`<text x="${at + row.mark.start}" y="${baseline}" text-anchor="end" fill="${ink}" font-size="${row.mark.size}" font-family="${row.mark.family}">${row.mark.text}</text>`);
     if (row.task) {
       const { size: unit, start: from, checked } = row.task;
-      const left = at + from + 0.2 * unit, top = cursor + 0.22 * unit;
-      extras.push(`<rect x="${left + 0.05 * unit}" y="${top + 0.05 * unit}" width="${0.8 * unit}" height="${0.8 * unit}" rx="${0.15 * unit}" fill="none" stroke="${ink}" stroke-width="${0.1 * unit}"/>`);
-      if (checked) extras.push(`<path d="M${left + 0.22 * unit} ${top + 0.46 * unit}L${left + 0.39 * unit} ${top + 0.63 * unit}L${left + 0.69 * unit} ${top + 0.26 * unit}" fill="none" stroke="${ink}" stroke-width="${0.12 * unit}"/>`);
+      extras.push(taskBox(at + from + 0.2 * unit, cursor + 0.22 * unit, unit, ink, checked));
     }
     if (row.quote !== undefined) extras.push(`<rect x="${at + row.quote}" y="${cursor}" width="3" height="${step}" fill="${ink}" fill-opacity="0.38"/>`);
     cursor += step;
@@ -264,7 +269,7 @@ function codePicture(node: BoardNode) {
 }
 
 // A floating note in the view it shows. A document draws the lines that fit and counts the rest.
-function notePicture(node: BoardNode) {
+function notePicture(node: BoardNode, noteLines?: (source: string) => NoteLine[]) {
   const { x, y, width, height } = node, title = svgLabel(noteName(node));
   const card = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>`;
   const glyph = (left: number, top: number) =>
@@ -277,16 +282,28 @@ function notePicture(node: BoardNode) {
     return rest.length ? `${first}…` : first;
   };
   if (node.view === "title") return card + glyph(x + 12, y + 12) + text(cut(title, width - 60), x + 38, y + 24.5, 'font-size="13" font-weight="600"');
-  const lines = (node.notes ?? "").slice(0, 64 * 1024).split(/\r\n?|\n/).flatMap(line => {
-    const shown = svgLabel(plainLine(line)), heavy = /^\s*#{1,6}\s/.test(line);
-    return shown ? wrapText(shown, width - 40, heavy).map(value => ({ value, heavy })) : [];
+  const lines = noteLines!((node.notes ?? "").slice(0, 64 * 1024)).flatMap(line => {
+    const value = svgLabel(line.text);
+    // Blank lines of a code block keep their place, as they do on the board.
+    return wrapText(value, width - 32 - line.indent, line.heading)
+      .map((value, i) => ({ ...line, value, marker: i ? undefined : line.marker }))
+      .filter(row => row.value || row.marker || row.code);
   });
   const room = Math.max(1, Math.floor((height - 20) / 20)), over = lines.length > room;
   const shown = lines.slice(0, over ? Math.max(1, room - 1) : room), hidden = lines.length - shown.length;
   const clip = `note-${stableId(node.id)}`;
+  const row = ({ value, indent, quotes, heading, code, marker }: typeof lines[number], i: number) => {
+    const left = x + 16 + indent, base = y + 26 + i * 20;
+    const bars = quotes.map(at => `<rect x="${x + 16 + at}" y="${base - 14}" width="3" height="20" fill="#8d969f"/>`).join("");
+    const mark = !marker ? "" : marker.type === "task" ? taskBox(left - 18, base - 11, 13, "#222833", marker.checked)
+      : text(marker.text, left - 6, base, 'font-size="13" text-anchor="end"');
+    const look = `font-size="13"${heading ? ' font-weight="600"' : ""}${quotes.length ? ' fill-opacity="0.72"' : ""}`;
+    const words = text(value, left, base, look);
+    return bars + mark + (code ? words.replace(fonts.Simple, fonts.Technical) : words);
+  };
   return `${card}<clipPath id="${clip}"><rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}" rx="7"/></clipPath><g clip-path="url(#${clip})">` +
     (lines.length ? "" : text("Empty note", x + 16, y + 26, 'font-size="13" font-style="italic"')) +
-    shown.map(({ value, heavy }, i) => text(value, x + 16, y + 26 + i * 20, `font-size="13"${heavy ? ' font-weight="600"' : ""}`)).join("") +
+    shown.map(row).join("") +
     (hidden ? text(`… ${hidden} more ${hidden === 1 ? "line" : "lines"}`, x + 16, y + height - 9, 'font-size="11" font-style="italic"') : "") + "</g>";
 }
 
@@ -435,6 +452,9 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
   const sections: { depth: number; svg: string }[] = [];
   const shapes: string[] = [], paths: string[] = [], threads: string[] = [], pins: string[] = [], labels: string[] = [];
   const images = new Map<string, string>();
+  // Load the Markdown reader only for a picture that shows a note's text, as the board does for its cards.
+  const noteLines = nodes.some(node => node.type === "note" && node.view === "document")
+    ? (await import("./note-lines.ts")).noteLines : undefined;
   // One definition per color and thickness. Unstyled connectors share the original arrow.
   const arrows = new Map<string, string>();
   for (const node of nodes) {
@@ -461,7 +481,7 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
     } else if (node.type === "table") {
       content = tablePicture(node);
     } else if (node.type === "note") {
-      content = notePicture(node);
+      content = notePicture(node, noteLines);
     } else if (node.type === "drawing") {
       const drawing = drawings.get(node.drawingId!);
       if (!drawing) throw new Error("Missing custom drawing for SVG export.");
