@@ -1,0 +1,28 @@
+/* Controls that apply as you use them. Layout stays compact so the popovers fit small screens. */
+.live-range .iu-field { gap: 8px; align-items: center; grid-template-columns: 56px minmax(0, 1fr) }
+.live-range .iu-range-value { min-width: 6ch; padding: 3px 6px; border: 1px solid var(--jam-divider); border-radius: 5px;
+  font: 11px/1.2 var(--iu-font-mono, monospace); text-align: right; color: var(--iu-text-2) }
+
+.committed-number { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px;
+  border: 1px solid var(--jam-divider); border-radius: 6px; background: var(--iu-surface-input, transparent);
+  font: 11px/1 var(--iu-font-mono, monospace); color: var(--iu-text-2) }
+.committed-number:focus-within { border-color: var(--accent, var(--iu-text-1)); outline: 1px solid var(--accent, var(--iu-text-1)); outline-offset: 0 }
+.committed-number[data-rejected] { border-color: var(--iu-status-danger, #d1495b) }
+.committed-number input { width: 3.6ch; min-width: 0; padding: 5px 0; border: 0; background: none; color: var(--iu-text-1);
+  font: inherit; text-align: right; outline: none; -moz-appearance: textfield }
+.committed-number input[placeholder]:placeholder-shown { width: 5.2ch }
+
+.inline-color { display: grid; gap: 8px; padding: 8px; border-radius: 8px; background: color-mix(in srgb, var(--iu-text-1) 5%, transparent) }
+.inline-color-plane { position: relative; height: 96px; border-radius: 6px; cursor: crosshair; touch-action: none;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent) }
+.inline-color-plane:focus-visible { outline: 2px solid var(--accent, var(--iu-text-1)); outline-offset: 2px }
+.inline-color-plane > span { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid #fff;
+  border-radius: 50%; box-shadow: 0 0 0 1px #0007, inset 0 0 0 1px #0007; pointer-events: none }
+.inline-color-hue { margin-top: 8px }
+.inline-color-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px }
+.inline-color-hint { margin: 0; color: var(--iu-text-2); font-size: 11px }
+.inline-color[data-live] .inline-color-hint { color: var(--iu-text-1) }
+.inline-color-hue .iu-range-control::-webkit-slider-runnable-track { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
+.inline-color-hue .iu-range-control::-moz-range-track { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
+/* The Instrument input frame already supplies a single focus ring. */
+.inline-color .iu-input-control:focus-visible { outline: none }

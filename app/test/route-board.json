@@ -1,0 +1,157 @@
+{
+  "formatVersion": 1,
+  "id": "route-fixture",
+  "title": "Adjusted connectors",
+  "revision": 1,
+  "nodes": [
+    {
+      "id": "a",
+      "type": "box",
+      "label": "Intake",
+      "x": -380,
+      "y": -200,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    },
+    {
+      "id": "b",
+      "type": "box",
+      "label": "Review",
+      "x": 0,
+      "y": -260,
+      "width": 150,
+      "height": 70,
+      "fill": "#c9e5ff"
+    },
+    {
+      "id": "c",
+      "type": "box",
+      "label": "Publish",
+      "x": 380,
+      "y": -200,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    },
+    {
+      "id": "d",
+      "type": "box",
+      "label": "Draft",
+      "x": -380,
+      "y": 60,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    },
+    {
+      "id": "e",
+      "type": "box",
+      "label": "Approve",
+      "x": 0,
+      "y": 120,
+      "width": 150,
+      "height": 70,
+      "fill": "#bdeedd"
+    },
+    {
+      "id": "f",
+      "type": "box",
+      "label": "Archive",
+      "x": 380,
+      "y": 60,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    },
+    {
+      "id": "g",
+      "type": "box",
+      "label": "Notes",
+      "x": -380,
+      "y": 300,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    },
+    {
+      "id": "h",
+      "type": "box",
+      "label": "Pin",
+      "x": 380,
+      "y": 300,
+      "width": 150,
+      "height": 70,
+      "fill": "#ffffff"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "a",
+      "fromSide": "right",
+      "to": "b",
+      "toSide": "left",
+      "route": "straight",
+      "label": "curved",
+      "bend": 0.35,
+      "color": "#3d6896",
+      "lineWidth": 3
+    },
+    {
+      "id": "e2",
+      "from": "b",
+      "fromSide": "right",
+      "to": "c",
+      "toSide": "left",
+      "route": "straight",
+      "label": "",
+      "lineStyle": "dashed",
+      "startMarker": "arrow"
+    },
+    {
+      "id": "e3",
+      "from": "d",
+      "fromSide": "right",
+      "to": "e",
+      "toSide": "left",
+      "route": "bent",
+      "label": "elbow",
+      "bendAt": 0.3,
+      "color": "#a82f36",
+      "lineWidth": 4,
+      "lineStyle": "dotted"
+    },
+    {
+      "id": "e4",
+      "from": "e",
+      "fromSide": "right",
+      "to": "f",
+      "toSide": "left",
+      "route": "bent",
+      "label": "legacy"
+    },
+    {
+      "id": "e5",
+      "from": "g",
+      "fromSide": "right",
+      "to": "h",
+      "toSide": "left",
+      "route": "yarn",
+      "label": "",
+      "color": "#a82f36"
+    },
+    {
+      "id": "e6",
+      "from": "a",
+      "fromSide": "bottom",
+      "to": "d",
+      "toSide": "top",
+      "route": "straight",
+      "label": "",
+      "endMarker": "none",
+      "color": "#4f7d5b",
+      "lineWidth": 6
+    }
+  ]
+}

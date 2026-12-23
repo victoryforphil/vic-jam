@@ -39,6 +39,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H28 | Add standalone canvas text. A normal multiline text box using the existing rich formatting is sufficient; Markdown rendering is not required. | [#172](https://github.com/victoryforphil/vic-jam/issues/172) |
 | H29 | Add a native canvas table tool and panel, like the code and text panels and independent of the BlockNote tables in section notes: movable, resizable, scrollable, with direct cell editing, obvious row and column actions, spreadsheet paste, natural keyboard handling, undo and persistence. No formulas. | [#175](https://github.com/victoryforphil/vic-jam/issues/175) |
 | H30 | Signed-in users need a **My documents** library that follows them across machines, with no copied URL. Reuse the existing Cloudflare Access login (no Clerk or second account system). Keep Cloud documents and On this device clearly separate; remove only hides, never deletes. | [#176](https://github.com/victoryforphil/vic-jam/issues/176) |
+| H31 | Add a more legible sketch-type font. Add better formatting or full Markdown support for text boxes, plus optional shading. | [#177](https://github.com/victoryforphil/vic-jam/issues/177) |
 
 ## Under consideration
 

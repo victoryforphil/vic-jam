@@ -14,6 +14,9 @@ export function packLabel(runs: LabelRun[]): Label {
   return { label: runs.map(run => run.text).join(""), runs, marks: undefined, typeface: undefined, fontSize: undefined };
 }
 
+// A heading line sets --text-scale, so an explicit size scales with it and the editor matches the display.
+export const runFontSize = (size: number) => `calc(var(--text-scale, 1) * ${size}px)`;
+
 export type Toggle = LabelMark | "Code";
 export type Format = Toggle | Typography | { href: string | undefined };
 

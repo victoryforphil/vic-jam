@@ -7,7 +7,9 @@ import { previewText, storedImage, website, type LinkPreview } from "./links.ts"
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
 import { libraryAsset, shapeId } from "./shapes.ts";
 import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
+import { readBlocks, type TextBlock } from "./text-blocks.ts";
 import { backgrounds, canStyle, frames, hexColor, maxFrameWidth, type ShapeAppearance } from "./shape-appearance.ts";
+import { lineMarkers, lineStyles, maxLineWidth, minLineWidth, normalizeLine, type LineMarker, type LineStyleName } from "./line-style.ts";
 
 const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] as const;
 export const maxTextLength = 16_384;
@@ -21,7 +23,7 @@ export type LabelMark = typeof labelMarks[number];
 
 export type Side = typeof sides[number];
 
-export const typefaces = ["Simple", "Bookish", "Technical", "Scribbled"] as const;
+export const typefaces = ["Simple", "Bookish", "Technical", "Scribbled", "Handwritten"] as const;
 export interface Typography {
   typeface?: typeof typefaces[number];
   fontSize?: number;
@@ -67,6 +69,8 @@ export interface BoardNode extends Label {
   header?: true;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
+  /** Standalone text only: headings, lists and quotes for lines of `label`. A line without an entry is a paragraph. */
+  blocks?: TextBlock[];
   /** Pen geometry in fractions of the box. */
   path?: VectorPath;
   stroke?: string;
@@ -93,8 +97,19 @@ export interface BoardEdge extends Label {
   fromSide?: Side;
   toSide?: Side;
   route: typeof routes[number];
-  /** Yarn only. Absent means the default red. */
+  /** A six-digit hex color. Absent means the default: red on yarn, the theme's wire color on other routes. */
   color?: string;
+  /** Straight and bent only. Stroke thickness from 1 to 16. Absent means 2. */
+  lineWidth?: number;
+  /** Straight and bent only. Absent means solid. */
+  lineStyle?: LineStyleName;
+  /** Straight and bent only. Absent means none at the start and an arrow at the end. */
+  startMarker?: LineMarker;
+  endMarker?: LineMarker;
+  /** Straight only. How far the curve bows from the chord, as a signed fraction of the chord length. Absent means a straight line. */
+  bend?: number;
+  /** Bent only. Where the middle segment sits between the two ends, from 0 to 1. Absent means halfway. */
+  bendAt?: number;
   /** Yarn only. A free pin replaces that end's side anchor; absent means docked. */
   fromPin?: Pin;
   toPin?: Pin;
@@ -272,7 +287,7 @@ function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], pa
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "labelFor", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "labelFor", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", "blocks", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -336,6 +351,11 @@ function readNode(value: unknown, index: number): BoardNode {
       /[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]/u.test(node.label))) {
     throw new Error(`${path} needs text of at most ${maxTextLength} characters`);
   }
+  if (raw.blocks !== undefined) {
+    if (node.type !== "text") throw new Error(`${path}.blocks only structure standalone text`);
+    const blocks = readBlocks(raw.blocks, node.label, path + ".blocks");
+    if (blocks) node.blocks = blocks;
+  }
   if (raw.fill !== undefined) {
     if (node.type === "text") throw new Error(`${path} sets text background through appearance`);
     node.fill = text(raw.fill, path + ".fill");
@@ -390,24 +410,53 @@ function readPin(value: unknown, path: string): Pin {
   return pin;
 }
 
-// Pins and thread colors mean nothing on ordinary arrows. Reject them there instead of saving hidden state.
-function readYarn(raw: Record<string, unknown>, path: string): Pick<BoardEdge, "color" | "fromPin" | "toPin"> {
-  const yarn: Pick<BoardEdge, "color" | "fromPin" | "toPin"> = {};
-  for (const key of ["color", "fromPin", "toPin"] as const) {
+// Pins mean nothing on ordinary arrows, and neither do the yarn's saved looks on a thread. Reject them instead of saving hidden state.
+function readLine(raw: Record<string, unknown>, path: string):
+  Pick<BoardEdge, "color" | "fromPin" | "toPin" | "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt"> {
+  const line: ReturnType<typeof readLine> = {};
+  const yarn = raw.route === "yarn";
+  for (const key of ["fromPin", "toPin"] as const) {
     if (raw[key] === undefined) continue;
-    if (raw.route !== "yarn") throw new Error(`${path}.${key} needs the yarn route`);
-    if (key !== "color") yarn[key] = readPin(raw[key], `${path}.${key}`);
-    else {
-      yarn.color = text(raw.color, path + ".color");
-      if (!/^#[0-9a-f]{6}$/i.test(yarn.color)) throw new Error(`${path}.color must be a six-digit hex color`);
-    }
+    if (!yarn) throw new Error(`${path}.${key} needs the yarn route`);
+    line[key] = readPin(raw[key], `${path}.${key}`);
   }
-  return yarn;
+  if (raw.color !== undefined) {
+    const color = text(raw.color, path + ".color");
+    if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error(`${path}.color must be a six-digit hex color`);
+    line.color = color;
+  }
+  for (const key of ["lineWidth", "lineStyle", "startMarker", "endMarker"] as const) {
+    if (raw[key] !== undefined && yarn) throw new Error(`${path}.${key} needs the straight or bent route`);
+  }
+  if (raw.lineWidth !== undefined) {
+    const width = coordinate(raw.lineWidth, path + ".lineWidth");
+    if (width < minLineWidth || width > maxLineWidth) throw new Error(`${path}.lineWidth must be from ${minLineWidth} to ${maxLineWidth}`);
+    line.lineWidth = width;
+  }
+  if (raw.lineStyle !== undefined) line.lineStyle = choice(raw.lineStyle, path + ".lineStyle", lineStyles);
+  if (raw.startMarker !== undefined) line.startMarker = choice(raw.startMarker, path + ".startMarker", lineMarkers);
+  if (raw.endMarker !== undefined) line.endMarker = choice(raw.endMarker, path + ".endMarker", lineMarkers);
+  if (raw.bend !== undefined) {
+    if (raw.route !== "straight") throw new Error(`${path}.bend needs the straight route`);
+    const bend = coordinate(raw.bend, path + ".bend");
+    if (Math.abs(bend) > 1) throw new Error(`${path}.bend must be from -1 to 1`);
+    if (bend !== 0) line.bend = bend;
+  }
+  if (raw.bendAt !== undefined) {
+    if (raw.route !== "bent") throw new Error(`${path}.bendAt needs the bent route`);
+    const at = coordinate(raw.bendAt, path + ".bendAt");
+    if (at < 0 || at > 1) throw new Error(`${path}.bendAt must be from 0 to 1`);
+    if (at !== 0.5) line.bendAt = at;
+  }
+  // Defaults carry no information. Dropping them keeps one saved form for each look.
+  const normal = normalizeLine(line);
+  return Object.fromEntries(Object.entries(normal).filter(([, value]) => value !== undefined));
 }
 
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
-  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "color", "fromPin", "toPin", ...labelFields]);
+  const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "color", "fromPin", "toPin",
+    "lineWidth", "lineStyle", "startMarker", "endMarker", "bend", "bendAt", ...labelFields]);
   function endpoint(end: "from" | "to") {
     const side = `${end}Side`;
     if (typeof raw[end] === "string") return {
@@ -421,7 +470,7 @@ function readEdge(value: unknown, index: number): BoardEdge {
     id: identifier(raw.id, path + ".id"), from: from.position, to: to.position,
     ...(from.side && { fromSide: from.side }), ...(to.side && { toSide: to.side }),
     route: choice(raw.route, path + ".route", routes),
-    ...readYarn(raw, path),
+    ...readLine(raw, path),
     ...readLabel(raw, path),
   };
 }
@@ -630,7 +679,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
         break;
       }
       case "label":
-        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined });
+        // Plain text replaces the structure too, as it replaces runs. Update label and blocks together to keep it.
+        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined, blocks: undefined });
         else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label, runs: undefined });
         break;
       case "updateNode":

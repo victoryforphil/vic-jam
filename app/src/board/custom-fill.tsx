@@ -1,6 +1,9 @@
-import { ColorPicker } from "../components/instrument/color-picker";
+import { ClearPopover } from "./clear-popover";
+import { InlineColorPicker } from "./live-controls";
 import "./custom-fill.css";
 
+// The multicolor swatch beside the presets. The picker applies as you use it: a drag or typed hex
+// previews on the shape, and releasing or pressing Enter writes one undo step. There is no Apply.
 export function CustomFill({ label = "Custom fill", fill, custom, apply, preview }: {
   label?: string;
   fill?: string;
@@ -10,20 +13,11 @@ export function CustomFill({ label = "Custom fill", fill, custom, apply, preview
 }) {
   const current = fill && /^#[a-f0-9]{6}$/i.test(fill) ? fill.toLowerCase() : "#ffffff";
   return (
-    <div className="custom-fill" data-custom={custom || undefined}
-      title={label + " · " + current.toUpperCase()}
-      onClickCapture={event => {
-        // Place the desktop dialog opposite the shape so its preview stays visible.
-        const wrapper = event.currentTarget;
-        if (wrapper.querySelector("dialog[open]")) return;
-        const bounds = (wrapper.parentElement ?? wrapper).getBoundingClientRect();
-        wrapper.dataset.side = bounds.left + bounds.width / 2 < innerWidth / 2 ? "right" : "left";
-      }}
-      onKeyDown={event => {
-        if (event.currentTarget.querySelector("dialog[open]")) event.stopPropagation();
-      }}
-    >
-      <ColorPicker label={label} value={current} onPreview={preview} onChange={apply} />
+    <div className="custom-fill" data-custom={custom || undefined} title={label + " · " + current.toUpperCase()}>
+      <ClearPopover label={label} onClose={() => preview(undefined)}
+        icon={<span className="iu-color-chip" style={{ backgroundColor: current }} />}>
+        <InlineColorPicker label={label} value={current} onPreview={preview} onCommit={apply} />
+      </ClearPopover>
     </div>
   );
 }

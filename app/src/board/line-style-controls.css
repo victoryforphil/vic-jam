@@ -1,0 +1,13 @@
+/* One compact row under the connector's actions. It wraps rather than overflow a narrow pane. */
+.jam .edge-menu .line-style {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; flex-basis:100%; max-width:100%;
+  gap:6px 10px; padding:4px 2px 0; border-top:1px solid var(--jam-divider);
+}
+.line-style-colors, .line-style-strokes { display:flex; align-items:center; gap:7px }
+.line-style-strokes { gap:1px; padding-inline:8px; border-inline:1px solid var(--jam-divider) }
+.line-style .line-auto { min-width:0; height:23px; padding:0 8px; font-size:12px }
+.jam .line-style :is(.color-swatch) { width:21px; height:21px; min-width:0; flex:none; padding:2px; border-radius:50% }
+.line-style .iu-button[data-icon-only] { width:30px; min-width:0; padding:0 }
+.jam .line-style .iu-field.line-style-field { display:inline-flex; flex:none; flex-direction:row; align-items:center; gap:5px; width:auto; margin:0 }
+.line-style .line-style-field .iu-field-label { font-size:11px; margin:0; color:var(--iu-text-3) }
+.line-style .line-style-field .iu-input { width:82px; min-width:0 }
