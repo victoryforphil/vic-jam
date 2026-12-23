@@ -24,6 +24,8 @@ export interface CodeEditorProps {
   source: string;
   language: CodeLanguage;
   readOnly: boolean;
+  /** Columns per indent level and per tab character, from this device's settings. */
+  indent: number;
   active: boolean;
   /** The pointer position that started editing, if a pointer did. */
   entry: RefObject<Point | undefined>;
@@ -43,12 +45,13 @@ type Session = { state: { doc: string }; top: number; left: number };
 const sessions = new Map<string, Session>();
 
 export default function CodeEditor(props: CodeEditorProps) {
-  const { sessionKey, name, source, language, readOnly, active, entry } = props;
+  const { sessionKey, name, source, language, readOnly, active, indent, entry } = props;
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView>(null);
   const scroll = useRef({ top: 0, left: 0 });
   const mode = useRef(new Compartment());
   const grammar = useRef(new Compartment());
+  const spacing = useRef(new Compartment());
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; });
 
@@ -68,12 +71,15 @@ export default function CodeEditor(props: CodeEditorProps) {
     ];
   }
 
+  function indenting(doc: string) {
+    const { indent } = latest.current;
+    return [indentUnit.of(indentation(doc, indent)), EditorState.tabSize.of(indent)];
+  }
+
   function createState(doc: string, saved?: Session["state"]) {
-    const { language } = latest.current;
     const extensions = [
       EditorState.lineSeparator.of(lineSeparator(doc)),
-      indentUnit.of(indentation(doc, language)),
-      EditorState.tabSize.of(4),
+      spacing.current.of(indenting(doc)),
       EditorState.allowMultipleSelections.of(true),
       lineNumbers(), foldGutter(), highlightSpecialChars(), history(), drawSelection(), dropCursor(),
       indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches(), search({ top: true }),
@@ -157,6 +163,13 @@ export default function CodeEditor(props: CodeEditorProps) {
   }, [source]);
 
   useLayoutEffect(() => highlight(), [language]);
+
+  // Text, caret, undo history and scroll all stay as they are.
+  useLayoutEffect(() => {
+    const view = editor.current!;
+    view.dispatch({ effects: spacing.current.reconfigure(indenting(view.state.sliceDoc())) });
+    adoptBlockedStyles();
+  }, [indent]);
 
   useLayoutEffect(() => {
     const view = editor.current!;

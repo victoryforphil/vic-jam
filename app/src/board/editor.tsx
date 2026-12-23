@@ -1401,9 +1401,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
       add("File", web ? "My documents…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
       if (hosted) add("File", "Open My documents on the web", hosted.open, { keywords: "cloud hosted library browser signed in online", icon: <ExternalLink /> });
-      add("File", "About this build", () => settings.current?.open("build"), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
+      add("File", "About this build", () => settings.current?.open("about"), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
       add("File", "Copy build info", () => {
-        void copyBuild().then(ok => { if (!ok) doc.setError("Couldn’t copy. Open Settings → About this build and select the line."); });
+        void copyBuild().then(ok => { if (!ok) doc.setError("Couldn’t copy. Open Settings → About and select the line."); });
       }, { keywords: "version revision git sha commit date time updated pushed clipboard" });
       for (const choice of recent) {
         if (choice.kind !== "recovery" && choice.removed) continue;
@@ -1432,6 +1432,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Share…", () => setShare({ sectionId: active?.type === "section" ? active.id : undefined }),
         { keywords: "review link publish invite", icon: <Share2 /> });
       add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
+      add("File", "Snapping settings…", () => settings.current?.open("canvas"), { keywords: "preferences options canvas magnet align yarn" });
+      add("File", "Code editor settings…", () => settings.current?.open("code"), { keywords: "preferences options indent tab width spaces" });
 
       add("Edit", "Undo", () => history(), { disabled: !doc.canUndo, shortcut: [mac ? "⌘ Z" : "Ctrl Z"], icon: <Undo2 /> });
       add("Edit", "Redo", () => history(true), { disabled: !doc.canRedo, shortcut: [mac ? "⌘ ⇧ Z" : "Ctrl Shift Z"], icon: <Redo2 /> });
@@ -2574,7 +2576,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <BoardSettings controls={settings} compact={compact} board={board} appearance={appearance}
             onRename={(title) => commit({ type: "title", title })} />
           {compact && (
-            <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open("build")}
+            <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open("about")}
               title="See the build revision and time, or copy them."
               aria-label={`About this build: ${build ? shortSha(build) ?? "time only" : "unknown"}`}>
               <Info /> <span>About this build</span><span className="menu-build" aria-hidden="true">{shortSha(build) ?? "unknown"}</span>
@@ -2816,7 +2818,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </Button>
         <ToolbarSeparator />
         <ToolbarPopover label="Snapping" side="above" anchor="toolbar" icon={<Magnet />} initialFocus={snapSwitch}>
-          <div className="snap-options"><SnapSwitches first={snapSwitch} /></div>
+          <div className="snap-options">
+            <SnapSwitches first={snapSwitch} />
+            <Button variant="ghost" aria-haspopup="dialog" onClick={event => {
+              // Close first, so focus returns to the magnet after Settings.
+              event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+              settings.current?.open("canvas");
+            }}>Snapping settings…</Button>
+          </div>
         </ToolbarPopover>
       </Toolbar>
       <DrawingToolbar compact={compact} tool={tool} choose={switchTool} appearance={appearance.resolved}

@@ -1,7 +1,7 @@
-.board-settings .build-section dl { grid-template-columns:repeat(3, minmax(0, 1fr)); margin-top:0 }
+.board-settings .build-section dl { grid-template-columns:minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, .7fr); margin-top:12px }
 .board-settings .build-section dd { overflow-wrap:anywhere }
 .board-settings .build-section dd time { cursor:help }
-.board-settings .build-section p { margin:8px 0 0 }
+.board-settings .build-section p { margin:8px 0 0; color:var(--iu-text-2); font-size:13px; line-height:1.5 }
 .build-copy { display:flex; align-items:center; gap:8px; margin-top:14px }
 .build-line {
   flex:1; min-width:0; padding:7px 9px; font:12px/1.4 var(--iu-font-data); color:var(--iu-text-1);
@@ -9,14 +9,12 @@
   overflow-wrap:anywhere; user-select:all;
 }
 .board-settings .build-section p.build-status { min-height:1.4em; margin-top:6px }
-.board-settings .build-line:focus-visible { outline:2px solid #9ad5ff; outline-offset:1px }
-.board-settings .build-section h4 { margin:8px 0 6px; font-size:13px; font-weight:600 }
+.board-settings .build-line:focus-visible { outline:2px solid var(--jam-focus); outline-offset:1px }
+.board-settings .build-section h4 { margin:10px 0 6px; font-size:15px; font-weight:600 }
 .board-settings .build-changes {
-  max-height:148px; overflow-y:auto; overscroll-behavior:contain; margin:0; padding:6px 10px 6px 34px;
-  border:1px solid var(--iu-line-control); border-radius:6px; font-size:12px; line-height:1.45;
+  margin:0; padding:0 0 0 26px; font-size:13px; line-height:1.45;
 }
-.board-settings .build-changes li { padding:2px 0; overflow-wrap:anywhere }
+.board-settings .build-changes li { padding:3px 0; overflow-wrap:anywhere }
 .board-settings .build-changes li::marker { color:var(--iu-text-2); font-family:var(--iu-font-data) }
-.board-settings .build-changes:focus-visible { outline:2px solid #9ad5ff; outline-offset:1px }
 @media(max-width:480px) { .build-copy { flex-direction:column; align-items:stretch } }
 .jam .file-actions .menu-build { margin-left:auto; color:var(--iu-text-2); font:12px var(--iu-font-data) }
