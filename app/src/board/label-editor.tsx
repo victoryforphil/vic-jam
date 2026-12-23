@@ -5,6 +5,7 @@ import { redo, undo } from "prosemirror-history";
 import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { BlockToolbar, blockShortcut, type BlockChange } from "./block-toolbar";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
+import { useSelectionTools } from "./use-fill-position";
 import { docBounds, finishLabel, formatSelection, selectionStyles, startLabel } from "./label-state";
 import type { Label } from "./model";
 import { runFontSize, type Format } from "./runs";
@@ -43,6 +44,8 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
   const [state, setState] = useState(initial);
   const [link, setLink] = useState(false);
   const [surface, setSurface] = useState<Element | null>(null);
+  // The portaled toolbars mount and resize without rendering the editor above.
+  useSelectionTools(() => host.current?.closest<HTMLElement>(".jam"));
   const styles = selectionStyles(state);
   const canLink = !state.selection.empty || !!styles[0].href;
   const kind = multiline ? selectionKind(state) : undefined;

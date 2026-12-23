@@ -103,7 +103,7 @@ import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
 import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
-import { useFillPosition } from "./use-fill-position";
+import { useSelectionTools } from "./use-fill-position";
 import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
 import { draftText, textEdits } from "./text-box";
 import { LabelEditor } from "./label-editor";
@@ -2086,7 +2086,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
   const grid = 20 * cam.zoom * Math.pow(2, Math.max(0, Math.ceil(Math.log2(0.6 / cam.zoom))));
-  const fillPosition = useFillPosition(canvas);
+  useSelectionTools(() => canvas.current?.parentElement);
   const edgeShown = edge && paths.find(item => item.link.id === edge.id);
   const toScreen = (p: Point) => ({ x: cam.x + p.x * cam.zoom, y: cam.y + p.y * cam.zoom });
   const connectorBar = useConnectorBar(canvas, edge?.id, edgeShown && {
@@ -2661,7 +2661,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       )}
       {!review && active && !active.assetId && (!editing || active.type === "table" && editing === active.id) && (!drag || active.type === "link") && !picker && (
         <div className={active.type === "link" ? "surface link-actions" : "surface colors"}
-          ref={fillPosition} style={{ display: drag ? "none" : undefined }}>
+          style={{ display: drag ? "none" : undefined }}>
           {active.type === "link" ? active.notion ? (
             <NotionCardActions key={active.id} node={active} cloud={cloud && board.id} remove={remove} onError={doc.setError}
               apply={notion => commit({ type: "updateNode", id: active.id, patch: { notion } })} />
@@ -2732,7 +2732,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </Toolbar>
       )}
       {active?.assetId && !drag && !picker && (
-        <div className="surface image-actions" ref={fillPosition} onClick={event => {
+        <div className="surface image-actions" onClick={event => {
           // Keep F, undo and Delete working after a pointer click. Keyboard users stay on the button.
           if (event.detail) canvas.current?.focus({ preventScroll: true });
         }}>
