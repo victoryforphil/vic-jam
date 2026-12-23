@@ -2361,14 +2361,25 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
         onDoubleClick={(e) => {
-          // A viewer's press pans from the canvas, which also receives the double click. Look under the pointer.
-          const panel = review && document.elementFromPoint(e.clientX, e.clientY)?.closest(".shape.code, .shape.table");
-          if (panel) {
-            codeEntry.current = point(e);
-            edit(panel.getAttribute("data-item")!);
+          if (!review && (space || e.shiftKey || didDrag.current || tool !== "select")) return;
+          // The first click can reveal a bend handle. Its pointer capture sends the second click to the canvas.
+          const hit = document.elementFromPoint(e.clientX, e.clientY);
+          if (review) {
+            const panel = hit?.closest(".shape.code, .shape.table");
+            if (panel) {
+              codeEntry.current = point(e);
+              edit(panel.getAttribute("data-item")!);
+            }
+            return;
           }
-          if (!review && !space && !e.shiftKey && !didDrag.current && e.target === canvas.current && tool === "select")
+          if (editableTarget(hit)) return;
+          const id = hit?.closest(".hit, .edge-label, .bend")?.closest("[data-item]")?.getAttribute("data-item");
+          if (id) {
+            select(id);
+            edit(id);
+          } else if (hit === e.currentTarget && e.target === e.currentTarget) {
             placeShape("box", local(point(e), cam));
+          }
         }}
       >
         <div
@@ -2440,13 +2451,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                     data-yarn={yarn}
                     d={path.d}
                     onPointerDown={e => begin(e, link)}
-                    onDoubleClick={e => {
-                      e.stopPropagation();
-                      if (!e.shiftKey && !space && !didDrag.current && tool === "select") {
-                        select(link.id);
-                        edit(link.id);
-                      }
-                    }}
                   />}
                 </g>
               );
@@ -2623,13 +2627,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   style={{ left: p.x, top: p.y, fontSize: editing === e.id ? undefined : e.fontSize }}
                   data-typeface={editing === e.id ? undefined : e.typeface}
                   onPointerDown={review ? undefined : event => begin(event, e)}
-                  onDoubleClick={review ? undefined : event => {
-                    event.stopPropagation();
-                    if (!event.shiftKey && !space && !didDrag.current && tool === "select") {
-                      select(e.id);
-                      edit(e.id);
-                    }
-                  }}
                 >
                   {label(e)}
                 </div>
@@ -2649,10 +2646,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               {bendHandle && (
                 <g className="bend" data-kind={bendHandle.kind} data-axis={bendHandle.axis} tabIndex={0} role="button"
                   aria-label={bendHandle.kind === "curve" ? "Bend connector" : "Slide connector segment"}
-                  aria-description="Drag, or use the arrow keys. Double-click or press Shift R to reset to automatic."
+                  aria-description="Drag or use the arrow keys to adjust. Press Shift R to reset to automatic."
                   onPointerDown={e => begin(e, undefined, { edge, bend: true })}
-                  onKeyDown={e => nudgeRoute(e, edge, bendHandle)}
-                  onDoubleClick={e => { e.stopPropagation(); resetRoute(); }}>
+                  onKeyDown={e => nudgeRoute(e, edge, bendHandle)}>
                   <circle cx={bendHandle.x} cy={bendHandle.y} r={14 / cam.zoom} className="bend-hit" />
                   <circle cx={bendHandle.x} cy={bendHandle.y} r={5 / cam.zoom} className="bend-dot" />
                 </g>
