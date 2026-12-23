@@ -29,6 +29,7 @@ const tools: Tool[] = [
     inputSchema: batchSchema, annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false } },
 ];
 
+const deleted = "This board was deleted by its creator. Stop sending edits and ask the owner for a current board.";
 const unavailable = "Board service unavailable. Retry shortly with the same request ID for an uncertain commit.";
 const denied = "Board access denied. Check the configured board and grant; preview and commit require the owner and an active independent viewer grant.";
 const reviewLink = /#view=[A-Za-z0-9_-]{1,128}\.[a-f0-9]{64}(?:&at=[^\s#]*)?/g;
@@ -51,6 +52,7 @@ function createServer(room: DurableObjectStub<BoardRoom>, grant: string, review:
           }
           const result = await room.graph(grant, args.sectionId);
           if ("graph" in result) return success({ graph: result.graph });
+          if (result.status === 410) return toolError("BOARD_DELETED", deleted);
           return result.status === 404
             ? toolError("SECTION_NOT_FOUND", "Read the full graph and select a current section ID.")
             : toolError("BOARD_ACCESS_DENIED", denied);
@@ -67,6 +69,7 @@ function createServer(room: DurableObjectStub<BoardRoom>, grant: string, review:
           const result = await submitAgentBatch(room, grant, review, batch);
           if ("error" in result) {
             // Domain errors may include user-controlled IDs and property names. Never forward them.
+            if (result.status === 410) return toolError("BOARD_DELETED", deleted);
             if (result.status === 403) return toolError("BOARD_ACCESS_DENIED", denied);
             if (result.status === 409 && "revision" in result && result.revision !== undefined) {
               return toolError("STALE_REVISION", "Read the latest graph, reconcile changes and preview a new request.", result.revision);
@@ -110,6 +113,7 @@ export async function handleMcp(request: Request, env: Env & AuthSettings, url: 
     if (!safeBoardId.test(boardId)) return fail(400, "BOARD_ID_REQUIRED", "Configure one board ID in X-Vic-Jam-Board-ID.");
     const grant = await digest(token);
     const room = env.BOARDS.getByName(boardId);
+    if (await room.isDeleted()) return fail(410, "BOARD_DELETED", deleted);
     if (!(await room.canReadGraph(grant))) return fail(403, "BOARD_ACCESS_DENIED", denied);
     if (request.method !== "POST") {
       headers.set("Allow", "POST");

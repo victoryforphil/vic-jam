@@ -27,7 +27,8 @@ async function route(request: Request, env: Bindings) {
   const [, id, edit, action, asset] = match;
   const viewer = action === "/viewer";
   if (edit && (!webBoardId.test(id) || (action && !asset))) return { status: 404, error: "Unknown board route." };
-  if (!(asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
+  const deletion = !!edit && !action && request.method === "DELETE";
+  if (!deletion && !(asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
     return { status: 405, error: "Method not allowed." };
   }
   const token = edit ? undefined : bearerGrant(request);
@@ -35,6 +36,8 @@ async function route(request: Request, env: Bindings) {
   if (edit) {
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return { status: 403, error: "Origin denied." };
+    // A destructive request must come from this site's own page. A missing Origin is not enough.
+    if (deletion && origin !== url.origin) return { status: 403, error: "Origin denied." };
     const identity = await siteIdentity(request, env);
     if (!identity) return { status: 403, error: "Sign in to open this board." };
     access = { identity: await digest(identity) };
@@ -77,6 +80,14 @@ async function route(request: Request, env: Bindings) {
     }
     if (await imageId(bytes) !== asset) return { status: 400, error: "Image ID mismatch." };
     return room.putImage(access, asset, bytes);
+  }
+  if (deletion && typeof access !== "string") {
+    const result = await room.deleteBoard(access);
+    // The creator's own pointer goes with the drawing. Other people's rows turn into "Deleted" on their next refresh.
+    if (result.status === 200 || result.status === 410) {
+      try { await env.LIBRARIES?.getByName(access.identity).remove(id); } catch { /* The pointer is only a cache. */ }
+    }
+    return result;
   }
   if (request.method === "GET") return viewer && grant ? room.view(grant) : room.read(access);
   if (request.method === "DELETE" && grant) return room.setViewer(grant, null);

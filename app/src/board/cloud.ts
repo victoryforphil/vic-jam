@@ -39,7 +39,10 @@ export function boardService(
     throw new Error("Board service requires an HTTPS or local development origin.");
   }
 
-  async function send(method: string, id: string, token: string | undefined, data?: object, path = "") {
+  // A caller's signal (a card scrolled out of view) joins the usual 15 second limit.
+  const limited = (signal?: AbortSignal) => signal ? AbortSignal.any([AbortSignal.timeout(15_000), signal]) : AbortSignal.timeout(15_000);
+
+  async function send(method: string, id: string, token: string | undefined, data?: object, path = "", signal?: AbortSignal) {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Unsupported cloud board ID.");
     const route = "/api/boards/" + id + path;
     const body = data instanceof Blob ? data : JSON.stringify(data);
@@ -53,22 +56,22 @@ export function boardService(
       if (data) headers.set("Content-Type", data instanceof Blob ? "image/png" : "application/json");
       return await fetch(origin + route, {
         method, headers, body,
-        signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store",
+        signal: limited(signal), redirect: "error", cache: "no-store",
       });
     } catch {
       throw new BoardServiceError(0, "Board service unreachable. Keep your local copy and retry.");
     }
   }
 
-  async function image(id: string, token: string | undefined, asset: string, blob?: Blob, path = "") {
+  async function image(id: string, token: string | undefined, asset: string, blob?: Blob, path = "", signal?: AbortSignal) {
     if (!/^[a-f0-9]{64}$/.test(asset)) throw new Error("Invalid image ID.");
-    const response = await send(blob ? "PUT" : "GET", id, token, blob, path + "/images/" + asset);
+    const response = await send(blob ? "PUT" : "GET", id, token, blob, path + "/images/" + asset, signal);
     if (!response.ok) throw new BoardServiceError(response.status, "Image unavailable.");
     return response;
   }
 
-  async function request(method: string, id: string, token: string | undefined, data?: object, path = ""): Promise<Board> {
-    const response = await send(method, id, token, data, path);
+  async function request(method: string, id: string, token: string | undefined, data?: object, path = "", signal?: AbortSignal): Promise<Board> {
+    const response = await send(method, id, token, data, path, signal);
     let result;
     try {
       result = await response.json();
@@ -87,11 +90,21 @@ export function boardService(
     origin,
     edit: {
       create: (id: string, title: string) => request("POST", id, undefined, { board: createBoard(title, id) }, "/edit"),
-      read: (id: string) => request("GET", id, undefined, undefined, "/edit"),
+      read: (id: string, signal?: AbortSignal) => request("GET", id, undefined, undefined, "/edit", signal),
       save: (board: Board, baseRevision: number, requestId: string) =>
         request("PUT", board.id, undefined, { board: validateBoard(board), baseRevision, requestId }, "/edit"),
       uploadImage: (id: string, asset: string, blob: Blob) => image(id, undefined, asset, blob, "/edit"),
-      readImage: async (id: string, asset: string) => (await image(id, undefined, asset, undefined, "/edit")).blob(),
+      readImage: async (id: string, asset: string, signal?: AbortSignal) =>
+        (await image(id, undefined, asset, undefined, "/edit", signal)).blob(),
+      // Permanent. The Worker deletes only for the verified creator. 410 means it was already deleted, which is the
+      // outcome the caller wanted, so a retry after a lost response succeeds.
+      async delete(id: string) {
+        const response = await send("DELETE", id, undefined, undefined, "/edit");
+        if (response.ok || response.status === 410) return;
+        let message = "Couldn’t delete this drawing. Nothing was changed.";
+        try { message = (await response.json()).error ?? message; } catch { /* Keep the generic message. */ }
+        throw new BoardServiceError(response.status, message);
+      },
     },
     uploadImage: (id: string, token: string, asset: string, blob: Blob) => image(id, token, asset, blob),
     readImage: async (id: string, token: string, asset: string) => (await image(id, token, asset)).blob(),

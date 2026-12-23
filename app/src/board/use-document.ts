@@ -105,6 +105,11 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   function replace(next: Board) {
     if (review) return;
+    // A deleted cloud drawing is read-only. Nothing more is saved, and the user keeps what they have to export.
+    if (cloud?.snapshot().status === "Deleted") {
+      setError("This drawing was deleted, so changes can’t be saved. Save a JSON copy or keep it as a local draft.");
+      return;
+    }
     current.current = next;
     if (cloud) cloud.stage(next);
     else setBoard(next);

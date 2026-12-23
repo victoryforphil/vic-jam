@@ -7,7 +7,7 @@ import "./local-drafts.css";
 
 export type RecentBoard = (Draft & { kind: "local" }) |
   { kind: "cloud"; id: string; title: string; removed?: boolean };
-export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string };
+export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string; deleted?: boolean };
 export type DraftControls = { show: (remove?: RecentBoard) => void };
 
 export function boardChoiceKey(choice: BoardChoice) {

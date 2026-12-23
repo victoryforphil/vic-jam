@@ -3,9 +3,10 @@ import { imageIds, type Board } from "./model.ts";
 import type { Journal } from "./web-board-store.ts";
 
 type Service = ReturnType<typeof boardService>["edit"];
-type Status = "Pending" | "Saving…" | "Saved to cloud" | "Offline" | "Sync error" | "Conflict";
+type Status = "Pending" | "Saving…" | "Saved to cloud" | "Offline" | "Sync error" | "Conflict" | "Deleted";
 type Snapshot = { board: Board; status: Status; message?: string; unsafe?: boolean };
 const SAVE_DELAY = 650;
+export const deletedMessage = "This drawing was deleted by its creator, so it can’t be saved or reopened. Edits that hadn’t saved stay in a recovery copy on this device. Save a JSON copy to keep them.";
 
 export function cloudSync(options: {
   board: Board;
@@ -14,6 +15,8 @@ export function cloudSync(options: {
   service: Service;
   loadImage: (id: string) => Promise<Blob>;
   online: () => boolean;
+  /** The Worker said this board was deleted. Called once, so the profile can forget it. */
+  onDeleted?: (id: string) => void;
 }) {
   const { service, persist, loadImage, online } = options;
   let pending = options.journal;
@@ -25,6 +28,8 @@ export function cloudSync(options: {
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active = false, saving = false, generation = 0, retries = 0;
+  // Terminal. A deleted board is never created, saved or retried again, however the request arrives.
+  let deleted = false;
 
   function show(status: Status, message?: string, unsafe?: boolean) {
     state = { ...state, status, message, unsafe };
@@ -43,7 +48,18 @@ export function cloudSync(options: {
 
   function schedule(delay: number) {
     clearTimeout(timer);
-    if (active && !saving && pending && !pending.conflict) timer = setTimeout(() => void sync(), delay);
+    if (active && !deleted && !saving && pending && !pending.conflict) timer = setTimeout(() => void sync(), delay);
+  }
+
+  // Unsynced edits stay in the journal (a labelled recovery draft); nothing more is sent.
+  function gone() {
+    if (!deleted) {
+      deleted = true;
+      options.onDeleted?.(id);
+    }
+    clearTimeout(timer);
+    store();
+    show("Deleted", deletedMessage);
   }
 
   function conflict() {
@@ -67,6 +83,7 @@ export function cloudSync(options: {
 
   async function sync() {
     clearTimeout(timer);
+    if (deleted) return show("Deleted", deletedMessage);
     if (!active || saving || pending?.conflict) return;
     if (pending?.baseRevision === null) pending.createTitle ??= pending.board.title;
     if (!store()) return;
@@ -102,7 +119,8 @@ export function cloudSync(options: {
       retries = 0;
     } catch (error) {
       if (turn !== generation) return;
-      if (!online()) show("Offline", "Edits are kept on this device and will sync when you reconnect.");
+      if (error instanceof BoardServiceError && error.status === 410) gone();
+      else if (!online()) show("Offline", "Edits are kept on this device and will sync when you reconnect.");
       else if (error instanceof BoardServiceError && error.status === 409) conflict();
       else {
         show("Sync error", "Edits are kept on this device. Check your connection or site access and retry.");
@@ -122,6 +140,7 @@ export function cloudSync(options: {
     state = { ...state, board };
     pending = { ...pending, baseRevision, board };
     if (!store()) return;
+    if (deleted) return show("Deleted", deletedMessage);
     if (pending.conflict) return conflict();
     if (!online()) show("Offline", "Edits are kept on this device and will sync when you reconnect.");
     else if (!saving && state.status !== "Sync error") show("Pending");

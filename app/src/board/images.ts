@@ -23,6 +23,23 @@ export function localImage(id: string, blob?: Blob): Promise<Blob> {
   });
 }
 
+// Only for an image no draft, previous copy or recovery journal references. See deleteDraft.
+export function removeLocalImage(id: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("vic-jam:images", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("images");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("images", "readwrite");
+      tx.objectStore("images").delete(id);
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve();
+      db.close();
+    };
+  });
+}
+
 function checkJpeg(bytes: ArrayBuffer) {
   const view = new DataView(bytes);
   const invalid = new Error("Invalid JPEG image.");

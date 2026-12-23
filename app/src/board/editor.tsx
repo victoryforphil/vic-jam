@@ -2337,15 +2337,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
           close={closeShare} save={doc.save} />)}
       {cloud && doc.sync?.message && (
-        <section className="surface cloud-warning" aria-label="Cloud save recovery">
+        <section className="surface cloud-warning" aria-label={doc.sync.status === "Deleted" ? "Drawing deleted" : "Cloud save recovery"}
+          role={doc.sync.status === "Deleted" ? "alert" : undefined}>
+          {doc.sync.status === "Deleted" && <strong>This drawing was deleted</strong>}
           <p>{doc.sync.message}</p>
           <div className="share-actions">
-            {doc.sync.status === "Conflict" ?
-              <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
-              <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
-            <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
-              {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
-            </Button>
+            {doc.sync.status === "Deleted" ? <Button variant="primary" onClick={doc.save}>Save JSON copy</Button> :
+              doc.sync.status === "Conflict" ?
+                <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
+                <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
+            {doc.sync.status === "Deleted" ? <Button variant="ghost" onClick={keepLocal}>Keep as local draft</Button> :
+              <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
+                {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
+              </Button>}
           </div>
         </section>
       )}

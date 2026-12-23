@@ -47,7 +47,7 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
       const store = webBoardStore();
       return [
         ...store.recents().map(row => ({ ...row, kind: "cloud" as const })),
-        ...store.recoveries().map(({ key, board }) => ({ key, id: board.id, title: board.title, kind: "recovery" as const })),
+        ...store.recoveries().map(({ key, board, deleted }) => ({ key, id: board.id, title: board.title, kind: "recovery" as const, deleted })),
         ...drafts.map(row => ({ ...row, kind: "local" as const })),
       ];
     },
@@ -71,6 +71,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
   const [key] = useState(() => journalKey ?? crypto.randomUUID());
   const [sync, setSync] = useState<CloudSync>();
   const [error, setError] = useState(id ? "" : "This board address is invalid.");
+  const [deleted, setDeleted] = useState(false);
   const web = webNavigation(navigate, id, key);
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
         store.remember(board, explicitOpen ? "explicit" : "resume");
         setSync(() => cloudSync({ board, journal: entry, service, loadImage: localImage, online: () => navigator.onLine,
+          onDeleted: gone => store.markDeleted(gone),
           persist(next) {
             outbox.write(next);
             if (next) store.remember(next.board);
@@ -103,6 +105,12 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         }));
       } catch (reason) {
         if (!active) return;
+        if (reason instanceof BoardServiceError && reason.status === 410) {
+          // A distinct page, not "doesn't exist", and the profile stops offering it.
+          try { webBoardStore().markDeleted(id); } catch { /* Recents are optional. */ }
+          setDeleted(true);
+          return;
+        }
         setError(reason instanceof BoardServiceError && [401, 403, 404].includes(reason.status)
           ? "This board doesn’t exist or you don’t have editing access."
           : "Couldn’t open this board. Check your connection and site access, then try again.");
@@ -115,8 +123,12 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
   if (sync) return <><Editor compact cloud={sync} web={web} /><RegistrationNotice floating /></>;
   return <main className="jam">
     <section className="surface review-message" role="status">
-      <strong>{error ? "Board unavailable" : "Opening cloud board…"}</strong>
-      {error && <>
+      <strong>{deleted ? "This drawing was deleted" : error ? "Board unavailable" : "Opening cloud board…"}</strong>
+      {deleted && <>
+        <p>Its creator deleted it, for everyone. The link no longer opens it and it can’t be restored. Any copy you saved as JSON is unaffected.</p>
+        <Button variant="primary" onClick={web.local}>Go to local drafts</Button>
+      </>}
+      {error && !deleted && <>
         <p>{error}</p>
         {id && <Button variant="primary" onClick={() => location.reload()}>Try again</Button>}
         <Button variant="ghost" onClick={web.local}>Return to local drafts</Button>

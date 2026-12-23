@@ -5,6 +5,9 @@ import { isRecentRemoved, setRecentRemoved } from "./recent-visibility.ts";
 const RECENTS = "vic-jam:web-recents";
 const LAST = "vic-jam:web-last";
 const OUTBOX = "vic-jam:web-outbox:";
+// Cloud drawings this profile has learned were deleted. Only IDs, capped; no titles or documents.
+const DELETED = "vic-jam:web-deleted";
+const deletedLimit = 200;
 
 export type Journal = {
   board: Board;
@@ -26,10 +29,35 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
     return Array.isArray(rows) ? rows.filter(row => webBoardId.test(row?.id) && typeof row?.title === "string") : [];
   }
 
+  function deletedIds(): string[] {
+    try {
+      const ids: unknown = JSON.parse(storage.getItem(DELETED) ?? "[]");
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  const isDeleted = (id: string) => deletedIds().includes(id);
+
+  // A deleted drawing leaves Recents and the resume marker for good, so nothing reopens or re-adds it.
+  function markDeleted(id: string) {
+    try {
+      const ids = deletedIds().filter(item => item !== id);
+      storage.setItem(DELETED, JSON.stringify([...ids, id].slice(-deletedLimit)));
+      storage.setItem(RECENTS, JSON.stringify(entries().filter(row => row.id !== id)));
+      if (storage.getItem(LAST) === id) storage.removeItem(LAST);
+      setRecentRemoved(storage, "cloud", id, false);
+    } catch {
+      // Recents are optional; the Worker already refuses the drawing.
+    }
+  }
+
   // Startup may resume a hidden board without restoring its Recent entry.
   function remember(board: Board, source: "explicit" | "resume" | "background" = "background") {
     try {
       const { id, title } = board;
+      if (isDeleted(id)) return;
       if (source !== "background") storage.setItem(LAST, id);
       const hidden = removed(id);
       if (hidden && source !== "explicit") return;
@@ -96,14 +124,14 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
   }
 
   function recoveries() {
-    const rows: { key: string; board: Board }[] = [];
+    const rows: { key: string; board: Board; deleted: boolean }[] = [];
     for (let i = 0; i < storage.length; i++) {
       const name = storage.key(i);
       if (!name?.startsWith(OUTBOX)) continue;
       const key = name.slice(OUTBOX.length);
       try {
         const entry = journal(key).read();
-        if (entry) rows.push({ key, board: entry.board });
+        if (entry) rows.push({ key, board: entry.board, deleted: isDeleted(entry.board.id) });
       } catch {
         // Leave malformed recovery bytes in storage; don't open them as documents.
       }
@@ -116,6 +144,6 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(storage, "cloud", id, removed),
     // Forgets this browser's cloud pointers only. Boards, journals and the last-open marker are untouched.
     clearRecents: () => storage.setItem(RECENTS, "[]"),
-    remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST),
+    remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST), markDeleted, isDeleted,
   };
 }

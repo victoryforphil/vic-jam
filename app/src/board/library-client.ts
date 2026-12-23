@@ -1,7 +1,7 @@
 import type { LibraryPage, LibrarySort } from "./library-model.ts";
 
 // signin: no verified session (403, a redirect or an HTML page). offline: the network or Worker can't be reached.
-export type LibraryErrorKind = "signin" | "offline" | "missing" | "conflict" | "full" | "invalid" | "server";
+export type LibraryErrorKind = "signin" | "offline" | "missing" | "deleted" | "conflict" | "full" | "invalid" | "server";
 
 export class LibraryError extends Error {
   readonly kind: LibraryErrorKind;
@@ -18,8 +18,8 @@ export class LibraryError extends Error {
 }
 
 export type RefreshRow =
-  | { id: string; state: "ok"; title: string; revision: number; editedAt: number | null }
-  | { id: string; state: "unavailable" | "stale" | "unlisted" };
+  | { id: string; state: "ok"; title: string; revision: number; editedAt: number | null; canDelete?: boolean }
+  | { id: string; state: "unavailable" | "stale" | "unlisted" | "deleted" };
 export type ImportCounts = { added: number; present: number; removed: number; skipped: number; full: number };
 export type AddOutcome = "added" | "restored" | "present";
 
@@ -52,7 +52,7 @@ export function libraryService(origin: string = location.origin, fetcher: typeof
     }
     if (response.ok) return data;
     const message = typeof data.error === "string" ? data.error : "My documents couldn’t complete that.";
-    const kind = response.status === 404 ? "missing" : response.status === 409 ? (data.outcome === "full" ? "full" : "conflict")
+    const kind = response.status === 404 ? "missing" : response.status === 410 ? "deleted" : response.status === 409 ? (data.outcome === "full" ? "full" : "conflict")
       : response.status >= 500 ? "server" : "invalid";
     throw new LibraryError(kind, response.status, message, { revision: data.revision, title: data.title });
   }
@@ -62,7 +62,7 @@ export function libraryService(origin: string = location.origin, fetcher: typeof
     list: (options: { sort: LibrarySort; query: string; offset: number }): Promise<LibraryPage> => send("GET",
       "?" + new URLSearchParams({ sort: options.sort, q: options.query, offset: String(options.offset) })),
     // An explicit open, create or add-by-link. Only the user's own action may call this.
-    open: (boardId: string): Promise<{ outcome: AddOutcome; entry: { id: string; title: string; revision: number; editedAt: number | null } }> =>
+    open: (boardId: string): Promise<{ outcome: AddOutcome; entry: { id: string; title: string; revision: number; editedAt: number | null; canDelete?: boolean } }> =>
       send("POST", "/entries", { id: boardId }),
     refresh: async (ids: string[]): Promise<RefreshRow[]> => (await send("POST", "/refresh", { ids })).rows,
     remove: async (boardId: string) => { await send("DELETE", `/entries/${id(boardId)}`); },

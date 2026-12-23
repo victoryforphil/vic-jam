@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { checkBoardFileSize, parseBoardText, serializeBoardText } from "./portable-file.ts";
-import { omitSectionNotes, validateBoard } from "./model.ts";
+import { imageIds, omitSectionNotes, validateBoard, type Board } from "./model.ts";
 import { isRecentRemoved, setRecentRemoved, type RecentStorage } from "./recent-visibility.ts";
 
 type Document = { id: string; revision: number; title: string; formatVersion: number };
@@ -10,6 +10,10 @@ const DRAFTS = "vic-jam:drafts:v1";
 const LAST = "vic-jam:last-board";
 const CURRENT = "vic-jam:board:";
 const PREVIOUS = "vic-jam:previous:";
+// IDs of local drafts the user deleted. A tab that never loaded a draft has no baseline to compare, so this is the
+// only thing that stops its autosave from quietly recreating one. Capped, and holds IDs only.
+const DELETED = "vic-jam:drafts-deleted:v1";
+const deletedLimit = 200;
 
 /** Another tab saved this board after we last read it. Neither copy may replace the other. */
 export class DraftConflict extends Error {
@@ -18,6 +22,22 @@ export class DraftConflict extends Error {
     this.name = "DraftConflict";
   }
 }
+
+/** The user deleted this draft, possibly in another tab. Saving it would bring it back. */
+export class DraftDeleted extends Error {
+  constructor() {
+    super("This draft was deleted, so these changes weren’t saved. Save a JSON copy if you want to keep them.");
+    this.name = "DraftDeleted";
+  }
+}
+
+export type DraftDeletion = {
+  /** Image IDs the live editor still shows, including edits not yet autosaved. */
+  keep?: Iterable<string>;
+  /** Boards held outside the drafts, such as unsynced cloud recovery copies. Anything unreadable blocks image cleanup. */
+  journals?: () => Board[];
+  removeImage?: (asset: string) => Promise<void>;
+};
 
 function pickFile(): Promise<File | null> {
   return new Promise(resolve => {
@@ -89,6 +109,15 @@ export function createBoardFiles<T extends Document>(
     return locks ? await locks.request(DRAFTS, action) : action();
   }
 
+  function deletedIds(store: StorageAccess): string[] {
+    try {
+      const ids: unknown = JSON.parse(store.getItem(DELETED) ?? "[]");
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
   function draftIds(store: StorageAccess) {
     const index = store.getItem(DRAFTS);
     if (index !== null) {
@@ -142,6 +171,7 @@ export function createBoardFiles<T extends Document>(
 
     await locked(() => {
       const store = local();
+      if (deletedIds(store).includes(id)) throw new DraftDeleted();
       const current = store.getItem(key);
       if (current !== raw) {
         if (current !== (seen.get(id) ?? null)) {
@@ -164,11 +194,58 @@ export function createBoardFiles<T extends Document>(
     });
   }
 
+  // Permanent. Everything runs under the draft lock, so a save in another tab either lands first and is deleted
+  // with the rest, or comes later and meets the marker. Recovery copies of cloud boards are never touched.
+  function deleteDraft(id: string, options: DraftDeletion = {}) {
+    return locked(async () => {
+      const store = local();
+      const ids = draftIds(store);
+      const own = new Set<string>();
+      let readable = true;
+      for (const prefix of [CURRENT, PREVIOUS]) {
+        const raw = store.getItem(prefix + id);
+        if (raw === null) continue;
+        try { for (const asset of imageIds(parse(raw) as unknown as Board)) own.add(asset); } catch { readable = false; }
+      }
+      // Marker first: whatever happens next, no stale save can recreate this ID.
+      store.setItem(DELETED, JSON.stringify([...deletedIds(store).filter(item => item !== id), id].slice(-deletedLimit)));
+      store.removeItem(CURRENT + id);
+      store.removeItem(PREVIOUS + id);
+      store.setItem(DRAFTS, JSON.stringify(ids.filter(item => item !== id)));
+      if (store.getItem(LAST) === id) store.removeItem(LAST);
+      setRecentRemoved(store, "local", id, false);
+      seen.delete(id);
+
+      // IndexedDB images are shared by content hash. Remove one only when nothing else can still show it.
+      let removed = 0;
+      if (!options.removeImage || !own.size || !readable) return { removed };
+      const used = new Set(options.keep);
+      try {
+        for (let i = 0; i < (store.length ?? 0); i++) {
+          const name = store.key?.(i);
+          const prefix = [CURRENT, PREVIOUS].find(value => name?.startsWith(value));
+          if (!name || !prefix) continue;
+          for (const asset of imageIds(parse(store.getItem(name)!) as unknown as Board)) used.add(asset);
+        }
+        for (const journal of options.journals?.() ?? []) for (const asset of imageIds(journal)) used.add(asset);
+      } catch {
+        return { removed }; // A copy we can't read might use the image. Keep every image.
+      }
+      for (const asset of own) {
+        if (used.has(asset)) continue;
+        try { await options.removeImage(asset); removed++; } catch { /* An unremoved image is only wasted space. */ }
+      }
+      return { removed };
+    });
+  }
+
   function importText(text: string) {
     const board = parse(text);
     try {
       const store = local();
-      if (store.getItem(CURRENT + board.id) === null && store.getItem(PREVIOUS + board.id) === null) {
+      // A deleted draft's ID stays reserved, so importing its old JSON file makes a new draft.
+      if (store.getItem(CURRENT + board.id) === null && store.getItem(PREVIOUS + board.id) === null &&
+          !deletedIds(store).includes(board.id)) {
         return board;
       }
     } catch (error) {
@@ -195,7 +272,9 @@ export function createBoardFiles<T extends Document>(
   return {
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
-    drafts, activate, save, open, pick, serialize,
+    drafts, activate, save, open, pick, serialize, deleteDraft,
+    /** Reads a draft for a preview without becoming the baseline this tab saves against. */
+    peek: (id: string) => snapshot(CURRENT, id)?.board ?? null,
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(local(), "local", id, removed),
     download: (board: T) => downloadFile(fileName(board.title, ".vicjam.json"), serialize(board)),
   };
