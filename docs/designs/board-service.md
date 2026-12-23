@@ -41,6 +41,24 @@ The same-origin edit API verifies the Access assertion on every `GET` and condit
 
 The web editor journals unsynced snapshots and the exact revision/request ID for an in-flight save in browser storage. Image bytes are cached separately in IndexedDB. It debounces network writes and uploads referenced images before committing the snapshot. Reload retries an unacknowledged request unchanged; a stale write keeps the draft without overwriting the cloud version. My documents (and its On this device group) keeps local drafts, cloud links and unsynced recovery copies distinct. Live merging ([#11](https://github.com/victoryforphil/vic-jam/issues/11)) and full offline sync ([#26](https://github.com/victoryforphil/vic-jam/issues/26)) are out of scope.
 
+### See who is here
+
+[Issue #240](https://github.com/victoryforphil/vic-jam/issues/240) shows every window that has a cloud board open and brings each saved revision to the others without a reload. It is a step toward live editing ([#11](https://github.com/victoryforphil/vic-jam/issues/11)), not a replacement for it: whole revisions still move, and edits are never merged.
+
+- **Route.** `POST /api/boards/:id/presence` uses the same verified identity as `/edit`. It needs an `Origin` equal to the site and a JSON body of at most 2 KiB. Private boards, viewer links and local drafts have no presence.
+- **Body.** `client` (a random UUID for this visit), `kind` (`web` or `desktop`), `name`, `visible`, `editing`, `cursor`, `trail` and optional `leave`. The Worker refuses unknown fields.
+- **Answer.** `{ revision, self, peers }`. It never contains the document, an account or an email address. `mine` is true if the verified identity is the same. The room makes that comparison and does not send the identity.
+- **Room memory.** `BoardRoom` keeps at most 32 windows for 30 seconds each, in memory only. Nothing is written to storage. A closed window says goodbye. A window that crashes disappears after 30 seconds.
+- **Pace.** The interval is 1 second with company, 4 seconds alone, 10 seconds after two quiet minutes alone and 20 seconds in the background. Beats stop offline. Failures wait up to 30 seconds and never block a save.
+
+`cloudSync` reads the document only if the room reports a newer revision and nothing here is unsaved. The new version then waits for a drag, an open label or a text field with the caret. When it appears, undo starts over, because an older snapshot can remove the other person's work. An edit made over a waiting version keeps its old base, so the room refuses that save. The recovery draft keeps the local edits.
+
+**Names.** `app/src/board/display-name.ts` holds the California place names, `cleanName()` and the `Attribution` type `{ name, mine }`. A name is untrusted display text of at most 40 characters. It gives no access and does not identify a person. Any feature that credits an author stores the verified digest on the Worker, answers with `attribute()` and never sends the digest.
+
+**Pointers.** Each beat carries the pointer and up to eight points of its path in board coordinates. The other window replays that path over the next second. Pointers are therefore smooth but one to two seconds behind. With reduced motion, they jump.
+
+Regular beats keep a room active while a board is open, which counts toward Durable Object duration.
+
 ### My documents
 
 [Issue #176](https://github.com/victoryforphil/vic-jam/issues/176) adds a per-person library of link boards so a fresh browser or machine finds its cloud boards without a copied URL. **File → My documents** lists **Cloud documents** and, separately, **On this device** (local drafts and unsynced recovery drafts). The decision record is in [Human Requests](../human-requests.md#my-documents-identity-decision-176).
@@ -93,9 +111,20 @@ A section link is the review link plus a target: `#view=<board>.<viewer token>&a
 
 ### Pair a desktop session
 
-The packaged app on macOS and Linux opens `https://jam.victoryfor.dev/desktop` via the system browser. Linux requires `xdg-open`. Use a browser that permits a user-initiated loopback popup and preserves its opener. Windows is not supported for pairing. The browser must already be eligible for the site's Cloudflare Access policy. Complete any identity or consent prompts yourself. The code from **Share → Sign in** identifies a random loopback port and a single-use secret. Never send it to a reviewer.
+The packaged app on macOS and Linux opens `https://jam.victoryfor.dev/desktop` via the system browser. Linux requires `xdg-open`. Use a browser that permits a user-initiated loopback popup and preserves its opener. Windows is not supported for pairing. The browser must already be eligible for the site's Cloudflare Access policy. Complete any identity or consent prompts yourself. The code from **Sign in**, in **My documents**, **Settings → Cloud** or **Share**, identifies a random loopback port and a single-use secret. Never send it to a reviewer.
 
-The browser checks `GET /api/desktop-session` at pairing and before each relayed request, using the same verified Access assertion required for creation. The popup talks to its exact opener and origin using `postMessage` and to the app over a same-origin loopback WebSocket. The app checks Host, Origin and the code, then stops listening. The relay explicitly allows board and [Notion](notion.md) operations; it is not a general browser proxy. Access cookies stay in the browser. Board grants and explicitly published content pass through the browser in memory. API redirects are errors. There is no remote WebView or added shell permission.
+The browser checks `GET /api/desktop-session` at pairing and before each relayed review-link or Notion request, using the same verified Access assertion required for creation. The popup talks to its exact opener and origin using `postMessage` and to the app over a same-origin loopback WebSocket. The app checks Host, Origin and the code, then stops listening. The relay explicitly allows board and [Notion](notion.md) operations; it is not a general browser proxy. Access cookies stay in the browser. Board grants and explicitly published content pass through the browser in memory. API redirects are errors. There is no remote WebView or added shell permission.
+
+[Issue #238](https://github.com/victoryforphil/vic-jam/issues/238) uses the same pairing for **My documents** and cloud drawings:
+
+- **Allowlist.** `app/src/board/desktop-request.ts` lists each method, path and body limit: the library, link board reads and saves, images and `POST /api/boards/:id/presence`. Permanent deletion and library import are not on the list. The desktop cannot send a header, an address or a grant with these routes.
+- **Account.** `GET /api/desktop-session` returns an opaque account ID in `X-Vic-Jam-Account`. The page keeps the ID from pairing and sends it with each cloud request. The Worker answers `401` before it runs a route if the browser is now another account. The header can only refuse a request. It never gives access.
+- **Concurrent requests.** Each relayed request has an ID, so a large image does not delay autosave or presence. At most 8 requests run at a time and 64 wait. A session ends after 45 seconds without an answer.
+- **Lost network or lost session.** A network failure returns status `0` and keeps the session. An Access redirect, a `401` or a page that is not JSON ends it. The editor keeps edits on this computer in both cases.
+- **Data on this computer.** Only unsynced edits and deletion notices go to disk, under the account ID. Titles, the library list and recents stay in memory. Sign-out removes cached cloud pictures unless a local draft or an unsynced edit uses them. Unsynced edits are not encrypted.
+- **Release order.** Deploy the site before you release the app, because this app needs request IDs from the new `/desktop` page. Older installed apps continue to work with the new page.
+
+After you build the app, `npm --prefix app run test:desktop` exercises the desktop UI with a synthetic native layer. `worker/test/desktop.test.ts` joins the desktop client, the paired page and a local Worker.
 
 Cancel or close Share while waiting to stop pairing. A failed attempt or two minutes ends pairing. **Sign out**, disconnecting the browser, quitting or one hour ends a connected session. An expired Access login stops the next request. Reconnect via Share and check the published revision before retrying a write: signing out interrupts local waiting but cannot undo a write the service already accepted. Signing out keeps local owner grants and drafts and does not sign out of the browser or revoke a link.
 

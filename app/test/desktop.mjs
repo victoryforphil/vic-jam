@@ -167,6 +167,31 @@ describe("My documents on the desktop", { concurrency: 4 }, () => {
     await page.getByRole("list", { name: "On this device" }).getByText("Changed here too").waitFor();
   });
 
+  test("the web and the desktop see each other, and a save on the web appears here", async t => {
+    const { page, desktop } = await launch(t);
+    await localEditor(page);
+    desktop.peers = [{ id: "w", kind: "web", name: "Bodie", mine: true, color: 1, visible: true, editing: false, cursor: null, trail: [] }];
+    await openFirst(page, desktop);
+    await page.getByRole("button", { name: "2 windows have this board open" }).click();
+    const people = page.getByRole("dialog", { name: "Who is here" });
+    await people.getByText("You · Desktop").waitFor();
+    await people.getByText("You · Web").waitFor();
+    await page.keyboard.press("Escape");
+    assert.ok(desktop.beats.length && desktop.beats.every(beat => beat.kind === "desktop"));
+
+    const saved = desktop.library.boards.get(boardId(1));
+    desktop.library.boards.set(boardId(1), { ...saved, title: "Saved on the web", revision: saved.revision + 1 });
+    await assertEventually(async () => await title(page).inputValue() === "Saved on the web");
+
+    // Nobody is claimed to be here without a connection, and beats stop with it.
+    desktop.drop();
+    await page.getByText(/You can keep drawing/).waitFor();
+    await page.locator(".presence").waitFor({ state: "detached" });
+    const beats = desktop.beats.length;
+    await page.waitForTimeout(1500);
+    assert.equal(desktop.beats.length, beats);
+  });
+
   test("signing out closes the drawing and leaves no cloud titles or pictures", async t => {
     const { page, desktop } = await launch(t);
     await openFirst(page, desktop);

@@ -178,3 +178,69 @@ test("a review link opens on its note, read-only, with the text beside an icon",
   await page.waitForFunction(() => document.querySelector('[data-item="doc"] .note-scroll').scrollTop > 0);
   assert.equal(await page.locator(".port, .resize-handle, .note-card [contenteditable]").count(), 0);
 });
+
+// Issue #247: loading a note is not an edit, so undo has nothing to take back.
+for (const [kind, first, second] of [
+  ["section", { type: "section", label: "Alpha" }, { type: "section", label: "Beta" }],
+  ["floating", { type: "note", label: "", view: "title" }, { type: "note", label: "", view: "title" }],
+]) test(`undo in ${kind} notes stops at the loaded text`, async t => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+  t.after(() => server.close());
+  const browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(server.resolvedUrls.local[0]);
+  const text = { first: "# Runbook\n\nRestart the relay.\n\n- [ ] Check the log", second: "# Other\n\nSecond text." };
+  const place = kind === "section" ? { y: 0, width: 340, height: 260 } : { y: 0, width: 240, height: 40 };
+  const saved = { formatVersion: 1, id: "undo-" + kind, title: "Synthetic undo", revision: 1, edges: [], nodes: [
+    { id: "first", x: 0, ...place, ...first, notes: text.first }, { id: "second", x: 420, ...place, ...second, notes: text.second }] };
+  const chooser = page.waitForEvent("filechooser");
+  await fileAction(page, "Open JSON");
+  await (await chooser).setFiles({ name: "undo.vicjam.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(saved)) });
+  const stored = id => page.evaluate(([board, node]) =>
+    JSON.parse(localStorage["vic-jam:board:" + board]).nodes.find(item => item.id === node).notes, [saved.id, id]);
+  const item = id => page.locator(`.shape[data-item="${id}"]`);
+  const blocks = page.locator(".notes-blocks [contenteditable=true]").first();
+  const undo = async times => {
+    for (let i = 0; i < times; i++) await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForTimeout(600); // Longer than the save delay for typed notes.
+  };
+  async function open(id, words) {
+    await page.locator(".canvas").focus();
+    await page.keyboard.press("Shift+Digit1"); // Opening the other note can pan this one out of view.
+    const box = await item(id).boundingBox();
+    await page.mouse.click(box.x + 14, box.y + 12);
+    await page.keyboard.press("n");
+    await blocks.getByText(words).waitFor();
+    await blocks.getByText(words).click();
+  }
+
+  await open("first", "Restart the relay.");
+  await undo(3);
+  assert.equal(await stored("first"), text.first);
+  await page.keyboard.type("extra");
+  await page.waitForTimeout(600);
+  assert.match(await stored("first"), /extra/);
+  await undo(6);
+  assert.match(await stored("first"), /Runbook[^]*Restart the relay\.\n[^]*Check the log/);
+  assert.doesNotMatch(await stored("first"), /extra/);
+
+  // Text written as Markdown is the new starting point after the switch back.
+  await page.getByRole("button", { name: "Markdown source" }).click();
+  const source = page.locator(".notes-doc[data-raw] [contenteditable=true]");
+  await source.getByText("Check the log").click();
+  await page.keyboard.type("clock");
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Markdown source" }).click();
+  await blocks.getByText("clock").click();
+  await undo(6);
+  assert.match(await stored("first"), /Runbook[^]*Restart the relay\.[^]*clock/);
+
+  await open("second", "Second text.");
+  await undo(4);
+  assert.equal(await stored("second"), text.second);
+  await open("first", "clock");
+  await undo(4);
+  assert.match(await stored("first"), /Restart the relay\.[^]*clock/);
+});

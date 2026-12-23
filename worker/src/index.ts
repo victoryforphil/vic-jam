@@ -1,6 +1,7 @@
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
 import { validateBoard, type Board } from "../../app/src/board/model.ts";
 import { accountHeader } from "../../app/src/board/account.ts";
+import { maxBeatBytes, readBeat } from "../../app/src/board/presence.ts";
 import { webBoardId } from "../../app/src/board/web-board-path.ts";
 import { accountId, bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
@@ -23,22 +24,24 @@ type Bindings = Env & AuthSettings & NotionSettings;
 
 async function route(request: Request, env: Bindings) {
   const url = new URL(request.url);
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/presence|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
   if (!match) return { status: 404, error: "Unknown board route." };
   const [, id, edit, action, asset] = match;
-  const viewer = action === "/viewer";
+  const viewer = action === "/viewer", presence = action === "/presence";
+  if (presence && !webBoardId.test(id)) return { status: 404, error: "Unknown board route." };
   if (edit && (!webBoardId.test(id) || (action && !asset))) return { status: 404, error: "Unknown board route." };
   const deletion = !!edit && !action && request.method === "DELETE";
-  if (!deletion && !(asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
+  if (!deletion && !(presence ? ["POST"] : asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
     return { status: 405, error: "Method not allowed." };
   }
-  const token = edit ? undefined : bearerGrant(request);
+  // Presence is for signed-in editors of link boards. A private or viewer grant never reaches it.
+  const token = edit || presence ? undefined : bearerGrant(request);
   let access: EditorAccess;
-  if (edit) {
+  if (edit || presence) {
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return { status: 403, error: "Origin denied." };
-    // A destructive request must come from this site's own page. A missing Origin is not enough.
-    if (deletion && origin !== url.origin) return { status: 403, error: "Origin denied." };
+    // A destructive request or a beat must come from this site's own page. A missing Origin is not enough.
+    if ((deletion || presence) && origin !== url.origin) return { status: 403, error: "Origin denied." };
     const identity = await siteIdentity(request, env);
     if (!identity) return { status: 403, error: "Sign in to open this board." };
     access = { identity: await digest(identity) };
@@ -51,6 +54,14 @@ async function route(request: Request, env: Bindings) {
   }
   const grant = typeof access === "string" ? access : undefined;
   const room = env.BOARDS.getByName(id);
+  if (presence) {
+    if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
+    const bytes = await payload(request, maxBeatBytes);
+    if (!bytes) return { status: 413, error: "Expected a small presence message." };
+    let beat;
+    try { beat = readBeat(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))); } catch { /* Refused below. */ }
+    return beat ? room.presence(access, beat) : { status: 400, error: "Invalid presence message." };
+  }
   if (grant && (action === "/graph" || action === "/agent")) {
     if (request.method === "GET") {
       return action === "/graph" ? room.graph(grant, url.searchParams.get("section") ?? undefined) : room.audit(grant);

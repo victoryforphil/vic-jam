@@ -171,7 +171,7 @@ test("My documents allows exactly the routes it needs", async t => {
     ["POST", "/api/library/import", "{}"], ["GET", "/api/library"], ["GET", list + "&x=1"], ["GET", list.replace("opened", "secret")],
     ["GET", "/api/library?sort=opened&q=a#b&offset=0"], ["DELETE", "/api/library"], ["GET", "/mcp"], ["POST", "/api/notion/disconnect", "{}"],
     ["GET", "https://example.org" + board + "/edit"], ["GET", "//example.org/edit"], ["GET", board + "/edit\n"],
-    ["GET", board + "/edit", "{}"], ["PUT", board + "/edit"], ["POST", board + "/presence", "x".repeat(64 * 1024 + 1)],
+    ["GET", board + "/edit", "{}"], ["PUT", board + "/edit"], ["POST", board + "/presence", "x".repeat(2049)],
   ];
   for (const [method, path, body] of refused) await assert.rejects(ask({ method, path, body }), `${method} ${path}`);
   // A grant never travels with a signed-in route, and an unpinned session can't use one.

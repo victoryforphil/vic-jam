@@ -37,7 +37,7 @@ export function syntheticDesktop(library = syntheticLibrary()) {
   // A new list, because every library shares the fixture's drawings.
   drawing.nodes = [...drawing.nodes, { id: "photo", type: "image", assetId: pictureId, label: "Bench photo", x: 0, y: 320, width: 320, height: 200 }];
   const desktop = {
-    library, status: "", account: "a".repeat(64), offline: false, commands: [], requests: [], presence: 0,
+    library, status: "", account: "a".repeat(64), offline: false, commands: [], requests: [], beats: [], peers: [],
     images: new Map([[pictureId, picture]]),
     connect() { desktop.status = site; },
     drop() { desktop.status = "expired"; },
@@ -51,6 +51,11 @@ export function syntheticDesktop(library = syntheticLibrary()) {
       if (desktop.status !== site) throw new Error("Sharing disconnected. Sign in again.");
       const request = JSON.parse(args.body);
       if (request.path === "/api/desktop-session") return json({ account: desktop.account });
+      if (request.path.endsWith("/presence")) {
+        const beat = JSON.parse(request.body), board = library.boards.get(request.path.split("/")[3]);
+        desktop.beats.push(beat);
+        return desktop.offline ? JSON.stringify({ status: 0, body: "" }) : json({ revision: board.revision, self: { color: 0 }, peers: desktop.peers });
+      }
       desktop.requests.push(`${request.method} ${request.path}`);
       return desktop.offline ? JSON.stringify({ status: 0, body: "" }) : answer(desktop, request);
     },

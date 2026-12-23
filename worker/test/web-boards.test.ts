@@ -47,7 +47,6 @@ test("cloud board URLs: two verified identities, durable autosave and private gr
   }
   function client(auth: string) {
     return {
-      presence: async () => undefined,
       create: (id: string, title: string) => request(edit(id), "POST", auth, { board: createBoard(title, id) }).then(document),
       read: (id: string) => request(edit(id), "GET", auth).then(document),
       save: (board: Board, baseRevision: number, requestId: string) =>

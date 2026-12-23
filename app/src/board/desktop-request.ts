@@ -1,5 +1,6 @@
 import { accountHeader, accountPattern } from "./account.ts";
 import { maxImageBytes } from "./image-data.ts";
+import { maxBeatBytes } from "./presence.ts";
 
 export const mainOrigin = "https://jam.victoryfor.dev";
 export const localOrigin = "http://127.0.0.1:8757";
@@ -27,7 +28,7 @@ const cloudRoutes: { method: string; path: RegExp; body?: number }[] = [
   { method: "GET", path: new RegExp(`^${board}/edit$`) },
   { method: "POST", path: new RegExp(`^${board}/edit$`), body: 16 * kilobyte },
   { method: "PUT", path: new RegExp(`^${board}/edit$`), body: 1024 * kilobyte },
-  { method: "POST", path: new RegExp(`^${board}/presence$`), body: 64 * kilobyte },
+  { method: "POST", path: new RegExp(`^${board}/presence$`), body: maxBeatBytes },
   { method: "GET", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`) },
   { method: "PUT", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`), body: base64Length },
   { method: "GET", path: /^\/api\/library\?sort=(opened|edited|title)&q=([\w*.+-]|%[0-9A-F]{2}){0,1200}&offset=\d{1,6}$/ },

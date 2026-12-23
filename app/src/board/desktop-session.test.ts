@@ -226,21 +226,20 @@ test("presence keeps its beat while a large image is still loading", async t => 
   const id = crypto.randomUUID();
   let finish = (_: object) => {};
   const slow = new Promise<object>(resolve => { finish = resolve; });
-  fake.answer = ({ path }) => path.includes("/images/") ? slow : json({ people: [] });
+  fake.answer = ({ path }) => path.includes("/images/") ? slow : json({ revision: 4, peers: [] });
+  const beat = { client: crypto.randomUUID(), kind: "desktop" as const, name: "Bodie", visible: true, editing: false, cursor: null, trail: [] };
   const image = edit.readImage(id, "c".repeat(64));
-  for (let beat = 0; beat < 3; beat++) assert.deepEqual(await edit.presence(id, { beat }), { people: [] });
+  for (let i = 0; i < 3; i++) assert.equal((await edit.presence(id, beat)).revision, 4);
   assert.deepEqual(fake.sent.slice(1).map(({ method, path, body }) => [method, path, body]),
-    [0, 1, 2].map(beat => ["POST", `/api/boards/${id}/presence`, JSON.stringify({ beat })]));
+    Array(3).fill(["POST", `/api/boards/${id}/presence`, JSON.stringify(beat)]));
   finish({ status: 200, body: "AA==", type: "image/png" });
   assert.equal((await image).size, 1);
 
-  fake.answer = () => ({ status: 204, body: "" });
-  assert.equal(await edit.presence(id, {}), undefined);
   fake.answer = () => json({ error: "Not here" }, 404);
-  await assert.rejects(edit.presence(id, {}), (error: BoardServiceError) => error.status === 404 && error.message === "Not here");
+  await assert.rejects(edit.presence(id, beat), (error: BoardServiceError) => error.status === 404);
   const stop = new AbortController();
   fake.answer = () => new Promise(() => {});
-  const waiting = edit.presence(id, {}, stop.signal);
+  const waiting = edit.presence(id, beat, stop.signal);
   stop.abort();
   await assert.rejects(waiting, (error: BoardServiceError) => error.status === 0);
   assert.equal(session.state().phase, "connected");

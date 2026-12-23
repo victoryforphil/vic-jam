@@ -107,6 +107,14 @@ test("a paired desktop edits the account's own cloud drawings, and only as that 
   const renamed = await access.library.rename(id, "Renamed on the desktop", sync.snapshot().board.revision, crypto.randomUUID());
   assert.equal((await onWeb()).title, renamed.title);
 
+  // Each side sees the other as another window of the same person, and learns which revision is saved.
+  const beat = (kind: "web" | "desktop") => ({ client: crypto.randomUUID(), kind, name: "Bodie", visible: true, editing: false, cursor: null, trail: [] });
+  assert.equal((await web("POST", `/api/boards/${id}/presence`, beat("web"))).status, 200);
+  const here = await access.boards.edit.presence(id, beat("desktop"));
+  assert.deepEqual([here.revision, here.peers.map(({ kind, mine }) => [kind, mine])], [renamed.revision, [["web", true]]]);
+  const there = await (await web("POST", `/api/boards/${id}/presence`, beat("web"))).json();
+  assert.ok(there.peers.some((peer: { kind: string; mine: boolean }) => peer.kind === "desktop" && peer.mine));
+
   // The rename moved the drawing on, so this edit conflicts and stays recoverable.
   stage("Conflicting edit");
   await until(() => sync.snapshot().status === "Conflict");
