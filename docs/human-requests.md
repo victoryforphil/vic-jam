@@ -2,7 +2,7 @@
 
 See also [Product feedback](feedback.md) for durable requests from hands-on use across generations.
 
-This is the authoritative product baseline from the brief and clarifications through 2026-12-21. Keep IDs stable. Append new requests and update the affected issues when priorities change. Use the [implementation plan](designs/visual-rfc.md) for proposed defaults and the [field notes](learning/figjam/README.md) for evidence.
+This is the authoritative product baseline from the brief and clarifications through 2026-12-22. Keep IDs stable. Append new requests and update the affected issues when priorities change. Use the [implementation plan](designs/visual-rfc.md) for proposed defaults and the [field notes](learning/figjam/README.md) for evidence.
 
 **Delivery order** — A simple, shareable diagram comes first. Real-time editing follows. Threads come third. A core request can remain unscheduled until the authoring workflow needs it.
 
@@ -40,6 +40,9 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H29 | Add a native canvas table tool and panel, like the code and text panels and independent of the BlockNote tables in section notes: movable, resizable, scrollable, with direct cell editing, obvious row and column actions, spreadsheet paste, natural keyboard handling, undo and persistence. No formulas. | [#175](https://github.com/victoryforphil/vic-jam/issues/175) |
 | H30 | Signed-in users need a **My documents** library that follows them across machines, with no copied URL. Reuse the existing Cloudflare Access login (no Clerk or second account system). Keep Cloud documents and On this device clearly separate; remove only hides, never deletes. | [#176](https://github.com/victoryforphil/vic-jam/issues/176) |
 | H31 | Add a more legible sketch-type font. Add better formatting or full Markdown support for text boxes, plus optional shading. | [#177](https://github.com/victoryforphil/vic-jam/issues/177) |
+| H32 | From the installed app, open the signed-in web **My documents** library directly in the system browser using the existing Cloudflare Access login. Do not create a blank board, change local drafts, or upload anything. | [#187](https://github.com/victoryforphil/vic-jam/issues/187) |
+| H33 | Show when the web and desktop builds were made and which Git revision they contain, so people can tell when updates land. Make the full revision and UTC build time easy to copy. | [#188](https://github.com/victoryforphil/vic-jam/issues/188) |
+| H34 | Keep the spreadsheet as **Sheet** and add a simpler document-style **Table** view of the same data, with a few readable styles. Let code panels, sheets and tables hide their controls and show clean content, with an easy way back. | [#186](https://github.com/victoryforphil/vic-jam/issues/186) |
 
 ## Under consideration
 
@@ -53,10 +56,18 @@ Start from the requested Tauri web scaffold and preserve existing work. Research
 
 Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md). One independent worktree takes one ready issue to a draft PR. The lead owns review, testing, merge and cleanup. Keep the first usable local board independent of cloud setup. Provide concise milestone updates and state exactly where work is saved.
 
+## Table view and clean mode decisions (#186)
+
+- **One node, two views:** both views use `type: "table"` and the same cells. An absent `view` means Sheet, so older boards stay the same byte for byte. Older builds reject a board that uses the new fields and never drop them silently.
+- **Key B and the toolbar** still place a Sheet, so the learned key does not change. The Create menu and the command palette list Sheet and Table as separate entries.
+- **Clean mode** is saved on the item, so it survives a reload and a shared link. Enter and double-click still edit the content.
+- **Tab in the last cell** leaves the cell and does not add a row. This keeps the Sheet contract from #175.
+- **Collapse** covers code panels and Sheets. A Table has no title bar, so it does not collapse.
+
 ## My documents identity decision (#176)
 
 - **Identity:** the verified Cloudflare Access assertion (`Cf-Access-Jwt-Assertion`) already checked by `siteIdentity()` for signature, issuer, audience, `exp` and `sub`. The library is keyed by `digest(JSON.stringify([issuer, sub]))`. `Cf-Access-Authenticated-User-Email`, other `Cf-Access-*` headers, cookies, query and body are never identity. Clerk was rejected: a second login behind Access, a new vendor, secrets and DNS records, and no fit for a `tauri://` WebView.
 - **`sub` assumption:** Cloudflare documents `sub` as a stable user identifier per Access account. The deployment owner confirms after release that two browsers or machines show the same library (pass/fail only).
 - **Storage:** one SQLite Durable Object (`UserLibrary`, binding `LIBRARIES`) per principal, added by Wrangler migration `v3`. It has no fetch handler. Entries are pointers (board ID, cached title, times, tombstone) and never tokens, links or documents.
 - **Deployment:** the existing main Worker deploy (`--keep-vars`) applies the additive migration. There are no new variables, secrets or Access policy changes. Production reuses `ACCESS_TEAM` and `ACCESS_AUDIENCE`.
-- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index, permanent delete (needs its own ownership and recovery design) or packaged Tauri library. Desktop use needs [#57](https://github.com/victoryforphil/vic-jam/issues/57) and a separate relay allowlist change; the packaged app has no link-board editor to open these documents.
+- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index, permanent delete (needs its own ownership and recovery design) or library inside the packaged Tauri WebView. The desktop browser link in H32 does not require in-app sign-in or hosted editing ([#57](https://github.com/victoryforphil/vic-jam/issues/57)).

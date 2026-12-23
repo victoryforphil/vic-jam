@@ -3,6 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from
 import { createPortal } from "react-dom";
 import { Button } from "../components/instrument/button";
 import type { Draft } from "./files";
+import { HostedDocumentsAction, type Hosted } from "./hosted-documents";
 import "./local-drafts.css";
 
 export type RecentBoard = (Draft & { kind: "local" }) |
@@ -22,9 +23,11 @@ type Props = {
   open: (choice: BoardChoice) => Promise<void>;
   setRemoved: (choice: RecentBoard, removed: boolean) => void;
   controls?: Ref<DraftControls>;
+  /** Desktop only: open the signed-in web library in the system browser. */
+  hosted?: Hosted;
 };
 
-export function LocalDrafts({ compact, web, current, list, open, setRemoved, controls }: Props) {
+export function LocalDrafts({ compact, web, current, list, open, setRemoved, controls, hosted }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLButtonElement>(null);
@@ -155,6 +158,7 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
               <ul aria-label="Removed local drafts">{removedLocal.map(row)}</ul>
             </details>
           )}
+          {hosted && <HostedDocumentsAction hosted={hosted} />}
         </dialog>,
         document.body,
       )}

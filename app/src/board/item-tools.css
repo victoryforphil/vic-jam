@@ -22,4 +22,11 @@
 .jam .table-looks .iu-button-label { display:grid; justify-items:center; gap:4px }
 .jam .item-tools .table-looks .look-art { width:40px; height:26px }
 .table-style-row { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:12px; color:var(--iu-text-2) }
-@media (max-width:560px) { .jam .item-tools .item-clean { font-size:0; width:32px; padding:0 } .jam .item-rule { margin:0 } }
+/* On a phone the bar takes two tidy lines: the item first, then its rows and columns. */
+@media (max-width:560px) {
+  .jam .item-tools .item-clean { font-size:0; width:32px; padding:0 }
+  .jam .item-tools { gap:4px 12px }
+  .jam .item-rule { display:none }
+  .jam .item-tools:has(.item-group)::before { content:""; order:1; flex-basis:100% }
+  .jam .item-group { order:2; gap:6px }
+}

@@ -28,7 +28,7 @@ test("built Worker serves current Notes chunks, never HTML for missing chunks", 
   const page = await get("/", "navigate");
   assert.equal(page.status, 200);
   const shell = await page.text();
-  for (const path of [board, `${board}/`, "/desktop"]) {
+  for (const path of [board, `${board}/`, "/desktop", "/documents", "/documents/"]) {
     const response = await get(path, "navigate");
     assert.equal(response.status, 200, path);
     assert.match(response.headers.get("Content-Type"), /^text\/html/);
@@ -50,6 +50,8 @@ test("built Worker serves current Notes chunks, never HTML for missing chunks", 
     assert.match(response.headers.get("Content-Type"), mime);
     await response.arrayBuffer();
   }
+
+  for (const path of ["/documents/extra", "/documentsx"]) assert.equal((await get(path, "navigate")).status, 404, path);
 
   const stale = "/assets/notes-editor-CbHSSIEh.js";
   for (const [path, mode] of [[stale, "cors"], [stale, "navigate"], [`/b${stale}`, "cors"], [`${board}${stale}`, "cors"]]) {

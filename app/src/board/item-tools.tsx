@@ -48,6 +48,7 @@ export function ItemTools(props: Props) {
   }}>
     {node.type === "table" && !node.clean && <TableTools {...props} />}
     <Button variant="ghost" icon={node.clean ? <Eye /> : <PanelTopClose />} className="item-clean"
+      aria-label={node.clean ? "Show controls" : "Hide controls"}
       title={node.clean ? "Show the editing controls" : "Hide the editing controls and show only the content"}
       onClick={event => { onClean(); if (event.detail) onReturn("canvas"); }}>{node.clean ? "Show controls" : "Hide controls"}</Button>
     <span className="item-rule" aria-hidden="true" />
