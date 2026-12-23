@@ -38,6 +38,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H27 | Add independent opacity, background and outline options for shapes in the selection toolbar. | [#171](https://github.com/victoryforphil/vic-jam/issues/171) |
 | H28 | Add standalone canvas text. A normal multiline text box using the existing rich formatting is sufficient; Markdown rendering is not required. | [#172](https://github.com/victoryforphil/vic-jam/issues/172) |
 | H29 | Add a native canvas table tool and panel, like the code and text panels and independent of the BlockNote tables in section notes: movable, resizable, scrollable, with direct cell editing, obvious row and column actions, spreadsheet paste, natural keyboard handling, undo and persistence. No formulas. | [#175](https://github.com/victoryforphil/vic-jam/issues/175) |
+| H30 | Signed-in users need a **My documents** library that follows them across machines, with no copied URL. Reuse the existing Cloudflare Access login (no Clerk or second account system). Keep Cloud documents and On this device clearly separate; remove only hides, never deletes. | [#176](https://github.com/victoryforphil/vic-jam/issues/176) |
 
 ## Under consideration
 
@@ -50,3 +51,11 @@ This is the authoritative product baseline from the brief and clarifications thr
 Start from the requested Tauri web scaffold and preserve existing work. Research FigJam on a safe scratch board, document provenance and gaps, compare approaches and file deduplicated issues with acceptance criteria and verified blockers. The initial planning-only round was superseded by authorization to implement after the dependency audit.
 
 Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-jam-loop/SKILL.md). One independent worktree takes one ready issue to a draft PR. The lead owns review, testing, merge and cleanup. Keep the first usable local board independent of cloud setup. Provide concise milestone updates and state exactly where work is saved.
+
+## My documents identity decision (#176)
+
+- **Identity:** the verified Cloudflare Access assertion (`Cf-Access-Jwt-Assertion`) already checked by `siteIdentity()` for signature, issuer, audience, `exp` and `sub`. The library is keyed by `digest(JSON.stringify([issuer, sub]))`. `Cf-Access-Authenticated-User-Email`, other `Cf-Access-*` headers, cookies, query and body are never identity. Clerk was rejected: a second login behind Access, a new vendor, secrets and DNS records, and no fit for a `tauri://` WebView.
+- **`sub` assumption:** Cloudflare documents `sub` as a stable user identifier per Access account. The deployment owner confirms after release that two browsers or machines show the same library (pass/fail only).
+- **Storage:** one SQLite Durable Object (`UserLibrary`, binding `LIBRARIES`) per principal, added by Wrangler migration `v3`. It has no fetch handler. Entries are pointers (board ID, cached title, times, tombstone) and never tokens, links or documents.
+- **Deployment:** the existing main Worker deploy (`--keep-vars`) applies the additive migration. There are no new variables, secrets or Access policy changes. Production reuses `ACCESS_TEAM` and `ACCESS_AUDIENCE`.
+- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index, permanent delete (needs its own ownership and recovery design) or packaged Tauri library. Desktop use needs [#57](https://github.com/victoryforphil/vic-jam/issues/57) and a separate relay allowlist change; the packaged app has no link-board editor to open these documents.

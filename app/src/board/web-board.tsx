@@ -4,6 +4,8 @@ import { boardService, BoardServiceError } from "./cloud";
 import { cloudSync, type CloudSync } from "./cloud-sync";
 import { Editor } from "./editor";
 import { localImage } from "./images";
+import { sharedRegistration } from "./library-registration";
+import { RegistrationNotice } from "./registration-notice";
 import type { BoardChoice } from "./local-drafts";
 import { boardFiles } from "./files";
 import { createBoard } from "./model";
@@ -79,9 +81,17 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         const store = webBoardStore();
         const outbox = store.journal(key);
         const entry = outbox.read(id);
-        const service = boardService(location.origin).edit;
+        const edit = boardService(location.origin).edit;
+        // New boards join My documents once the Worker has acknowledged them. Failures never block editing.
+        const service = { ...edit, async create(boardId: string, title: string) {
+          const created = await edit.create(boardId, title);
+          void sharedRegistration().register(boardId, title);
+          return created;
+        } };
         const board = entry?.board ?? await service.read(id);
         if (!active) return;
+        // Only an explicit open adds or restores. Resume, reload and autosave never do.
+        if (explicitOpen) void sharedRegistration().register(id, board.title);
         history.replaceState({ ...history.state, webJournal: key }, "");
         try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
         store.remember(board, explicitOpen ? "explicit" : "resume");
@@ -102,7 +112,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
     return () => { active = false; };
   }, [id, key, explicitOpen]);
 
-  if (sync) return <Editor compact cloud={sync} web={web} />;
+  if (sync) return <><Editor compact cloud={sync} web={web} /><RegistrationNotice floating /></>;
   return <main className="jam">
     <section className="surface review-message" role="status">
       <strong>{error ? "Board unavailable" : "Opening cloud board…"}</strong>

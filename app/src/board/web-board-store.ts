@@ -114,6 +114,8 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
   return {
     recents: () => entries().filter(row => !removed(row.id)),
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(storage, "cloud", id, removed),
+    // Forgets this browser's cloud pointers only. Boards, journals and the last-open marker are untouched.
+    clearRecents: () => storage.setItem(RECENTS, "[]"),
     remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST),
   };
 }
