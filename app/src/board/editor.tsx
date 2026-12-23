@@ -2,7 +2,7 @@ import { Button } from "../components/instrument/button";
 import { Toolbar, ToolbarPopover, ToolbarSeparator } from "../components/instrument/toolbar";
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Pointer } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent as Pointer } from "react";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -51,6 +51,7 @@ import {
 import { AppMark } from "../components/app-mark";
 import {
   adjacentCenter,
+  adjustRoute,
   anchor,
   bounds,
   edgeEnd,
@@ -61,6 +62,7 @@ import {
   makeEdge,
   makeNode,
   opposite,
+  routeHandle,
   sides,
   vectors,
   type EdgeEnd,
@@ -77,6 +79,8 @@ import type { CloudSync } from "./cloud-sync";
 import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
 import { connectorPreview, endpointAt, snapTarget } from "./connectors";
+import { LineStyleControls, type LinePatch } from "./line-style-controls";
+import { arrowMarker, dashArray, isStyled, normalizeLine, resolveLine, type ArrowMarker } from "./line-style";
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
@@ -164,6 +168,7 @@ type Drag =
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
   | { kind: "scale"; start: Point; ids: Set<string>; box: Rect; corner: Corner }
   | { kind: "create"; start: Point; shape: string }
+  | { kind: "bend"; start: Point; edge: BoardEdge }
   | Connection;
 const routeActions = {
   bent: { name: "Bent", icon: Workflow },
@@ -380,6 +385,43 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (edge && threadColor(edge.color) !== color && commit({ type: "updateEdge", id: edge.id, patch: { color } })) {
       rememberColor(color);
     }
+  }
+
+  // Style choices apply as they are made. One choice is one history step, and a repeat is not a step.
+  function applyLine(choice: LinePatch) {
+    if (!edge || edge.route === "yarn") return;
+    const patch = normalizeLine(choice);
+    if (Object.entries(patch).every(([key, value]) => edge[key as keyof BoardEdge] === value)) return;
+    if (commit({ type: "updateEdge", id: edge.id, patch }) && patch.color) rememberColor(patch.color);
+  }
+
+  /** The adjustment that puts a connector's handle under a point on the board. */
+  function routeTo(link: BoardEdge, at: Point) {
+    const [a, b] = edgeEnds(link, byId);
+    return adjustRoute(link, a, b, at, cam.zoom, !!link.label);
+  }
+
+  // A finished bend or slide is one history step. Landing where it started adds none.
+  function adjustEdge(id: string, at: Point) {
+    const link = doc.current.edges.find(item => item.id === id);
+    const patch = link && routeTo(link, at);
+    if (link && patch && (patch.bend !== link.bend || patch.bendAt !== link.bendAt)) commit({ type: "updateEdge", id, patch });
+  }
+
+  function resetRoute() {
+    if (edge && (edge.bend !== undefined || edge.bendAt !== undefined)) {
+      commit({ type: "updateEdge", id: edge.id, patch: { bend: undefined, bendAt: undefined } });
+    }
+  }
+
+  /** Arrow keys on a focused handle move it a few screen pixels, or ten times that with Shift. */
+  function nudgeRoute(event: ReactKey, link: BoardEdge, handle: NonNullable<ReturnType<typeof routeHandle>>) {
+    const key = nudge[event.key];
+    if (!key) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = (event.shiftKey ? 60 : 6) / cam.zoom;
+    adjustEdge(link.id, { x: handle.x + key.x * step, y: handle.y + key.y * step });
   }
   const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
   const reviewToken = review ? parseReview(location.hash)?.token : undefined;
@@ -811,7 +853,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (edge) commit({
       type: "updateEdge",
       id: edge.id,
-      patch: route === "yarn" ? { route, color: yarnDefault } : { route, color: undefined, fromPin: undefined, toPin: undefined },
+      // Yarn keeps only its color, so line style goes. A route adjustment fits one route and never the next.
+      patch: route === "yarn"
+        ? { route, color: yarnDefault, lineWidth: undefined, lineStyle: undefined, startMarker: undefined, endMarker: undefined,
+          bend: undefined, bendAt: undefined }
+        : { route, color: edge?.route === "yarn" ? undefined : edge?.color, fromPin: undefined, toPin: undefined,
+          bend: undefined, bendAt: undefined },
     });
   }
   const otherRoutes = (["straight", "bent", "yarn"] as const).filter(route => route !== edge?.route);
@@ -1176,6 +1223,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ...otherRoutes.map(route => ({
         label: "Make " + route, icon: routeActions[route].icon, run: () => setRoute(route),
       })),
+      ...(edge.bend !== undefined || edge.bendAt !== undefined
+        ? [{ label: "Reset route", icon: Undo2, shortcut: "Shift R", run: resetRoute }] : []),
       deleteItem,
     ] };
   }
@@ -1274,6 +1323,18 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (edge?.route === "yarn") {
         yarnColors.forEach((color, i) => add("Color / Yarn", lineNames[i], () => applyYarnColor(color), { keywords: "thread" }));
         add("Color / Yarn", "Custom…", click(".edge-menu .custom-fill > button"), { keywords: "thread picker hex" });
+      }
+      if (edge && edge.route !== "yarn") {
+        add("Line", "Reset connector route", resetRoute, { disabled: edge.bend === undefined && edge.bendAt === undefined,
+          shortcut: ["Shift R"], keywords: "automatic curve bend elbow straighten" });
+        for (const style of ["solid", "dashed", "dotted"] as const) {
+          add("Line", `Line style: ${style}`, () => applyLine({ lineStyle: style }), { keywords: "stroke dash dot connector" });
+        }
+        add("Line", "Line color: automatic", () => applyLine({ color: undefined }), { keywords: "stroke connector default" });
+        add("Line", "Start arrowhead: toggle", () => applyLine({ startMarker: resolveLine(edge).start === "arrow" ? "none" : "arrow" }),
+          { keywords: "marker connector" });
+        add("Line", "End arrowhead: toggle", () => applyLine({ endMarker: resolveLine(edge).end === "arrow" ? "none" : "arrow" }),
+          { keywords: "marker connector" });
       }
       if (formatTarget) for (const mark of labelMarks) {
         add("Text", mark, () => formatLabel(mark), { keywords: "format label text style" });
@@ -1557,6 +1618,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           e.preventDefault();
           if (!e.repeat) switchTool("section");
         }
+        if (k === "r" && edge && !mod && !drag) {
+          e.preventDefault();
+          if (!e.repeat) resetRoute();
+        }
         return;
       }
       if (k === "n" && (noted || active?.type === "section")) {
@@ -1670,7 +1735,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   });
 
   function begin(e: Pointer, item?: BoardNode | BoardEdge,
-    handle?: { side: Side } | { corner: Corner } | { edge: BoardEdge; end: EdgeEnd }) {
+    handle?: { side: Side } | { corner: Corner } | { edge: BoardEdge; end: EdgeEnd } | { edge: BoardEdge; bend: true }) {
     if ((e.button !== 0 && e.button !== 1) || captured.current !== undefined) return;
     cancelNotesClick();
     // Otherwise the browser focuses the pressed item after pointerdown and its Tab handler collapses the set.
@@ -1678,11 +1743,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     e.stopPropagation();
     // Moving or resizing the panel being typed in keeps its caret.
     if (!(item && "width" in item && (item.type === "code" || item.type === "table") && item.id === editing)) canvas.current?.focus({ preventScroll: true });
-    const reconnect = handle && "edge" in handle ? handle : undefined;
+    const reconnect = handle && "end" in handle ? handle : undefined;
+    const bender = handle && "bend" in handle ? handle : undefined;
     const quickDrop = connection?.quick && !space && e.button === 0;
     const title = (e.target as Element).closest(".section .caption");
     // Capture on the canvas for controls that can disappear mid-gesture.
-    (reconnect || quickDrop || (handle && "corner" in handle) ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
+    (reconnect || bender || quickDrop || (handle && "corner" in handle) ? canvas.current! : title ?? e.currentTarget).setPointerCapture(e.pointerId);
     captured.current = e.pointerId;
     didDrag.current = false;
     if (quickDrop) {
@@ -1705,6 +1771,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse" || tool === "text" || tool === "table") {
       select();
       setDrag({ kind: "create", start, shape: tool });
+    } else if (bender) {
+      select(bender.edge.id);
+      setDrag({ kind: "bend", start, edge: bender.edge });
     } else if (reconnect) {
       const { edge, end } = reconnect;
       const fixed = edgeEnd(edge, end === "from" ? "to" : "from", byId);
@@ -1712,6 +1781,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       select(edge.id);
       setDrag({ kind: "connect", fixed, start, route: edge.route, reconnect,
         grip: edge.route === "yarn" ? difference(held, start) : zero });
+    } else if (connecting && !item) {
+      // From empty canvas the line starts on a free point, and a drop on empty canvas ends on one.
+      select();
+      setDrag({ kind: "connect", fixed: { point: start }, start, route: tool, grip: zero });
     } else if (item && "width" in item && (connecting || (handle && "side" in handle))) {
       const route = connecting ? tool : "bent";
       const fixed = handle && "side" in handle ? { node: item, side: handle.side } : endpointAt(item, start, cam.zoom, route);
@@ -1792,6 +1865,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       } else placeShape(drag.shape, end);
     }
     if (drag.kind === "connect") finishConnection(drag, end, moved);
+    if (drag.kind === "bend" && moved) adjustEdge(drag.edge.id, end);
     if (drag.kind === "move") {
       if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleGroup(nodes, selection, drag.toggle));
       if (moved && drag.ids.size) {
@@ -1851,7 +1925,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           previous.pin?.x === toPin?.x && previous.pin?.y === toPin?.y) return;
       const patch = end === "from"
         ? { from: to, fromSide: toSide, fromPin: toPin } : { to, toSide, toPin };
-      commit({ type: "updateEdge", id: edge.id, patch });
+      // An adjustment survives while the route can still be adjusted the same way. Otherwise it resets with the ends.
+      const [p, q] = end === "from" ? [b, a] : [a, b];
+      const before = routeHandle(edge, ...edgeEnds(edge, byId)), after = routeHandle({ ...edge, ...patch }, p, q);
+      const fits = before?.kind === after?.kind && before?.axis === after?.axis;
+      commit({ type: "updateEdge", id: edge.id,
+        patch: fits || (edge.bend === undefined && edge.bendAt === undefined) ? patch : { ...patch, bend: undefined, bendAt: undefined } });
     } else {
       const from = "node" in fixed ? fixed.node.id : fixed.point;
       const fromSide = "side" in fixed ? fixed.side : undefined;
@@ -1870,12 +1949,32 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const preview = connection
     ? connectorPreview(connection.fixed, endpointAt(target, tip, cam.zoom, connection.route), connection.route, connection.reconnect?.end)
     : picker && connectorPreview({ node: picker.source, side: picker.side, pin: picker.pin }, { point: picker.end }, picker.route);
-  const paths = board.edges.map(link => {
+  const bending = drag?.kind === "bend" && moved ? drag.edge.id : undefined;
+  const paths = board.edges.map(saved => {
+    // The color picker previews on the selected line before it commits.
+    const link = fillPreview && saved.id === selected && saved.route !== "yarn" ? { ...saved, color: fillPreview } : saved;
     const ends = edgeEnds(link, byId);
     const original = edgePath(link, ...ends);
-    const moving = preview && connection?.reconnect?.edge === link ? preview : undefined;
-    return { link, path: moving?.path ?? original, original, ends: moving?.ends ?? ends };
+    const moving = preview && connection?.reconnect?.edge === saved ? preview : undefined;
+    const adjusted = bending === saved.id ? routeTo(link, pos) : undefined;
+    return { link, path: moving?.path ?? (adjusted ? edgePath({ ...link, ...adjusted }, ...ends) : original), original,
+      ends: moving?.ends ?? ends, adjusted };
   });
+  const bendHandle = edge && !review && edge.route !== "yarn"
+    ? (() => {
+      const shown = paths.find(item => item.link.id === edge.id);
+      return shown && routeHandle({ ...edge, ...shown.adjusted }, ...shown.ends, !!edge.label);
+    })() : undefined;
+  // Each color and thickness needs its own arrowhead, which a marker cannot take from the line.
+  const arrows = new Map<string, ArrowMarker>();
+  for (const { link } of paths) {
+    if (link.route === "yarn" || !isStyled(link)) continue;
+    const look = resolveLine(link);
+    for (const ring of [0, 7 / cam.zoom]) {
+      const marker = arrowMarker(look.color ?? "var(--wire, #474557)", look.width, ring);
+      arrows.set(marker.id, marker);
+    }
+  }
   const marquee = drag?.kind === "marquee" && moved ? dragRect(drag.start, pos) : undefined;
   const shown = marquee ? marqueeItems(nodes, paths, marquee, drag?.kind === "marquee" && drag.add ? selection : undefined)
     : selection;
@@ -2015,17 +2114,35 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10">
                 <use href="#arrow-tip" />
               </marker>
+              {[...arrows.values()].map(marker => (
+                <marker key={marker.id} id={marker.id} refX={marker.refX} refY={marker.refY} markerWidth={marker.size}
+                  markerHeight={marker.size} orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+                  <path d={marker.d} transform={marker.transform} stroke={marker.color} fill="none"
+                    strokeWidth={marker.strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+                </marker>
+              ))}
             </defs>
             {paths.map(({ link, path, original }) => {
               const chosen = shown.has(link.id);
               // The yarn layer draws the thread above the shapes. This is its highlight and hit area.
               const yarn = link.route === "yarn" ? link.id : undefined;
+              const look = yarn === undefined && isStyled(link) ? resolveLine(link) : undefined;
+              const ring = (end: EdgeEnd) => !marquee && link.id === selected && !editing &&
+                (!connection || target && connection.reconnect?.end === end);
+              const head = (marked: boolean, end: EdgeEnd) => look && marked
+                ? `url(#${arrowMarker(look.color ?? "var(--wire, #474557)", look.width, ring(end) ? 7 / cam.zoom : 0).id})` : undefined;
               return (
                 <g key={link.id} data-item={link.id} className={chosen ? "chosen" : ""}>
                   {path !== original && <path d={original.d} className="previous-route" />}
+                  {look?.color && chosen && <path d={path.d} className="line-halo" style={{ strokeWidth: look.width + 6 }} />}
                   <path d={path.d} className={yarn === undefined ? "line" : "line thread"} data-yarn={yarn}
-                    markerEnd={yarn !== undefined ? undefined : !marquee && link.id === selected && !editing &&
-                      (!connection || target && connection.reconnect?.end === "to")
+                    data-color={look?.color ? "" : undefined}
+                    style={look && {
+                      "--line-color": look.color, strokeWidth: look.width, strokeDasharray: dashArray(look.dash, look.width),
+                      strokeLinecap: look.dash === "dotted" ? "round" : undefined,
+                    } as CSSProperties}
+                    markerStart={head(look?.start === "arrow", "from")}
+                    markerEnd={look ? head(look.end === "arrow", "to") : yarn !== undefined ? undefined : ring("to")
                       ? "url(#ring-arrow)" : "url(#arrow)"} />
                   {!review && <path
                     aria-label={"Connector " + link.label}
@@ -2226,6 +2343,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   </g>
                 );
               })}
+              {bendHandle && (
+                <g className="bend" data-kind={bendHandle.kind} data-axis={bendHandle.axis} tabIndex={0} role="button"
+                  aria-label={bendHandle.kind === "curve" ? "Bend connector" : "Slide connector segment"}
+                  aria-description="Drag, or use the arrow keys. Double-click or press Shift R to reset to automatic."
+                  onPointerDown={e => begin(e, undefined, { edge, bend: true })}
+                  onKeyDown={e => nudgeRoute(e, edge, bendHandle)}
+                  onDoubleClick={e => { e.stopPropagation(); resetRoute(); }}>
+                  <circle cx={bendHandle.x} cy={bendHandle.y} r={14 / cam.zoom} className="bend-hit" />
+                  <circle cx={bendHandle.x} cy={bendHandle.y} r={5 / cam.zoom} className="bend-dot" />
+                </g>
+              )}
             </svg>
           )}
           {target && preview && (
@@ -2500,6 +2628,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {otherRoutes.map(route => (
             <Button key={route} variant="ghost" onClick={() => setRoute(route)}>{routeActions[route].name}</Button>
           ))}
+          {(edge.bend !== undefined || edge.bendAt !== undefined) && (
+            <Button variant="ghost" icon={<Undo2 />} title="Reset to automatic route (Shift+R)" aria-keyshortcuts="Shift+R"
+              onClick={resetRoute}>Reset route</Button>
+          )}
           {edge.route === "yarn" && (
             <div className="thread-colors" role="group" aria-label="Yarn color">
               <ColorSwatches recent={recentColors} base={yarnColors} value={threadColor(edge.color)}
@@ -2511,6 +2643,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <Button variant="ghost" onClick={remove} aria-label="Delete">
             <Trash2 />
           </Button>
+          {edge.route !== "yarn" && <LineStyleControls edge={edge} recent={recentColors} apply={applyLine} preview={setFillPreview} />}
         </div>
       )}
       {!review && library && !editing && (library !== "replace" || active) && (library !== "connect" || picker) && (
