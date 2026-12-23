@@ -101,7 +101,7 @@ export function boardService(
       async delete(id: string) {
         const response = await send("DELETE", id, undefined, undefined, "/edit");
         if (response.ok || response.status === 410) return;
-        let message = "Couldn’t delete this drawing. Nothing was changed.";
+        let message = "Couldn’t delete this drawing.";
         try { message = (await response.json()).error ?? message; } catch { /* Keep the generic message. */ }
         throw new BoardServiceError(response.status, message);
       },

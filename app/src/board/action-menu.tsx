@@ -1,5 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "../components/instrument/button";
 import "./action-menu.css";
 
@@ -17,11 +17,14 @@ export type MenuAction = {
 // A "more actions" menu on the Popover API, like the File menu: light dismiss, Escape and focus return come from the
 // platform. Items are a roving list: arrows, Home and End move, Tab leaves, and a disabled item can still be reached
 // so its reason is read out instead of the item silently vanishing.
-export function ActionMenu({ label, actions, className = "" }: { label: string; actions: MenuAction[]; className?: string }) {
+export function ActionMenu({ label, actions, triggerRef }: {
+  label: string; actions: MenuAction[]; triggerRef?: Ref<HTMLButtonElement>;
+}) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  useImperativeHandle(triggerRef, () => trigger.current!);
   if (!actions.length) return null;
 
   function place() {
@@ -40,13 +43,14 @@ export function ActionMenu({ label, actions, className = "" }: { label: string; 
     return Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
   }
 
-  function move(step: number, from = items().indexOf(document.activeElement as HTMLButtonElement)) {
+  function move(step: number) {
     const list = items();
+    const from = list.indexOf(document.activeElement as HTMLButtonElement);
     list[(from + step + list.length) % list.length]?.focus();
   }
 
   return <>
-    <Button ref={trigger} variant="ghost" iconOnly icon={<MoreHorizontal />} className={`action-menu-trigger ${className}`}
+    <Button ref={trigger} variant="ghost" iconOnly icon={<MoreHorizontal />} className="action-menu-trigger"
       aria-label={label} aria-haspopup="menu" aria-expanded={open} popoverTarget={id}
       onKeyDown={event => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -67,13 +71,13 @@ export function ActionMenu({ label, actions, className = "" }: { label: string; 
         event.stopPropagation();
         if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
         else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
-        else if (event.key === "Home") { event.preventDefault(); move(1, -1 + 0); items()[0]?.focus(); }
+        else if (event.key === "Home") { event.preventDefault(); items()[0]?.focus(); }
         else if (event.key === "End") { event.preventDefault(); items().at(-1)?.focus(); }
         else if (event.key === "Tab") menu.current?.hidePopover();
       }}>
       {actions.map(action => {
         const reasonId = action.disabled && action.reason ? `${id}-${action.label.replace(/\W+/g, "-")}` : undefined;
-        return <div key={action.label} className="action-item" data-danger={action.danger || undefined}>
+        return <div key={action.label} role="none" className="action-item" data-danger={action.danger || undefined}>
           <button type="button" role="menuitem" aria-disabled={action.disabled || undefined} aria-describedby={reasonId}
             onClick={() => {
               if (action.disabled) return;

@@ -14,6 +14,8 @@ const PREVIOUS = "vic-jam:previous:";
 // only thing that stops its autosave from quietly recreating one. Capped, and holds IDs only.
 const DELETED = "vic-jam:drafts-deleted:v1";
 const deletedLimit = 200;
+// Content hashes of images from deleted drafts that something might still have shown at the time.
+const UNUSED = "vic-jam:images-unused:v1";
 
 /** Another tab saved this board after we last read it. Neither copy may replace the other. */
 export class DraftConflict extends Error {
@@ -32,12 +34,20 @@ export class DraftDeleted extends Error {
 }
 
 export type DraftDeletion = {
-  /** Image IDs the live editor still shows, including edits not yet autosaved. */
-  keep?: Iterable<string>;
+  /** Image IDs this tab's editor still shows or can undo to. Read at the moment of cleanup. */
+  keep?: () => Iterable<string>;
+  /** Whether another tab has an editor open. If so, every image is kept for now. */
+  othersOpen?: () => Promise<boolean>;
   /** Boards held outside the drafts, such as unsynced cloud recovery copies. Anything unreadable blocks image cleanup. */
   journals?: () => Board[];
   removeImage?: (asset: string) => Promise<void>;
 };
+
+// The index, last-board pointer, competing saves and image cleanup must use the same lock.
+export async function locked<R>(action: () => R): Promise<Awaited<R>> {
+  const locks = globalThis.window?.navigator.locks;
+  return await (locks ? locks.request(DRAFTS, action) : action());
+}
 
 function pickFile(): Promise<File | null> {
   return new Promise(resolve => {
@@ -103,20 +113,15 @@ export function createBoardFiles<T extends Document>(
     return entry?.board ?? null;
   }
 
-  // The index, last-board pointer and competing saves must use the same lock.
-  async function locked<R>(action: () => R): Promise<R> {
-    const locks = globalThis.window?.navigator.locks;
-    return locks ? await locks.request(DRAFTS, action) : action();
-  }
-
-  function deletedIds(store: StorageAccess): string[] {
+  function storedIds(store: StorageAccess, key: string): string[] {
     try {
-      const ids: unknown = JSON.parse(store.getItem(DELETED) ?? "[]");
+      const ids: unknown = JSON.parse(store.getItem(key) ?? "[]");
       return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
     } catch {
       return [];
     }
   }
+  const deletedIds = (store: StorageAccess) => storedIds(store, DELETED);
 
   function draftIds(store: StorageAccess) {
     const index = store.getItem(DRAFTS);
@@ -216,27 +221,42 @@ export function createBoardFiles<T extends Document>(
       setRecentRemoved(store, "local", id, false);
       seen.delete(id);
 
-      // IndexedDB images are shared by content hash. Remove one only when nothing else can still show it.
-      let removed = 0;
-      if (!options.removeImage || !own.size || !readable) return { removed };
-      const used = new Set(options.keep);
-      try {
-        for (let i = 0; i < (store.length ?? 0); i++) {
-          const name = store.key?.(i);
-          const prefix = [CURRENT, PREVIOUS].find(value => name?.startsWith(value));
-          if (!name || !prefix) continue;
-          for (const asset of imageIds(parse(store.getItem(name)!) as unknown as Board)) used.add(asset);
-        }
-        for (const journal of options.journals?.() ?? []) for (const asset of imageIds(journal)) used.add(asset);
-      } catch {
-        return { removed }; // A copy we can't read might use the image. Keep every image.
-      }
-      for (const asset of own) {
-        if (used.has(asset)) continue;
-        try { await options.removeImage(asset); removed++; } catch { /* An unremoved image is only wasted space. */ }
-      }
-      return { removed };
+      return cleanImages(store, readable ? own : [], options);
     });
+  }
+
+  // IndexedDB images are shared by content hash, so one is removed only when nothing else can still show it.
+  // Runs under the draft lock. IDs that can't be removed yet are remembered and tried again by a later cleanup.
+  async function cleanImages(store: StorageAccess, candidates: Iterable<string>, options: DraftDeletion) {
+    const waiting = new Set([...storedIds(store, UNUSED), ...candidates]);
+    if (!waiting.size || !options.removeImage) return { removed: 0 };
+    let removed = 0;
+    try {
+      store.setItem(UNUSED, JSON.stringify([...waiting]));
+      // Another open editor may hold a pasted image or undo history that no saved copy mentions.
+      if (await options.othersOpen?.()) return { removed };
+      const live = new Set(options.keep?.());
+      const saved = new Set<string>();
+      for (let i = 0; i < (store.length ?? 0); i++) {
+        const name = store.key?.(i);
+        if (!name || ![CURRENT, PREVIOUS].some(prefix => name.startsWith(prefix))) continue;
+        for (const asset of imageIds(parse(store.getItem(name)!) as unknown as Board)) saved.add(asset);
+      }
+      for (const journal of options.journals?.() ?? []) for (const asset of imageIds(journal)) saved.add(asset);
+      for (const asset of [...waiting]) {
+        if (live.has(asset)) continue;
+        if (!saved.has(asset)) {
+          await options.removeImage(asset);
+          removed++;
+        }
+        waiting.delete(asset); // Gone, or now the responsibility of the copy that still uses it.
+      }
+      if (waiting.size) store.setItem(UNUSED, JSON.stringify([...waiting]));
+      else store.removeItem(UNUSED);
+    } catch {
+      // A copy we can't read might use an image, so the rest stay. They are only wasted space.
+    }
+    return { removed };
   }
 
   function importText(text: string) {
@@ -273,6 +293,8 @@ export function createBoardFiles<T extends Document>(
     load: (id?: string) => read(CURRENT, id),
     recover: (id?: string) => read(PREVIOUS, id),
     drafts, activate, save, open, pick, serialize, deleteDraft,
+    /** Retries images left behind by earlier deletions. Never touches a draft. */
+    cleanImages: (options: DraftDeletion) => locked(() => cleanImages(local(), [], options)),
     /** Reads a draft for a preview without becoming the baseline this tab saves against. */
     peek: (id: string) => snapshot(CURRENT, id)?.board ?? null,
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(local(), "local", id, removed),

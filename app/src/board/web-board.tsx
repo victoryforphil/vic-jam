@@ -35,6 +35,7 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
   return {
     key,
     local,
+    documents: () => navigate("/documents"),
     latest: () => { if (id) navigate(boardPath(id)); },
     newBoard() {
       const board = createBoard();
@@ -47,7 +48,7 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
       const store = webBoardStore();
       return [
         ...store.recents().map(row => ({ ...row, kind: "cloud" as const })),
-        ...store.recoveries().map(({ key, board, deleted }) => ({ key, id: board.id, title: board.title, kind: "recovery" as const, deleted })),
+        ...store.recoveries().map(({ key, board, deleted }) => ({ key, id: board.id, title: board.title, revision: board.revision, kind: "recovery" as const, deleted })),
         ...drafts.map(row => ({ ...row, kind: "local" as const })),
       ];
     },
@@ -125,8 +126,9 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
     <section className="surface review-message" role="status">
       <strong>{deleted ? "This drawing was deleted" : error ? "Board unavailable" : "Opening cloud board…"}</strong>
       {deleted && <>
-        <p>Its creator deleted it, for everyone. The link no longer opens it and it can’t be restored. Any copy you saved as JSON is unaffected.</p>
-        <Button variant="primary" onClick={web.local}>Go to local drafts</Button>
+        <p>Its creator deleted it for everyone. The link no longer opens it, and it can’t be restored. JSON copies are not affected.
+          If you had edits that never saved, their recovery copy is in My documents, under On this device.</p>
+        <Button variant="primary" onClick={web.documents}>My documents</Button>
       </>}
       {error && !deleted && <>
         <p>{error}</p>

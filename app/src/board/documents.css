@@ -56,11 +56,33 @@
 .docs-import p { margin:0 0 var(--iu-space-2); font-size:12px }
 .my-documents .iu-notice { margin-bottom:var(--iu-space-3) }
 .my-documents :is(summary, .iu-button, input, select):focus-visible { outline:var(--iu-focus-ring); outline-offset:calc(-1 * var(--iu-focus-width)) }
+.my-documents .action-menu-trigger { min-width:44px; min-height:44px }
+
+.docs-view { display:flex; gap:2px }
+.docs-view .iu-button { min-height:36px }
+.my-documents[data-view=gallery] { width:min(920px,calc(100vw - 28px)) }
+.my-documents.docs-page[data-view=gallery] { width:min(1080px,100%) }
+.my-documents .docs-list[data-view=gallery] { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:var(--iu-space-3) }
+.my-documents .docs-list[data-view=gallery] li {
+  position:relative; display:flex; flex-direction:column; align-items:stretch; min-width:0; padding:0;
+  border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1);
+}
+.my-documents .docs-list[data-view=gallery] .doc-open { flex:1 1 auto; align-items:flex-start; padding:8px }
+.my-documents .docs-list[data-view=gallery] .doc-open .iu-button-label { align-content:start }
+.my-documents .docs-list[data-view=gallery] .doc-preview { grid-column:1 / -1; margin-bottom:4px }
+/* Room for the menu button, which sits beside the text rather than over the drawing. */
+.my-documents .docs-list[data-view=gallery] :is(.doc-meta, .doc-flag) { padding-right:44px }
+.my-documents .docs-list[data-view=gallery] .doc-actions { position:absolute; right:4px; bottom:4px; padding:0 }
+.my-documents .docs-list[data-view=gallery] .doc-rename { flex-direction:column; align-items:stretch; padding:12px }
+
 @media(max-width:560px) {
+  .docs-head { flex-wrap:wrap }
+  .docs-view { order:3; flex:1 0 100% }
+  .docs-view .iu-button { flex:1; min-height:44px }
+  .my-documents .docs-list[data-view=gallery] { grid-template-columns:1fr }
   .docs-group-head h3 { flex:1 1 auto; white-space:nowrap }
   .docs-sync { order:3; flex:1 0 100% }
   .docs-tools { grid-template-columns:1fr }
-  .my-documents .doc-actions { flex:1 0 100%; justify-content:flex-end; padding-bottom:4px }
   .docs-link { flex-direction:column; align-items:stretch }
   .docs-link .iu-button { margin-top:0 }
 }

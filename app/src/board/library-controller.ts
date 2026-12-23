@@ -65,6 +65,8 @@ export function libraryController(deps: Deps) {
   const listeners = new Set<() => void>();
   let state: LibraryState = initial;
   let turn = 0;
+  // Drawings deleted from this page. A list that was already on its way must not bring their rows back.
+  const deletedHere = new Set<string>();
   let offset = 0;
 
   function set(patch: Partial<LibraryState>) {
@@ -130,16 +132,18 @@ export function libraryController(deps: Deps) {
     try {
       const page = await deps.service.list({ sort, query, offset });
       if (mine !== turn) return;
+      const late = page.entries.filter(entry => deletedHere.has(entry.id)).length;
+      const listed = page.entries.filter(entry => !deletedHere.has(entry.id));
       const savedAt = now();
       session.verify(page.libraryId);
-      cache.merge(page.libraryId, page.entries, savedAt, !query && !page.nextOffset && !append);
-      const rows: Row[] = append ? [...state.rows, ...page.entries.filter(entry => !state.rows.some(row => row.id === entry.id))] : page.entries;
+      cache.merge(page.libraryId, listed, savedAt, !query && !page.nextOffset && !append);
+      const rows: Row[] = append ? [...state.rows, ...listed.filter(entry => !state.rows.some(row => row.id === entry.id))] : listed;
       offset = page.nextOffset ?? offset + page.entries.length;
       set({
-        phase: "ready", rows, total: page.total, hasMore: page.nextOffset !== undefined, loadingMore: false, fromCache: false,
+        phase: "ready", rows, total: page.total - late, hasMore: page.nextOffset !== undefined, loadingMore: false, fromCache: false,
         libraryId: page.libraryId, syncedAt: savedAt, message: undefined, recents: recents(page.libraryId),
       });
-      void refreshVisible(mine, page.entries.map(entry => entry.id));
+      void refreshVisible(mine, listed.map(entry => entry.id));
     } catch (error) {
       if (mine !== turn) return;
       const reason = error instanceof LibraryError ? error : new LibraryError("offline", 0, "Can’t reach My documents.");
@@ -161,7 +165,7 @@ export function libraryController(deps: Deps) {
       await deps.service.remove(id);
       cache.drop(id);
       set({ rows: state.rows.filter(item => item.id !== id), total: Math.max(0, state.total - 1),
-        notice: { text: `“${row.title}” removed from My documents. The drawing, its links and other people’s lists are unchanged.`, undo: { id, title: row.title } } });
+        notice: row.deleted ? { text: `“${row.title}” removed from My documents. Its creator had already deleted it.` } : { text: `“${row.title}” removed from My documents. The drawing, its links and other people’s lists are unchanged.`, undo: { id, title: row.title } } });
     } catch (error) {
       setRow(id, { busy: undefined });
       fail(id, error instanceof LibraryError && error.kind === "signin" ? error.message : "Couldn’t remove this document. Nothing changed. Try again.");
@@ -180,12 +184,12 @@ export function libraryController(deps: Deps) {
     } catch (error) {
       setRow(id, { busy: undefined });
       const status = (error as { status?: number }).status;
-      const message = status === 403 ? "Only the person who created this drawing can delete it. Nothing was deleted."
-        : status === 0 ? "Couldn’t reach the board service. Nothing was deleted. Check your connection and try again."
-        : "Couldn’t delete this drawing. Nothing was deleted. Try again.";
-      if (status === 403) setRow(id, { canDelete: false });
+      // The Worker refused, so nothing changed. Without an answer the deletion may have gone through.
+      const message = status === 403 || status === 404 ? `${(error as Error).message} Nothing was deleted.`
+        : "The board service didn’t confirm the deletion, so this drawing may or may not be gone. Check your connection and try again. Trying again is safe.";
       return { ok: false, message };
     }
+    deletedHere.add(id);
     cache.drop(id);
     deps.onDeleted?.(id);
     set({ rows: state.rows.filter(item => item.id !== id), total: Math.max(0, state.total - 1),
@@ -308,11 +312,6 @@ export function libraryController(deps: Deps) {
       return () => { listeners.delete(listener); };
     },
     load, remove, undo, rename, addLink, importRecents, clearOldRecents, deleteDrawing,
-    /** Forgets what this page saved or showed for a drawing: the cached row, and nothing on the server. */
-    forget(id: string) {
-      cache.drop(id);
-      set({ rows: state.rows.filter(row => row.id !== id), total: Math.max(0, state.total - (state.rows.some(row => row.id === id) ? 1 : 0)) });
-    },
     more: () => state.hasMore && !state.loadingMore ? load({ append: true }) : Promise.resolve(),
     dismiss: () => set({ notice: undefined }),
     // Rows that exist while the library is unreachable: this browser's own recents, offered read-only.

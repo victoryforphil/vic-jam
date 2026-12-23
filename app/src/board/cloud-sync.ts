@@ -2,11 +2,14 @@ import { BoardServiceError, type boardService } from "./cloud.ts";
 import { imageIds, type Board } from "./model.ts";
 import type { Journal } from "./web-board-store.ts";
 
-type Service = ReturnType<typeof boardService>["edit"];
+// Sync can never delete a drawing, so it is not given the means to.
+type Service = Omit<ReturnType<typeof boardService>["edit"], "delete">;
 type Status = "Pending" | "Saving…" | "Saved to cloud" | "Offline" | "Sync error" | "Conflict" | "Deleted";
 type Snapshot = { board: Board; status: Status; message?: string; unsafe?: boolean };
 const SAVE_DELAY = 650;
-export const deletedMessage = "This drawing was deleted by its creator, so it can’t be saved or reopened. Edits that hadn’t saved stay in a recovery copy on this device. Save a JSON copy to keep them.";
+const deletedMessage = (unsynced: boolean) => "Its creator deleted it for everyone, so it can’t be saved or reopened. "
+  + (unsynced ? "Your edits that hadn’t saved are in a recovery copy on this device. " : "")
+  + "Save a JSON copy to keep what’s on screen.";
 
 export function cloudSync(options: {
   board: Board;
@@ -58,9 +61,12 @@ export function cloudSync(options: {
       options.onDeleted?.(id);
     }
     clearTimeout(timer);
-    store();
-    show("Deleted", deletedMessage);
+    // A save already on its way can't bring the board back, and its answer no longer matters.
+    generation++;
+    saving = false;
+    showDeleted(store());
   }
+  const showDeleted = (stored = true) => show("Deleted", deletedMessage(!!pending), !stored);
 
   function conflict() {
     pending!.conflict = true;
@@ -83,7 +89,7 @@ export function cloudSync(options: {
 
   async function sync() {
     clearTimeout(timer);
-    if (deleted) return show("Deleted", deletedMessage);
+    if (deleted) return showDeleted();
     if (!active || saving || pending?.conflict) return;
     if (pending?.baseRevision === null) pending.createTitle ??= pending.board.title;
     if (!store()) return;
@@ -139,8 +145,9 @@ export function cloudSync(options: {
   function stage(board: Board) {
     state = { ...state, board };
     pending = { ...pending, baseRevision, board };
-    if (!store()) return;
-    if (deleted) return show("Deleted", deletedMessage);
+    const stored = store();
+    if (deleted) return showDeleted(stored);
+    if (!stored) return;
     if (pending.conflict) return conflict();
     if (!online()) show("Offline", "Edits are kept on this device and will sync when you reconnect.");
     else if (!saving && state.status !== "Sync error") show("Pending");
@@ -150,6 +157,7 @@ export function cloudSync(options: {
 
   function start() {
     active = true;
+    if (deleted) return;
     if (pending?.conflict) conflict();
     else schedule(0);
   }
@@ -162,6 +170,8 @@ export function cloudSync(options: {
 
   return {
     start, stop, stage, retry: sync,
+    /** This profile just deleted the board, so there is no need to wait for the next save to find out. */
+    markDeleted: gone,
     discard() { stop(); persist(undefined); },
     snapshot: () => state,
     hasNotionRef: (id: string, ref: string) => savedBoard?.nodes.find(node => node.id === id)?.notion?.ref === ref,

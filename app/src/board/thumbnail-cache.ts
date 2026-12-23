@@ -47,12 +47,11 @@ export function thumbnailCache(options: {
     const current = () => jobs.get(job.key) === job;
     try {
       const blob = await job.run(job.controller.signal);
-      if (job.controller.signal.aborted) { if (current()) drop(job.key); }
-      else if (!blob) entries.set(job.key, { state: "empty" });
+      if (!current()) return;
+      if (!blob) entries.set(job.key, { state: "empty" });
       else entries.set(job.key, { state: "ready", url: createUrl(blob) });
     } catch {
-      if (job.controller.signal.aborted) { if (current()) drop(job.key); }
-      else entries.set(job.key, { state: "failed" });
+      if (current()) entries.set(job.key, { state: "failed" });
     } finally {
       running--;
       if (current()) jobs.delete(job.key);
@@ -100,14 +99,32 @@ export function thumbnailCache(options: {
           jobs.delete(key);
           entries.delete(key);
           notify();
-        } else mine.controller.abort();
+        } else if (jobs.get(key) === mine) {
+          // Let go at once, so asking again starts a fresh job instead of joining one that is being cancelled.
+          mine.controller.abort();
+          jobs.delete(key);
+          entries.delete(key);
+          notify();
+        }
       };
     },
-    // A failed preview may be tried again, for example after the connection returns.
-    retry(key: string) {
-      if (entries.get(key)?.state === "failed") { entries.delete(key); notify(); }
+    // Failed previews may be tried again, for example after the connection returns.
+    retryFailed() {
+      for (const [key, entry] of [...entries]) if (entry.state === "failed") entries.delete(key);
+      notify();
     },
-    drop(key: string) { drop(key); notify(); },
+    /** Forgets every revision of one drawing, or everything seen under one library. */
+    forget(scope: string, id?: string) {
+      const prefix = id === undefined ? `${scope}:` : `${scope}:${id}:`;
+      for (const [key, job] of [...jobs]) {
+        if (!key.startsWith(prefix)) continue;
+        job.controller.abort();
+        jobs.delete(key);
+        if (waiting.includes(job)) waiting.splice(waiting.indexOf(job), 1);
+      }
+      for (const key of [...entries.keys()]) if (key.startsWith(prefix)) drop(key);
+      notify();
+    },
     clear() {
       for (const job of jobs.values()) job.controller.abort();
       waiting.length = 0;

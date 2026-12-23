@@ -666,7 +666,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function canLeave() {
     doc.flush();
-    return (!cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
+    return (doc.mayLeaveDeleted() && !cloud?.snapshot().unsafe && doc.status !== "Unsaved") ||
       window.confirm("Recovery couldn't be saved in this profile. Leave without saving a JSON copy?");
   }
 
@@ -689,6 +689,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const listBoards = web?.list ??
     (async (): Promise<BoardChoice[]> => (await doc.drafts()).map(draft => ({ ...draft, kind: "local" })));
 
+  const openDrawing = { board: () => doc.snapshotForExport(), imagesInUse: doc.imagesInUse, markDeleted: doc.markDeleted };
+
   function setBoardRemoved(choice: RecentBoard, removed: boolean) {
     const store = choice.kind === "cloud" ? webBoardStore() : boardFiles;
     store.setRecentRemoved(choice.id, removed);
@@ -697,7 +699,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   async function openBoard(choice: BoardChoice) {
     if (choice.kind !== "local" || cloud) {
       if (canLeave()) await web?.open(choice);
-    } else {
+    } else if (doc.mayLeaveDeleted()) {
       const next = await doc.openDraft(choice.id);
       if (next) {
         choose();
@@ -709,7 +711,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   async function keepLocal() {
     try {
       await doc.keepLocal();
-      web?.local();
+      if (cloud) web?.local();
     } catch {
       doc.setError("Couldn’t keep a local draft. Save JSON before leaving.");
     }
@@ -1385,7 +1387,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           add("File / Remove from Recents", title, () => draftList.current?.show(choice), { id, detail });
         }
       }
-      if (cloud && doc.sync?.message) {
+      if (doc.deleted) add("File", "Keep deleted drawing as a local draft", () => void keepLocal(), { keywords: "recovery copy" });
+      else if (cloud && doc.sync?.message) {
         if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
         else add("Cloud", "Retry cloud save", () => cloud.retry(), { keywords: "sync upload" });
         add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
@@ -2478,9 +2481,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </Button>
           {web
             ? <MyDocuments controls={draftList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} />
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} editor={openDrawing} />
             : <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
-              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} />}
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} hosted={hosted} editor={openDrawing} />}
           {hosted && (
             <Button role={actionRole} variant="ghost" title={hostedHint} aria-label="Open My documents on the web" onClick={hosted.open}>
               <ExternalLink /> <span>{compact ? "Open My documents on the web" : "Web documents"}</span>
@@ -2513,20 +2516,26 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         <SharePanel key={board.id} board={board} progress={setUpload}
           section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
           close={closeShare} save={doc.save} />)}
-      {cloud && doc.sync?.message && (
-        <section className="surface cloud-warning" aria-label={doc.sync.status === "Deleted" ? "Drawing deleted" : "Cloud save recovery"}
-          role={doc.sync.status === "Deleted" ? "alert" : undefined}>
-          {doc.sync.status === "Deleted" && <strong>This drawing was deleted</strong>}
+      {doc.deleted ? (
+        <section className="surface cloud-warning" aria-label="Drawing deleted" role="alert">
+          <strong>This drawing was deleted</strong>
+          <p>{doc.sync?.message ?? "It is no longer saved on this device. What’s on screen is read-only and goes away when you leave. Save a JSON copy to keep it."}</p>
+          <div className="share-actions">
+            <Button variant="primary" onClick={doc.save}>Save JSON copy</Button>
+            <Button variant="ghost" onClick={keepLocal}>Keep as local draft</Button>
+            <Button variant="ghost" onClick={() => draftList.current?.show()}>{web ? "My documents" : "Local drafts"}</Button>
+          </div>
+        </section>
+      ) : cloud && doc.sync?.message && (
+        <section className="surface cloud-warning" aria-label="Cloud save recovery">
           <p>{doc.sync.message}</p>
           <div className="share-actions">
-            {doc.sync.status === "Deleted" ? <Button variant="primary" onClick={doc.save}>Save JSON copy</Button> :
-              doc.sync.status === "Conflict" ?
-                <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
-                <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
-            {doc.sync.status === "Deleted" ? <Button variant="ghost" onClick={keepLocal}>Keep as local draft</Button> :
-              <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
-                {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
-              </Button>}
+            {doc.sync.status === "Conflict" ?
+              <Button variant="ghost" onClick={web?.latest}>Open cloud version</Button> :
+              <Button variant="ghost" onClick={cloud.retry}>Retry</Button>}
+            <Button variant="ghost" onClick={doc.sync.unsafe ? doc.save : keepLocal}>
+              {doc.sync.unsafe ? "Save JSON" : "Keep as local draft"}
+            </Button>
           </div>
         </section>
       )}

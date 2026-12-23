@@ -139,11 +139,34 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
     return rows;
   }
 
+  // Every board an unsynced journal could still send, including a request in flight. Unlike recoveries, this
+  // throws on malformed bytes, so image cleanup keeps everything instead of guessing.
+  function journaled(): Board[] {
+    const boards: Board[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const name = storage.key(i);
+      if (!name?.startsWith(OUTBOX)) continue;
+      const entry = journal(name.slice(OUTBOX.length)).read();
+      if (entry) boards.push(entry.board, ...(entry.attempt ? [entry.attempt.board] : []));
+    }
+    return boards;
+  }
+
+  // Explicit, and only for a drawing already deleted from the cloud: any other journal can still sync.
+  function deleteRecovery(key: string) {
+    const draft = journal(key);
+    const entry = draft.read();
+    if (!entry) return;
+    if (!isDeleted(entry.board.id)) throw new Error("This recovery draft can still sync. Open it instead.");
+    draft.write(undefined);
+  }
+
   return {
     recents: () => entries().filter(row => !removed(row.id)),
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(storage, "cloud", id, removed),
     // Forgets this browser's cloud pointers only. Boards, journals and the last-open marker are untouched.
     clearRecents: () => storage.setItem(RECENTS, "[]"),
     remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST), markDeleted, isDeleted,
+    journaled, deleteRecovery,
   };
 }

@@ -13,10 +13,6 @@
 .local-drafts .draft-open {
   flex:1; min-width:0; min-height:44px; height:auto; text-align:left; padding:10px; white-space:normal;
 }
-.local-drafts .draft-remove {
-  flex:0 0 auto; max-width:46%; min-height:44px; height:auto; padding:8px; white-space:normal;
-  font-size:12px; color:var(--iu-text-2);
-}
 .local-drafts .draft-open .iu-button-label {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 8px; width:100%;
 }

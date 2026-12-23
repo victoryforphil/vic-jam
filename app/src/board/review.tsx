@@ -9,6 +9,7 @@ export function Review() {
   const [board, setBoard] = useState<Board>();
   const [section, setSection] = useState<string>();
   const [error, setError] = useState("");
+  const [deleted, setDeleted] = useState(false);
   useEffect(() => {
     const grant = parseReview(location.hash);
     if (!grant) {
@@ -20,6 +21,7 @@ export function Review() {
       try {
         setBoard(await boardService().view(id, token));
       } catch (reason) {
+        if (reason instanceof BoardServiceError && reason.status === 410) return setDeleted(true);
         setError(reason instanceof BoardServiceError && [401, 403].includes(reason.status)
           ? "This link is invalid or revoked. Ask the owner for a new link."
           : "We couldn’t open this board. Check your connection and site access, then try again.");
@@ -32,7 +34,11 @@ export function Review() {
   return (
     <main className="jam">
       <section className="surface review-message" role="status">
-        <strong>{error ? "Review unavailable" : "Opening shared board…"}</strong>
+        <strong>{deleted ? "This drawing was deleted" : error ? "Review unavailable" : "Opening shared board…"}</strong>
+        {deleted && <>
+          <p>Its creator deleted it for everyone, so this link no longer opens it.</p>
+          <Button variant="primary" onClick={() => location.replace("/")}>Return to my board</Button>
+        </>}
         {error && <>
           <p>{error}</p>
           <Button variant="primary" onClick={() => location.reload()}>Try again</Button>
