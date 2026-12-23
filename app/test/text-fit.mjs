@@ -30,7 +30,8 @@ const nodes = [
   box("nested", "section", 690, 170, 140, 70, "Nested retry lane for failed jobs", { parentId: "section" }),
   box("small", "section", 660, 290, 64, 44, "Section with a rather long name"),
 ];
-const board = { formatVersion: 1, id: "text-fit", title: "Text fit", revision: 1, nodes, edges: [] };
+const board = { formatVersion: 1, id: "text-fit", title: "Text fit", revision: 1, nodes,
+  edges: [{ id: "wire", from: { x: 0, y: 660 }, to: { x: 240, y: 660 }, route: "straight", label: "POST /jobs\nqueued" }] };
 
 /** Each rendered line of text, in page pixels. */
 const lines = locator => locator.evaluate(root => {
@@ -75,7 +76,7 @@ test("labels keep their place, scrollbars stay compact and section titles keep t
   await page.goto(server.resolvedUrls.local[0]);
   await page.locator('[data-item="code"] .cm-scroller').waitFor();
   await page.evaluate(() => document.fonts.ready);
-  const item = id => page.locator(`[data-item="${id}"].shape`);
+  const item = id => page.locator(`[data-item="${id}"]:is(.shape, .edge-label)`);
   const caption = id => item(id).locator(".caption");
   const editor = page.locator(".label-editor .ProseMirror");
   const shot = name => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
@@ -115,9 +116,10 @@ test("labels keep their place, scrollbars stay compact and section titles keep t
   await shot("board");
   for (const percent of [50, 100, 200]) {
     await zoomTo(percent);
-    for (const id of ["plain", "diamond", "ellipse", "sized", "faced", "mixed", "text", "narrow", "tiny"]) {
+    for (const id of ["plain", "diamond", "ellipse", "sized", "faced", "mixed", "text", "narrow", "tiny", "wire"]) {
       await center(id);
-      const committed = await lines(caption(id));
+      const words = id === "wire" ? item(id) : caption(id);
+      const committed = await lines(words);
       await item(id).dblclick();
       await editor.waitFor();
       const editing = await lines(editor);
