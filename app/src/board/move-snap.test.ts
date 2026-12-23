@@ -3,7 +3,7 @@ import test from "node:test";
 import type { BoardNode } from "./model.ts";
 import { leftBehind, snapMove, snapResize, snapScene, type SnapMatches, type SnapOptions } from "./move-snap.ts";
 import { bounds, type Point } from "./geometry.ts";
-import { groupBox, scaleMembers } from "./group-resize.ts";
+import { groupBox, linkedScale, scaleMembers } from "./group-resize.ts";
 import { corners, keepsProportions, resized, type Corner } from "./resize.ts";
 
 function box(id: string, x: number, y: number, width = 100, height = 60, extra: Partial<BoardNode> = {}): BoardNode {
@@ -94,7 +94,8 @@ function scale(nodes: BoardNode[], ids: Set<string>, corner: Corner, raw: Point,
     const placed = scaleMembers(nodes, ids, box, delta, corner);
     return groupBox(nodes.map(node => ({ ...node, ...placed.get(node.id) })), ids)!;
   };
-  const snap = snapResize({ box, still: leftBehind(nodes, ids), corner, fit: "group", place }, raw, everywhere, 1, options);
+  const snap = snapResize({ box, still: leftBehind(nodes, ids), corner,
+    fit: linkedScale(nodes, ids) ? "linked" : "group", place }, raw, everywhere, 1, options);
   return { ...snap, box: place(snap.delta) };
 }
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-3, `${actual} is not ${expected}`);
@@ -177,11 +178,11 @@ test("a scaled group lands its painted edge on the line, whatever its members al
   const next = scale(plain, ids, "se", { x: 57, y: 0 }, objects);
   assert.deepEqual([next.box.x, next.box.width], [0, 460]);
   assert.deepEqual(next.guides.map(guide => guide.at), [460]);
-  // An image keeps its proportions, so the edge trails the pointer.
+  // An image keeps its proportions, so its group does too and the edge trails the pointer.
   const mixed = [box("a", 0, 0), box("b", 200, 200, 200, 100, { type: "image", assetId: "a".repeat(64) }), target];
-  const trailing = scale(mixed, ids, "se", { x: 63, y: 0 }, objects);
+  const trailing = scale(mixed, ids, "se", { x: 93, y: 0 }, objects);
   near(trailing.box.x + trailing.box.width, 460);
-  assert.ok(trailing.delta.x > 60);
+  near(trailing.box.height, 345);
   assert.deepEqual(trailing.guides.map(guide => guide.axis), ["x"]);
   const stepped = scale(plain, ids, "nw", { x: -33, y: -47 }, grid);
   [stepped.box.x, stepped.box.y, stepped.box.width, stepped.box.height].forEach((value, i) => near(value, [-40, -40, 440, 300][i]));

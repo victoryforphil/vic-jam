@@ -109,10 +109,10 @@ import { arrowMarker, dashArray, isStyled, normalizeLine, resolveLine, type Arro
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
-import { carriedNodes, moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
+import { carriedLines, carriedNodes, holdsLine, movedEnds, moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
 import { activeDrill, groupCandidates, groupEdits, groupScope, selectedGroup, toggleGroup, ungroupEdits, withGroups, type Drill } from "./groups";
-import { groupBox, scaleEdits, scaleMembers, type Rect } from "./group-resize";
+import { groupBox, linkedScale, scaleEdits, scaleGroup, scaleMembers, type Rect } from "./group-resize";
 import { PenLayer } from "./pen-layer";
 import { pinchCamera, trackPinch, wheelZooms, zoomCamera, type Camera } from "./canvas-gestures";
 import { pathPoints, pathShape, type PathPoint } from "./paths";
@@ -396,7 +396,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const drilled = activeDrill(board.nodes, selection, drill);
   // A group's members scale together, so the preview and the commit share one placement.
   const scaling = drag?.kind === "scale" && moved
-    ? scaleMembers(board.nodes, drag.ids, drag.box, by, drag.corner, textHeight, labelRoom) : undefined;
+    ? scaleGroup(board, drag.ids, drag.box, by, drag.corner, textHeight, labelRoom) : undefined;
+  const freeEnds = scaling?.ends ?? (drag?.kind === "move" && moved
+    ? movedEnds(board, drag.ids, end => ({ x: end.x + by.x, y: end.y + by.y })) : undefined);
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
@@ -429,7 +431,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         return { ...n, ...relayout(n, drag.node, resizeWithLabel(drag.node, by, drag.corner), textHeight) };
       }
     }
-    if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
+    if (scaling?.placed.has(n.id)) return { ...n, ...scaling.placed.get(n.id) };
     if (typed?.id === n.id && editing === n.id) return grown(n);
     if (!appearancePreview || !selection.has(n.id)) return n;
     if (!n.labelFor || !selection.has(n.labelFor)) return previewAppearance(n, appearancePreview, true);
@@ -1200,7 +1202,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   function remove() {
     // Remove selected connectors before deleting nodes and their incident connectors.
     // A shape takes its label with it, so a label selected with its shape needs no delete of its own.
-    const items = [...board.edges, ...board.nodes].filter(item => selection.has(item.id) &&
+    const lines = carriedLines(board, selection);
+    const items = [...board.edges, ...board.nodes].filter(item => (selection.has(item.id) || lines.has(item.id)) &&
       !("labelFor" in item && item.labelFor && selection.has(item.labelFor)));
     if (items.length) commit(...items.map(({ id }) => ({ type: "delete" as const, id })));
     choose();
@@ -1610,7 +1613,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       deleteItem,
     ] };
     if (active?.type === "section") {
-      const count = subtree(board, active.id).size - 1;
+      const inside = subtree(board, active.id);
+      const count = inside.size - 1 + board.edges.filter(edge => holdsLine(active, inside, edge)).length;
       return { label: "Section actions", create: active, actions: [
         copy,
         { ...editLabel, label: "Rename section" },
@@ -2196,7 +2200,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         } else history(k === "y" || e.shiftKey);
         return;
       }
-      if (nudge[e.key] && hasLayers && !drag) {
+      if (nudge[e.key] && !drag && (hasLayers || carriedLines(doc.current, selection).size)) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
         const { x, y } = nudge[e.key];
@@ -2423,7 +2427,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const { corner } = handle;
       const members = board.nodes.filter(node => ids.has(node.id));
       if (box) setDrag({ kind: "scale", start, ids, box, corner, scene: {
-        box, still: leftBehind(board.nodes, movingNodes(board, ids)), corner, fit: "group",
+        box, still: leftBehind(board.nodes, movingNodes(board, ids)), corner,
+        fit: linkedScale(members, ids) ? "linked" : "group",
         place: by => {
           const placed = scaleMembers(members, ids, box, by, corner, textHeight, labelRoom);
           return groupBox(members.map(node => ({ ...node, ...placed.get(node.id) })), ids)!;
@@ -2560,7 +2565,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (drag.kind === "scale" && moved) {
       const { delta } = snapped(drag.scene, { x, y }, e.ctrlKey || e.metaKey, matches);
       // One batch, so one undo step. Nothing is committed when the box did not change.
-      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, delta, drag.corner, textHeight, labelRoom));
+      const { placed, ends } = scaleGroup(doc.current, drag.ids, drag.box, delta, drag.corner, textHeight, labelRoom);
+      const edits = scaleEdits(doc.current, placed, ends);
       if (edits.length) commit(...edits);
     }
     if (drag.kind === "resize" && moved) {
@@ -2635,7 +2641,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const bending = drag?.kind === "bend" && moved ? drag.edge.id : undefined;
   const paths = board.edges.map(saved => {
     // The color picker previews on the selected line before it commits.
-    const link = fillPreview && saved.id === selected && saved.route !== "yarn" ? { ...saved, color: fillPreview } : saved;
+    const link = fillPreview && saved.id === selected && saved.route !== "yarn" ? { ...saved, color: fillPreview }
+      : freeEnds?.has(saved.id) ? { ...saved, ...freeEnds.get(saved.id) } : saved;
     const ends = edgeEnds(link, byId);
     const original = edgePath(link, ...ends);
     const moving = preview && connection?.reconnect?.edge === saved ? preview : undefined;
@@ -2675,14 +2682,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
-  // Only nodes can scale; connectors follow their attachments.
+  // It takes two nodes to scale. Connectors follow their attachments, and free ends scale with the rest.
   let scaleSet: Set<string> | undefined;
   if (multiple && !review && !drilled && tool === "select" && !space && !editing && (!drag || drag.kind === "scale") &&
     !picker && !library) {
     let selectedNodes = 0;
     for (const id of selection) {
       if (byId.has(id) && ++selectedNodes === 2) {
-        scaleSet = carriedNodes(board, selection);
+        scaleSet = new Set([...carriedNodes(board, selection), ...carriedLines(board, selection)]);
         break;
       }
     }
