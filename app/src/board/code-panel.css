@@ -2,15 +2,19 @@
 .jam .code-panel {
   --code-keyword:#7a2f9e; --code-string:#1c6b35; --code-number:#974b00; --code-comment:#5f6670;
   --code-type:#00627a; --code-name:#1d4e89; --code-def:#8a3b12; --code-surface:var(--iu-surface-raised);
-  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; outline:none;
-  container-type:inline-size; border:1px solid var(--iu-line-edge); border-radius:8px;
-  background:var(--code-surface); color:var(--iu-text-1); box-shadow:0 1px 3px #0002;
+  position:absolute; inset:0; outline:none; container-type:inline-size; color:var(--iu-text-1);
+}
+/* The card clips to its rounded corners. The controls that hang below it sit outside the clip. */
+.jam .code-card {
+  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden;
+  border:1px solid var(--iu-line-edge); border-radius:8px; background:var(--code-surface); box-shadow:0 1px 3px #0002;
 }
 :root[data-appearance=dark] .jam .code-panel {
   --code-keyword:#d0a8ee; --code-string:#a3d6a4; --code-number:#f0b47e; --code-comment:#9b9b9b;
   --code-type:#83d2df; --code-name:#a3c6f2; --code-def:#efd9b2; --code-surface:var(--iu-surface-panel);
 }
-.jam .code-panel[data-editing] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.jam .code-panel[data-editing] .code-card { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+.jam .code-panel[data-collapsed] .code-head { border-bottom-color:transparent }
 
 .jam .code-head {
   flex:none; display:flex; align-items:center; gap:6px; height:34px; padding:0 4px 0 10px; cursor:move;

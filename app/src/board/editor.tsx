@@ -139,6 +139,7 @@ import { CodePanel } from "./code-panel";
 import { TablePanel } from "./table-panel";
 import { runTableAction } from "./table-actions";
 import { tableCommands } from "./table-commands";
+import { cleanPatch, collapsePatch } from "./item-view";
 import { blankCells, formatTsv, tableSize, type TableAction } from "./table";
 
 type Camera = Point & { zoom: number };
@@ -2044,7 +2045,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 }}
                 onFlush={doc.flush} onDraft={(row, column, text) => doc.writeCell(node.id, row, column, text)} onDiscard={doc.discardCell}
                 onAction={action => tableAction(node.id, action)} onHistory={tableHistory}
-                onSave={() => void doc.save()} onError={doc.setError} />
+                onSave={() => void doc.save()} onError={doc.setError}
+                onClean={() => { const patch = cleanPatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
+                onCollapse={() => { const patch = collapsePatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }} />
               : code ? <CodePanel node={node} sessionKey={`${board.id}:${node.id}`} source={node.source ?? ""}
                 selected={selected === node.id} active={editing === node.id} readOnly={!!review}
                 entry={codeEntry} view={`${cam.x} ${cam.y} ${cam.zoom}`} layout={layout}
@@ -2058,6 +2061,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                   preferLanguage(language);
                   commit({ type: "updateNode", id: node.id, patch: { language } });
                 }}
+                onClean={() => { const patch = cleanPatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
+                onCollapse={() => { const patch = collapsePatch(node); if (patch) commit({ type: "updateNode", id: node.id, patch }); }}
                 allowance={() => codeAllowance(doc.current, node.id, !!cloud)}
                 onRefuse={() => doc.setError(codeLimitMessage)} />
               : node.type === "link" ? node.notion
