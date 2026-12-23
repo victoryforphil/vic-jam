@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import { promisify } from "node:util";
 
 const site = "https://jam.victoryfor.dev";
@@ -65,6 +66,34 @@ function failure(text) {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
+// A Streamable HTTP POST can return a single JSON object or an SSE stream.
+// Ignore progress and keepalives. End our read as soon as this request has an answer.
+async function reply(response, id) {
+  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (type === "application/json") return response.json();
+  if (type !== "text/event-stream" || !response.body) {
+    throw new SetupError(type === "text/html" || response.status === 401 ? authenticate : unknown);
+  }
+  const input = Readable.fromWeb(response.body);
+  const lines = createInterface({ input, crlfDelay: Infinity });
+  const data = [];
+  try {
+    for await (const line of lines) {
+      if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      if (line || !data.length) continue;
+      const event = data.join("\n");
+      data.length = 0;
+      if (!event.trim()) continue;
+      const rpc = JSON.parse(event);
+      if (rpc.id === id && ("result" in rpc || "error" in rpc)) return rpc;
+    }
+    throw new SetupError(unknown);
+  } finally {
+    lines.close();
+    input.destroy();
+  }
+}
+
 async function call(id, params) {
   if (!tools.some(tool => tool.name === params?.name)) return failure("Unknown Vic Jam tool. Use tools/list.");
   const body = JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call",
@@ -80,8 +109,8 @@ async function call(id, params) {
       },
     });
     // Never relay proxy pages, sign-in redirects, headers or raw exceptions to the model.
-    if (!response.headers.get("content-type")?.startsWith("application/json")) return failure(authenticate);
-    const rpc = await response.json();
+    if (response.status >= 300 && response.status < 400) return failure(authenticate);
+    const rpc = await reply(response, id);
     if (response.status === 401 || rpc.code === "ACCESS_REQUIRED") return failure(authenticate);
     if (response.status === 403) return failure(settings);
     if (response.status === 410) return failure("This drawing has been deleted.");

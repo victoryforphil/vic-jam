@@ -46,6 +46,16 @@ function connect(messages, mode = "ok") {
       if (session !== headers["X-Vic-Jam-Agent"]) throw Error();
       if ("${mode}" === "redirect") return new Response("private login page", { status: 302 });
       if ("${mode}" === "denied") return Response.json({ code: "MCP_ACCESS_REQUIRED" }, { status: 403 });
+      if ("${mode}" === "stream") {
+        const lines = [": ping", "", "event: message", 'data: {"method":"notifications/progress"}', "",
+          'data: {"id":"other","result":{}}', "", "event: message", 'data: {"id":' + data.id + ',',
+          'data: "result":{"content":[{"type":"text","text":"board_graph"}]}}', "", ""];
+        const bytes = new TextEncoder().encode(lines.join("\\r\\n"));
+        const stream = new ReadableStream({ start(c) {
+          c.enqueue(bytes.slice(0, 31)); c.enqueue(bytes.slice(31)); c.close();
+        } });
+        return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+      }
       return Response.json({ id: data.id, result: { content: [{ type: "text", text: data.params.name }] } });
     };`;
   const result = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(mocks), connector, url],
@@ -73,4 +83,9 @@ test("sign-in and missing permission have distinct, actionable errors", () => {
     assert.equal(item.isError, true);
     assert.match(item.content[0].text, pattern);
   }
+});
+
+test("hosted SSE responses skip notifications and match the call across multiline frames", () => {
+  const { replies: [item] } = connect([rpc(18, "tools/call", call)], "stream");
+  assert.equal(item.content[0].text, "board_graph");
 });
