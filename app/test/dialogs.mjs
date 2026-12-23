@@ -33,7 +33,7 @@ async function open(t, path, { size = "desktop", colorScheme = "light", saved, c
   await context.route("**/api/**", route => cloud && route.request().url().endsWith(`/api/boards/${id}/edit`)
     ? route.fulfill({ json: { board } }) : route.fulfill({ status: 404, json: { error: "Not found" } }));
   // Without the app bundle the page shows exactly what a browser can paint before React starts.
-  if (!scripts) await context.route("**/assets/*.js", route => route.abort());
+  if (!scripts) await context.route("**/assets/*.js", route => route.request().url().endsWith("/appearance.js") ? route.continue() : route.abort());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(new URL(path, server.resolvedUrls.local[0]).href);
