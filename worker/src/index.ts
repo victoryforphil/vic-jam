@@ -124,7 +124,7 @@ export default {
     if (!url.pathname.startsWith("/api/")) {
       // Static assets are served first. Only app routes may fall back to the shell.
       if ((request.method === "GET" || request.method === "HEAD") &&
-          (url.pathname === "/desktop" || /^\/b\/[\w-]*\/?$/.test(url.pathname))) {
+          (url.pathname === "/desktop" || /^\/documents\/?$/.test(url.pathname) || /^\/b\/[\w-]*\/?$/.test(url.pathname))) {
         return env.ASSETS.fetch(new Request(new URL("/", url), request));
       }
       return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });

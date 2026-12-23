@@ -111,6 +111,10 @@ Grouped shapes could be moved but not resized, and the only way to scale or move
 
 The user asked for color and style changes to take effect from the gesture, with no Apply step, and for the formatting menus to be smoothed out and matured after a design review. A choice applies on click. A drag or typed value previews live and commits one undo step on release, Enter or blur. Escape cancels an active drag or invalid text, otherwise it closes without reverting what was applied. Mixed selections change only the touched property. Appearance is one compact panel (Fill, Stroke, Layer) and the custom picker lives inside it. Custom font size follows the same model. Review notes and mock: [#181](https://github.com/victoryforphil/vic-jam/issues/181#issuecomment-7977002900). Recheck against future builds that no color or style control reintroduces Apply or Cancel.
 
-### 2026-12-22 · F25 movable shape labels
+### 2026-12-22 · F25 connector controls stay compact and near the line
+
+The user found the connector controls too large. A font bar sat above an almost full-width strip with a palette and three select fields, and the two bars hid nearby work. They asked for one compact bar immediately above the selected item. If that cannot fit, a selection-only row just above the bottom tool dock is preferred over detached controls at the top center. The bar must stay clear of the item and its handles, and it must disappear with the selection. Text controls appear only while the label is edited. Routes, colors, yarn, stroke, weight, all four arrowhead pairs and undo must keep working. [#199 Connector bar](https://github.com/victoryforphil/vic-jam/issues/199) covers connectors, and [#201](https://github.com/victoryforphil/vic-jam/issues/201) covers shapes. Evidence: [before and after](verification/connector-inspector.png) and [narrow window](verification/connector-inspector-narrow.png).
+
+### 2026-12-22 · F26 movable shape labels
 
 A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).

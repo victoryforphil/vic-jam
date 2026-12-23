@@ -14,14 +14,5 @@
   .yarn-pin .pin-head, .yarn-pin .pin-shadow { transition:transform 120ms ease-out }
 }
 
-.jam .edge-menu { max-width:calc(100vw - var(--notes-width) - 16px); flex-wrap:wrap; justify-content:center }
-.edge-menu .thread-colors {
-  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; max-width:100%;
-  gap:7px; padding:0 9px; border-inline:1px solid var(--jam-divider);
-}
-
 .settings-yarn { margin-top:14px }
 .board-settings .settings-yarn .iu-field-help { margin:4px 0 0 }
-@media(max-width:560px) {
-  .edge-menu .thread-colors { order:1; flex-basis:100%; justify-content:center; border:0; padding:4px 0 }
-}

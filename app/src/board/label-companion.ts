@@ -92,10 +92,20 @@ export function labelFrame(host: Rect & Pick<BoardNode, "type" | "symbol">, heig
 
 const center = (box: Rect) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
-/** The label's own text color. It reads as the shape's ink, not as a text box on the paper. */
-export function labelInk(host: BoardNode, paper: string) {
+/** Whether the middle of a label still lies over its shape. */
+export function onShape(label: Rect, host: Rect & Pick<BoardNode, "type">) {
+  const at = center(label), middle = center(host);
+  const x = Math.abs(at.x - middle.x) / (host.width / 2), y = Math.abs(at.y - middle.y) / (host.height / 2);
+  return host.type === "diamond" ? x + y <= 1 : host.type === "ellipse" ? x * x + y * y <= 1 : x <= 1 && y <= 1;
+}
+
+/**
+ * The label's own text color. It reads as the shape's ink, not as a text box on the paper.
+ * A label dragged off its shape reads against the paper, so it never turns invisible there.
+ */
+export function labelInk(label: Rect, host: BoardNode, paper: string) {
   const asset = shapeAsset(host), area = labelArea(host);
-  if (isIcon(asset) || area?.canvas) return "var(--ink)";
+  if (isIcon(asset) || area?.canvas || !onShape(label, host)) return "var(--ink)";
   const fill = /^#[0-9a-f]{6}$/i.test(host.fill ?? "") ? host.fill : undefined;
   return host.appearance ? appearanceInk(host, paper) : readableInk(fill);
 }

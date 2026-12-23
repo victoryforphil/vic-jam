@@ -9,7 +9,7 @@ import { exportGraph } from "./graph-export.ts";
 import { groupBox, scaleEdits, scaleMembers } from "./group-resize.ts";
 import { groupEdits, ungroupEdits } from "./groups.ts";
 import { draftLabel, fixBlocker, fixEdits, followEdits, labelAppearanceEdits, labelFrame, labelIsOff, labelTextEdits,
-  movableEdits, recenterEdits, visibleLabel } from "./label-companion.ts";
+  labelInk, movableEdits, recenterEdits, visibleLabel } from "./label-companion.ts";
 import { applyBatch, createBoard, undoBatch, validateBoard, type Board, type BoardNode, type Edit } from "./model.ts";
 import { snapScene } from "./move-snap.ts";
 import { moveEdits, movingNodes, placementEdits } from "./sections.ts";
@@ -196,4 +196,13 @@ test("an exported icon or list label stays readable", async () => {
   const words = (id: string) => svg.slice(svg.indexOf(`id="node-${id}"`)).split("</g>")[0];
   assert.match(words(companion(board).id), /fill="#fff"/);
   assert.doesNotMatch(words(companion(board, "f").id), /<text[^>]*fill="#fff"/);
+});
+
+test("a label dragged off a dark shape takes the paper's ink", async () => {
+  const board = movable();
+  const label = companion(board), shape = node(board, "host");
+  assert.equal(labelInk(label, shape, "#ffffff"), "#fff");
+  assert.equal(labelInk({ ...label, y: label.y - 200 }, shape, "#ffffff"), "var(--ink)");
+  const off = apply(board, [{ type: "move", id: label.id, x: label.x, y: label.y - 200 }]);
+  assert.match((await exportSvg(off)).split(`id="node-${label.id}"`)[1], /<text[^>]*fill="#000"/);
 });

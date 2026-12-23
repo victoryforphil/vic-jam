@@ -1,0 +1,14 @@
+/* Padding, not margin, so the pointer can cross the gap without losing the hover. */
+.jam .panel-float { position:absolute; top:100%; right:0; z-index:7; padding-top:6px; opacity:0; pointer-events:none; transition:opacity .12s }
+.jam :is(.table-panel, .code-panel):is(:hover, :focus-within, [data-selected], [data-editing]) > .panel-float { opacity:1; pointer-events:auto }
+/* The actions bar has the same command, so one shows at a time. */
+.jam:has(.item-tools) :is(.table-panel, .code-panel)[data-selected] > .panel-float { display:none }
+.jam .panel-float .iu-button {
+  height:26px; min-width:0; padding:0 9px; font-size:12px; white-space:nowrap;
+  background:var(--iu-surface-chrome); border:1px solid var(--iu-line-edge); border-radius:7px; box-shadow:0 2px 8px #0002;
+}
+.jam .panel-float .iu-button svg { width:14px; height:14px }
+.jam .panel-float .iu-button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:1px }
+@media (prefers-reduced-motion:reduce) { .jam .panel-float { transition:none } }
+/* Viewers cannot change the flag, so there is nothing to show them. */
+.jam .world[data-review] .panel-float { display:none }

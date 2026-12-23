@@ -44,7 +44,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Enough history for the 25 commit titles in About this build.
+          fetch-depth: 100
           persist-credentials: false
+      # Record the commit that was actually checked out, not the SHA of a later workflow_run.
+      - uses: ./.github/actions/build-info
+        with:
+          channel: ${{ github.event_name == 'pull_request' && 'preview' || 'main' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -56,6 +62,8 @@ jobs:
           npm --prefix app test
           node --test scripts/preview/*.test.mjs
       - run: npm --prefix app run build
+      - name: Check the bundle carries this revision
+        run: grep -rqF "$VIC_JAM_GIT_SHA" app/dist/assets
       - run: node scripts/preview/site.mjs app/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

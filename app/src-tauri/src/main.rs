@@ -2,6 +2,7 @@
 
 mod board_files;
 mod sharing;
+mod web_link;
 
 #[tauri::command]
 fn bridge_snapshot() -> bridge_core::Snapshot {
@@ -10,12 +11,7 @@ fn bridge_snapshot() -> bridge_core::Snapshot {
 
 #[tauri::command]
 fn open_source(url: tauri::Url) -> Result<(), String> {
-    if !matches!(url.scheme(), "http" | "https")
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return Err("Expected a website URL without credentials".into());
-    }
+    web_link::check(&url)?;
     open::that_detached(url.as_str()).map_err(|error| error.to_string())
 }
 
@@ -26,6 +22,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bridge_snapshot,
             open_source,
+            web_link::documents_link,
+            web_link::open_documents,
             board_files::open_board_file,
             board_files::save_board_file,
             board_files::save_binary_export,
