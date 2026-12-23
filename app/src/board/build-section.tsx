@@ -1,5 +1,5 @@
 import { Check, Copy, Info } from "lucide-react";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { Button } from "../components/instrument/button";
 import { build, buildCopyLine, localTime, shortSha, type Build } from "../build-info";
 import "./build-section.css";
@@ -20,6 +20,7 @@ export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HT
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const line = buildCopyLine(info);
+  const changes = useId();
 
   async function copy() {
     clearTimeout(timer.current);
@@ -49,6 +50,14 @@ export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HT
       <p role="status" className="build-status">
         {state === "copied" ? "Build information copied." : state === "failed" ? "Couldn’t copy. Select the line above and copy it." : ""}
       </p>
+      {info?.sha && <>
+        <h4 id={changes}>Recent changes</h4>
+        {info.commits
+          ? <ol className="build-changes" tabIndex={0} aria-labelledby={changes}>
+              {info.commits.map((title, index) => <li key={index}>{title}</li>)}
+            </ol>
+          : <p>Commit titles weren’t recorded in this build.</p>}
+      </>}
     </section>
   );
 }

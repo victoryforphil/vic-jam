@@ -44,6 +44,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Enough history for the 25 commit titles in About this build.
+          fetch-depth: 100
           persist-credentials: false
       # Record the commit that was actually checked out, not the SHA of a later workflow_run.
       - uses: ./.github/actions/build-info
