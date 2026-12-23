@@ -1,5 +1,7 @@
 # Instrument UI color picker
 
+> **Superseded in the app (#181).** Vic Jam now applies color and style as you choose them. The app-owned [inline picker](../../app/src/board/live-controls.tsx) replaced the modal Apply and Cancel flow below in every board control, and the installed Instrument UI files are untouched. The notes below record the kit contract and the original integration. A color field that applies on release, accepts 3 or 6 hex digits and offers an optional eyedropper would let the app drop its copy.
+
 Vic Jam uses the published [Instrument UI fields item](https://instrument-ui.victoryforphil.workers.dev/r/instrument-fields.json) for [#56](https://github.com/victoryforphil/vic-jam/issues/56). Select a shape and open the rainbow swatch to try it. The wide layout places the picker to one side so the canvas can show the draft color. A small window uses the same dialog centered over the board.
 
 ![Instrument UI picker beside a selected shape during a live color preview](../verification/color-dialog.png)

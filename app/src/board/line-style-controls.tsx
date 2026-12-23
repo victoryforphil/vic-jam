@@ -23,7 +23,7 @@ function StrokeSample({ style }: { style: LineStyleName }) {
 
 /**
  * Compact line options for a selected straight or bent connector. Every choice applies as it is made,
- * so each is one undo step. The color picker previews while open and commits once on close.
+ * so each is one undo step. Custom color previews live and commits on release, Enter or blur.
  */
 export function LineStyleControls({ edge, recent, apply, preview }: {
   edge: BoardEdge;

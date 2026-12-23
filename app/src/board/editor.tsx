@@ -287,6 +287,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const spaceTap = useRef(new SpaceTap());
   const [fillPreview, setFillPreview] = useState<string>();
   const [appearancePreview, setAppearancePreview] = useState<ShapeAppearance>();
+  const [fontPreview, setFontPreview] = useState<{ id: string; size: number }>();
   const [upload, setUpload] = useState<ImageUpload>();
   const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
   const shareButton = useRef<HTMLButtonElement>(null);
@@ -347,7 +348,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
     if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
     if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
-    return appearancePreview && selection.has(n.id) ? previewAppearance(n, appearancePreview) : n;
+    return appearancePreview && selection.has(n.id) ? previewAppearance(n, appearancePreview, true) : n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = selected ? byId.get(selected) : undefined;
@@ -359,8 +360,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const paintLabel = paintKey === "stroke" ? "Line" : "Fill";
   const paintColors = paintKey === "stroke" ? yarnColors : fillColors;
 
-  function applyAppearance(changes: ShapeAppearance) {
-    const edits = appearanceEdits(doc.current.nodes.filter(node => selection.has(node.id)), changes);
+  function applyAppearance(changes: ShapeAppearance, reveal = false) {
+    const edits = appearanceEdits(doc.current.nodes.filter(node => selection.has(node.id)), changes, reveal);
     if (!edits.length || !commit(...edits)) return false;
     if (changes.backgroundColor) rememberColor(changes.backgroundColor);
     if (changes.frameColor) rememberColor(changes.frameColor);
@@ -626,8 +627,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function label(item: BoardNode | BoardEdge) {
     if (editing !== item.id) {
-      if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={item.runs} blocks={item.blocks} />;
-      return item.runs ? <RichLabel runs={item.runs} /> : item.label;
+      const runs = fontPreview?.id === item.id && selected === item.id
+        ? labelRuns(item).map(run => ({ ...run, fontSize: fontPreview.size }))
+        : item.runs;
+      if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={runs} blocks={item.blocks} />;
+      return runs ? <RichLabel runs={runs} /> : item.label;
     }
     return (
       <LabelEditor
@@ -830,6 +834,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       selectOnly(kept);
       setDrill(held);
     } else setSelection(kept);
+  }
+
+  // Undo and redo work while Appearance is open and leave the selection where it is.
+  function appearanceHistory(redo: boolean) {
+    doc.history(redo);
+    const current = doc.current;
+    const ids = new Set([...current.nodes, ...current.edges].map(item => item.id));
+    setSelection(new Set([...selection].filter(id => ids.has(id))));
   }
 
   // Undo from inside a table keeps the keyboard there, unless the table itself is what went away.
@@ -2006,8 +2018,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const fillPosition = useFillPosition(canvas);
   const selectionAppearance = appearanceNodes.length > 0 && (
     <div className="selection-appearance" key={JSON.stringify([board.id, ...selection])}>
-      <AppearanceTools nodes={appearanceNodes} selectionSize={selection.size} preview={setAppearancePreview}
-        apply={applyAppearance} focusCanvas={() => canvas.current?.focus({ preventScroll: true })} />
+      <AppearanceTools nodes={appearanceNodes} selectionSize={selection.size} recent={recentColors}
+        preview={setAppearancePreview} apply={applyAppearance} undo={appearanceHistory} />
     </div>
   );
   const ports = (node: BoardNode) => sides.map(side => (
@@ -2534,6 +2546,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           key={formatTarget.id}
           styles={labelRuns(formatTarget)}
           defaultSize={labelSize(formatTarget)}
+          previewSize={size => setFontPreview(size === undefined ? undefined : { id: formatTarget.id, size })}
           onFormat={formatLabel}
         />
       )}

@@ -46,18 +46,26 @@ export function appearanceFor(node: Shape, wire?: string) {
 
 // Rebase field-by-field on the committed nodes. Never apply an effective value back to the board
 // just because it was displayed (especially the theme-dependent default outline color).
-export function appearanceEdits(nodes: readonly BoardNode[], changes: ShapeAppearance): Edit[] {
+//
+// With `reveal`, choosing a color for a hidden background or outline turns it on for that node
+// only, so the pick is visible. Nodes that already show paint keep their style untouched.
+export function appearanceEdits(nodes: readonly BoardNode[], changes: ShapeAppearance, reveal = false): Edit[] {
   const edits: Edit[] = [];
   for (const node of nodes) {
     const before = appearanceFor(node);
-    const updates = (Object.keys(changes) as AppearanceKey[]).filter(key => {
-      const value = changes[key];
+    const wanted: ShapeAppearance = { ...changes };
+    if (reveal) {
+      if (changes.backgroundColor && changes.background === undefined && before.background === "none") wanted.background = "solid";
+      if (changes.frameColor && changes.frame === undefined && before.frame === "none") wanted.frame = "solid";
+    }
+    const updates = (Object.keys(wanted) as AppearanceKey[]).filter(key => {
+      const value = wanted[key];
       const current = before[key];
       return value !== undefined && canStyle(node, key) &&
         (typeof value === "string" && typeof current === "string" ? value.toLowerCase() !== current.toLowerCase() : value !== current);
     });
     if (updates.length) edits.push({ type: "updateNode", id: node.id,
-      patch: { appearance: { ...node.appearance, ...Object.fromEntries(updates.map(key => [key, changes[key]])) } } });
+      patch: { appearance: { ...node.appearance, ...Object.fromEntries(updates.map(key => [key, wanted[key]])) } } });
   }
   return edits;
 }
@@ -71,8 +79,8 @@ export function shadeChanges(node: Shape): ShapeAppearance {
   return { background: "solid", ...(node.appearance?.backgroundColor === undefined && subtleShade) };
 }
 
-export function previewAppearance(node: BoardNode, changes: ShapeAppearance) {
-  const [edit] = appearanceEdits([node], changes);
+export function previewAppearance(node: BoardNode, changes: ShapeAppearance, reveal = false) {
+  const [edit] = appearanceEdits([node], changes, reveal);
   return edit?.type === "updateNode" ? { ...node, ...edit.patch } : node;
 }
 
