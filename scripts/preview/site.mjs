@@ -19,7 +19,7 @@ export function validateSite(root) {
       for (const child of readdirSync(join(root, name))) names.push("assets/" + child);
       continue;
     }
-    if (!info.isFile() || (name !== "index.html" && !asset.test(name))) {
+    if (!info.isFile() || (name !== "index.html" && name !== "assets/vicjam-mcp.mjs" && !asset.test(name))) {
       throw new Error("Unexpected preview file or directory");
     }
     bytes += info.size;

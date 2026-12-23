@@ -160,3 +160,7 @@ The user chose the names: California state and national parks, landmarks and rec
 ### 2026-12-22 · F35 pinned conversations
 
 The user wants pinned conversations with a compact list, in the spirit of FigJam comments and BlockNote threads. They asked for strong detail, no awkward toolbars and nothing in the way of the canvas or the notes editor. The entry point is one quiet button beside the people, plus the **C** key. A card opens only for the chosen pin. Comments stay out of the drawing, its history and its exports. [#245 Pinned conversations](https://github.com/victoryforphil/vic-jam/issues/245). Evidence: [conversation](verification/comments-thread.png), [list](verification/comments-inbox.png), [desktop in Dark](verification/comments-dark.png) and [narrow](verification/comments-narrow.png).
+
+## 2026-12-23 · Agent handoff
+
+Let me connect an agent from Settings on a cloud drawing, copy the setup and a reusable prompt, and let the connector handle sign-in. Teach the agent the canvas, graph, portable format and safe edits through a shareable skill. Show recent MCP activity alongside human collaborators. A signed-in drawing URL should work with explicit permission without separately publishing the drawing. Tracked in #298, #299, #300 and #301.
