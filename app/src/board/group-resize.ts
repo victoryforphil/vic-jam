@@ -39,9 +39,11 @@ export function scaledBox(box: Rect, delta: Point, corner: Corner): Rect {
  * Where each member lands when its group is scaled about the fixed corner. Positions scale on both axes.
  * Sizes follow each type's own resize rule, so images and symbols keep their proportions, and links, code
  * panels and sections keep their minimums. A text box keeps its font size and reflows to its new width.
+ * `room` gives the size a shape needs when its label no longer fits.
  */
 export function scaleMembers(nodes: BoardNode[], ids: ReadonlySet<string>, box: Rect, delta: Point, corner: Corner,
-  height: (node: BoardNode) => number = node => node.height): Map<string, Rect> {
+  height: (node: BoardNode) => number = node => node.height,
+  room: (node: BoardNode) => Pick<Rect, "width" | "height"> | undefined = () => undefined): Map<string, Rect> {
   const next = scaledBox(box, delta, corner);
   const sx = box.width > 0 ? next.width / box.width : 1, sy = box.height > 0 ? next.height / box.height : 1;
   const fixed = { x: corner.endsWith("w") ? box.x + box.width : box.x, y: corner.startsWith("n") ? box.y + box.height : box.y };
@@ -52,6 +54,8 @@ export function scaleMembers(nodes: BoardNode[], ids: ReadonlySet<string>, box: 
     const size = resized(node, { x: painted.width * (sx - 1), y: painted.height * (sy - 1) }, "se");
     const scaled = { ...node, width: size.width, height: size.height };
     if (node.type === "text") scaled.height = height(scaled);
+    const needed = room(scaled);
+    if (needed) Object.assign(scaled, { width: needed.width, height: needed.height });
     // A framed image's mat grows with it, so keep the painted corner on the scaled point.
     const mat = node.framed ? frameWidth(scaled) : 0;
     placed.set(node.id, {
