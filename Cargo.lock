@@ -3805,14 +3805,18 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bridge-core",
+ "futures-util",
  "getrandom 0.4.3",
  "open",
  "percent-encoding",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

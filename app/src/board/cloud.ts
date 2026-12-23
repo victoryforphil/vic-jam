@@ -31,7 +31,7 @@ async function encodeImage(blob: Blob) {
 // The origin is deployment configuration. Never take it from a board document or shared link.
 export function boardService(
   origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN || location.origin,
-  relay?: (message: string) => Promise<Response>,
+  relay?: (message: string, signal?: AbortSignal) => Promise<Response>,
 ) {
   const url = new URL(origin);
   const loopback = url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
@@ -47,9 +47,9 @@ export function boardService(
     const route = "/api/boards/" + id + path;
     const body = data instanceof Blob ? data : JSON.stringify(data);
     try {
-      if (relay && token) {
+      if (relay) {
         const payload = body instanceof Blob ? await encodeImage(body) : body;
-        return await relay(JSON.stringify({ method, path: route, token, body: payload }));
+        return await relay(JSON.stringify({ method, path: route, token, body: payload }), signal);
       }
       const headers = new Headers();
       if (token) headers.set("Authorization", "Bearer " + token);
@@ -86,9 +86,21 @@ export function boardService(
     return board;
   }
 
+  // Who else is here. It never touches the drawing, so a failure must not disturb saving.
+  async function presence(id: string, body: object, signal?: AbortSignal): Promise<unknown> {
+    const response = await send("POST", id, undefined, body, "/presence", signal);
+    if (response.status === 204) return undefined;
+    let result;
+    try { result = await response.json(); } catch { throw new BoardServiceError(response.status, "Invalid presence response."); }
+    if (!response.ok) throw new BoardServiceError(response.status, result?.error ?? "Presence unavailable.");
+    return result;
+  }
+
   return {
     origin,
     edit: {
+      /** Resolves to the parsed answer. Status 0 on the error means unreachable, or signed out on the desktop. */
+      presence,
       create: (id: string, title: string) => request("POST", id, undefined, { board: createBoard(title, id) }, "/edit"),
       read: (id: string, signal?: AbortSignal) => request("GET", id, undefined, undefined, "/edit", signal),
       save: (board: Board, baseRevision: number, requestId: string) =>

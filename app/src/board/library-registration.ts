@@ -1,4 +1,7 @@
-import { LibraryError, libraryService, type LibraryService } from "./library-client.ts";
+import { isTauri } from "@tauri-apps/api/core";
+import { cloudAccess } from "./cloud-access.ts";
+import { onForget } from "./desktop-session.ts";
+import { LibraryError, type LibraryService } from "./library-client.ts";
 
 const KEY = "vic-jam:library-pending";
 const CAP = 20;
@@ -60,6 +63,7 @@ export function libraryRegistration(deps: { service: Pick<LibraryService, "open"
       set(state.pending, false);
     },
     dismiss: (id: string) => set(without(id)),
+    clear: () => set([]),
   };
 }
 
@@ -67,9 +71,12 @@ export type LibraryRegistration = ReturnType<typeof libraryRegistration>;
 
 let shared: LibraryRegistration | undefined;
 export function sharedRegistration() {
-  shared ??= libraryRegistration({
-    service: libraryService(),
-    storage: (() => { try { return sessionStorage; } catch { return { getItem: () => null, setItem() {}, removeItem() {} }; } })(),
-  });
+  if (shared) return shared;
+  const none = { getItem: () => null, setItem() {}, removeItem() {} };
+  let storage: Store = none;
+  // The desktop keeps this in memory, because the titles belong to whoever is signed in.
+  if (!isTauri()) try { storage = sessionStorage; } catch { /* Kept in memory for this page. */ }
+  shared = libraryRegistration({ service: { open: id => cloudAccess().library.open(id) }, storage });
+  onForget(shared.clear);
   return shared;
 }

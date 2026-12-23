@@ -295,6 +295,11 @@ export function createBoardFiles<T extends Document>(
     drafts, activate, save, open, pick, serialize, deleteDraft,
     /** Retries images left behind by earlier deletions. Never touches a draft. */
     cleanImages: (options: DraftDeletion) => locked(() => cleanImages(local(), [], options)),
+    /** Marks a cached image for the next cleanup, which keeps it if any saved copy uses it. */
+    noteUnusedImage: (asset: string) => locked(() => {
+      const store = local();
+      store.setItem(UNUSED, JSON.stringify([...new Set([...storedIds(store, UNUSED), asset])]));
+    }),
     /** Reads a draft for a preview without becoming the baseline this tab saves against. */
     peek: (id: string) => snapshot(CURRENT, id)?.board ?? null,
     setRecentRemoved: (id: string, removed: boolean) => setRecentRemoved(local(), "local", id, removed),

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { accountHeader } from "./account.ts";
 import { desktopRequest } from "./desktop-request.ts";
 import { boardService, newOwnerToken } from "./cloud.ts";
 import { createBoard } from "./model.ts";
@@ -135,4 +136,90 @@ test("an active relay fetch shares the desktop session's cancellation signal", a
   await assert.rejects(desktopRequest(JSON.stringify({ method: "GET", path, token: newOwnerToken() }),
     controller.signal), { name: "AbortError" });
   assert.equal(calls.mock.callCount(), 2);
+});
+
+const account = "a".repeat(64);
+const id = "00000000-0000-4000-8000-000000000001";
+const asset = "b".repeat(64);
+const ask = (request: object, as: string | undefined = account) => desktopRequest(JSON.stringify(request), activeSession, as);
+
+test("My documents allows exactly the routes it needs", async t => {
+  const board = `/api/boards/${id}`, entry = `/api/library/entries/${id}`, list = "/api/library?sort=opened&q=&offset=0";
+  const { calls } = mockRelay(t, () => Response.json({}));
+  const allowed = [
+    ["GET", board + "/edit"], ["POST", board + "/edit", "{}"], ["PUT", board + "/edit", "{}"], ["POST", board + "/presence", "{}"],
+    ["GET", `${board}/edit/images/${asset}`], ["PUT", `${board}/edit/images/${asset}`, "AA=="],
+    ["GET", list], ["GET", "/api/library?sort=title&q=two+words+%26&offset=50"],
+    ["POST", "/api/library/entries", "{}"], ["POST", "/api/library/refresh", "{}"],
+    ["DELETE", entry], ["POST", entry + "/restore", "{}"], ["PUT", entry + "/title", "{}"],
+  ];
+  for (const [method, path, body] of allowed) {
+    assert.equal(JSON.parse(await ask({ id: 7, method, path, body })).id, 7, `${method} ${path}`);
+  }
+  assert.equal(calls.mock.callCount(), allowed.length, "one request each, with no separate session check");
+  for (const { arguments: [, init] } of calls.mock.calls) {
+    const headers = new Headers(init!.headers);
+    assert.equal(headers.get(accountHeader), account);
+    assert.equal(headers.has("Authorization"), false);
+    assert.deepEqual([init!.credentials, init!.redirect, init!.cache], ["same-origin", "manual", "no-store"]);
+  }
+  calls.mock.resetCalls();
+  const refused = [
+    ["DELETE", board + "/edit"], ["PATCH", board + "/edit", "{}"], ["GET", board + "/presence"], ["PUT", board + "/presence", "{}"],
+    ["POST", board + "/presence/extra", "{}"], ["POST", board + "/edit/presence", "{}"], ["GET", "/api/boards/not-a-uuid/edit"],
+    ["GET", board + "/edit?x=1"], ["GET", board + "/edit/../agent"], ["GET", board + "/graph"], ["POST", board + "/agent", "{}"],
+    ["POST", "/api/library/import", "{}"], ["GET", "/api/library"], ["GET", list + "&x=1"], ["GET", list.replace("opened", "secret")],
+    ["GET", "/api/library?sort=opened&q=a#b&offset=0"], ["DELETE", "/api/library"], ["GET", "/mcp"], ["POST", "/api/notion/disconnect", "{}"],
+    ["GET", "https://example.org" + board + "/edit"], ["GET", "//example.org/edit"], ["GET", board + "/edit\n"],
+    ["GET", board + "/edit", "{}"], ["PUT", board + "/edit"], ["POST", board + "/presence", "x".repeat(64 * 1024 + 1)],
+  ];
+  for (const [method, path, body] of refused) await assert.rejects(ask({ method, path, body }), `${method} ${path}`);
+  // A grant never travels with a signed-in route, and an unpinned session can't use one.
+  await assert.rejects(ask({ method: "PUT", path: board + "/edit", body: "{}", token: newOwnerToken() }));
+  await assert.rejects(desktopRequest(JSON.stringify({ method: "GET", path: board + "/edit" }), activeSession));
+  assert.equal(calls.mock.callCount(), 0);
+});
+
+test("a cloud image is read as exact bytes and nothing else passes as one", async t => {
+  const bytes = Uint8Array.from({ length: 20_001 }, (_, i) => i % 256);
+  const path = `/api/boards/${id}/edit/images/${asset}`;
+  let reply = () => new Response(bytes, { headers: { "Content-Type": "image/png" } });
+  mockRelay(t, () => reply());
+  const { body, ...rest } = JSON.parse(await ask({ method: "GET", path }));
+  assert.deepEqual(rest, { status: 200, type: "image/png" });
+  assert.deepEqual(new Uint8Array(Buffer.from(body, "base64")), bytes);
+  reply = () => new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } });
+  await assert.rejects(ask({ method: "GET", path }), /expired/);
+});
+
+test("a network failure keeps the session, and a lost or changed sign-in ends it", async t => {
+  const request = { id: 3, method: "GET", path: `/api/boards/${id}/edit` };
+  let answer = (): Response => { throw new TypeError("Failed to fetch"); };
+  mockRelay(t, () => answer());
+  assert.deepEqual(JSON.parse(await ask(request)), { id: 3, status: 0, body: "" });
+  answer = () => new Response("Bad gateway", { status: 502, headers: { "Content-Type": "text/html" } });
+  assert.deepEqual(JSON.parse(await ask(request)), { id: 3, status: 502, body: "" });
+  answer = () => Response.json({ error: "Not found" }, { status: 404 });
+  assert.equal(JSON.parse(await ask(request)).status, 404);
+  for (const ended of [
+    () => Response.json({ error: "Signed in as another account, or signed out." }, { status: 401 }),
+    () => new Response("Sign in", { headers: { "Content-Type": "text/html" } }),
+    () => Object.defineProperty(new Response(null), "type", { value: "opaqueredirect" }),
+  ]) {
+    answer = ended;
+    await assert.rejects(ask(request), /expired/);
+  }
+});
+
+test("the desktop learns only an opaque account, and a changed one stops Share too", async t => {
+  let current = account;
+  t.mock.method(globalThis, "fetch", (path: string) => path === "/api/desktop-session"
+    ? new Response(null, { status: 204, headers: { [accountHeader]: current } }) : Response.json({}));
+  const session = { method: "GET", path: "/api/desktop-session" };
+  const share = { method: "GET", path: "/api/boards/example", token: newOwnerToken() };
+  assert.deepEqual(JSON.parse(JSON.parse(await ask(session)).body), { account });
+  assert.equal(JSON.parse(await ask(share)).status, 200);
+  current = "c".repeat(64);
+  await assert.rejects(ask(session), /another account/);
+  await assert.rejects(ask(share), /another account/);
 });

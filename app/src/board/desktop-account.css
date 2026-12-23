@@ -1,0 +1,21 @@
+.desktop-sign-in > p { margin: 0 0 12px; line-height: 1.5 }
+.desktop-sign-in > p + p, .desktop-sign-in .iu-button + p { margin: 12px 0 0 }
+.desktop-sign-in [role=alert], .desktop-sign-out [role=alert] { color: var(--iu-state-warning) }
+.desktop-sign-in .pair-code {
+  display: block; box-sizing: border-box; width: 100%; max-width: 300px; margin: 0 0 14px; padding: 8px;
+  color: var(--iu-text-1); background: transparent; border: 1px solid var(--iu-line-control); border-radius: 7px; font: 16px monospace;
+}
+.desktop-account { padding-top: 12px; font-size: 14px; line-height: 1.5 }
+.desktop-account > p { margin: 0 0 16px }
+.desktop-account > .settings-note { margin: 16px 0 0 }
+.desktop-account .settings-note svg { vertical-align: -2px }
+.desktop-connected { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500 }
+.desktop-connected svg { flex: none; width: 18px; height: 18px; color: var(--iu-state-normal) }
+.desktop-sign-out p { margin: 0 0 10px; font-size: 13px; line-height: 1.5 }
+.desktop-sign-out > div { display: flex; flex-wrap: wrap; gap: 8px }
+.docs-sign-in { max-width: 520px; padding: 12px 0 28px; font-size: 15px }
+.docs-sign-in h4 { margin: 0 0 8px }
+.docs-sign-in > p { margin: 18px 0 8px; color: var(--iu-text-2); font-size: 13px; line-height: 1.5 }
+.docs-connection { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 12px }
+.docs-connection .desktop-connected { font-size: 13px }
+.jam .desktop-reconnect > .iu-button { margin-top: 6px }
