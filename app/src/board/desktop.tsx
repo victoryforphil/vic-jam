@@ -105,7 +105,7 @@ export function Desktop() {
           setState("waiting");
         }}>
           <p>{state === "ended" ? "Disconnected. " : ""}Only enter a code from your own desktop app.</p>
-          <p>Connecting lets it use your site access to list, open, create, rename and edit your cloud documents, and to manage review links. It can’t delete drawings. Nothing on that computer uploads or publishes by itself.</p>
+          <p>Connecting lets it use your site access to list, open, create, rename and edit your cloud documents, to manage review links, and to turn your agents’ access to a drawing on or off. It can’t delete drawings. Nothing on that computer uploads or publishes by itself.</p>
           <label>Code from Vic Jam<input name="code" required autoComplete="off" spellCheck={false} /></label>
           <Button type="submit" variant="primary">Connect desktop</Button>
         </form>}

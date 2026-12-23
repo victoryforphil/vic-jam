@@ -2,6 +2,7 @@
 
 import { createBoard, validateBoard } from "./model.ts";
 import type { Board } from "./model.ts";
+import { readAgentAccess, type AgentAccess } from "./agent-access.ts";
 import { readDelta, type CommentRequest, type Delta } from "./comments.ts";
 import { readPresence, type Beat, type Presence } from "./presence.ts";
 
@@ -122,6 +123,12 @@ export function boardService(
         try { message = (await response.json()).error ?? message; } catch { /* Keep the generic message. */ }
         throw new BoardServiceError(response.status, message);
       },
+    },
+    /** Reads what the signed-in person allows their agents to do with this drawing or, given a scope, changes it. */
+    async agentAccess(id: string, scope?: AgentAccess["scope"]): Promise<AgentAccess> {
+      const response = await send(scope ? "POST" : "GET", id, undefined, scope && { scope }, "/mcp-access");
+      if (!response.ok) throw new BoardServiceError(response.status, "Agent access unavailable.");
+      return readAgentAccess(await response.json());
     },
     uploadImage: (id: string, token: string, asset: string, blob: Blob) => image(id, token, asset, blob),
     readImage: async (id: string, token: string, asset: string) => (await image(id, token, asset)).blob(),

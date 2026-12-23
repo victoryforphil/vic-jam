@@ -61,9 +61,9 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
 }
 
-/** The shell of both Share dialogs: one layout, and one way to close by button, Escape or a click outside. */
-export function ShareDialog({ title, close, children }: {
-  title: string; close: () => void; children: (dismiss: () => void) => ReactNode;
+/** The shell of the Share dialogs: one layout, and one way to close by button, Escape or a click outside. */
+export function ShareDialog({ title, closeLabel = "Close sharing", close, children }: {
+  title: string; closeLabel?: string; close: () => void; children: (dismiss: () => void) => ReactNode;
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -88,7 +88,7 @@ export function ShareDialog({ title, close, children }: {
       }}>
       <header className="share-header share-row">
         <h2 id={id}>{title}</h2>
-        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close sharing" onClick={dismiss} />
+        <Button variant="ghost" iconOnly icon={<X />} aria-label={closeLabel} onClick={dismiss} />
       </header>
       <div className="share-body">{children(dismiss)}</div>
     </dialog>

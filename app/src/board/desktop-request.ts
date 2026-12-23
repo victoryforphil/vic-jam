@@ -31,6 +31,9 @@ const cloudRoutes: { method: string; path: RegExp; body?: number }[] = [
   { method: "PUT", path: new RegExp(`^${board}/edit$`), body: 1024 * kilobyte },
   { method: "POST", path: new RegExp(`^${board}/presence$`), body: maxBeatBytes },
   { method: "POST", path: new RegExp(`^${board}/comments$`), body: maxCommentBytes },
+  // Only the Agents pane in Settings sends these, and only a person's click there changes access.
+  { method: "GET", path: new RegExp(`^${board}/mcp-access$`) },
+  { method: "POST", path: new RegExp(`^${board}/mcp-access$`), body: 64 },
   { method: "GET", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`) },
   { method: "PUT", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`), body: base64Length },
   { method: "GET", path: /^\/api\/library\?sort=(opened|edited|title)&q=([\w*.+-]|%[0-9A-F]{2}){0,1200}&offset=\d{1,6}$/ },

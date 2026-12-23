@@ -1,7 +1,7 @@
 import { useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
-import { Cloud, CodeXml, FileText, Frame, Info, Settings, SunMoon, X } from "lucide-react";
+import { Bot, Cloud, CodeXml, FileText, Frame, Info, Settings, SunMoon, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
@@ -12,6 +12,7 @@ import { setSnap, useSnapOptions } from "./snap-preference";
 import { setLabelMode, useLabelMode, type LabelMode } from "./label-preference";
 import { setToolPlacement, useToolPlacement, type ToolPlacement } from "./tool-placement";
 import type { Board } from "./model";
+import { AgentsPane } from "./agents";
 import { BuildSection } from "./build-section";
 import { DesktopAccountPane } from "./desktop-account";
 import "./settings.css";
@@ -30,6 +31,7 @@ const allSections = [
   { id: "appearance", label: "Appearance", icon: SunMoon },
   { id: "canvas", label: "Canvas", icon: Frame },
   { id: "code", label: "Code editor", icon: CodeXml },
+  { id: "agents", label: "Agents", title: "Agent access", icon: Bot },
   { id: "account", label: "Cloud", title: "Cloud account", icon: Cloud },
   { id: "about", label: "About", title: "About this build", icon: Info },
 ] as const;
@@ -103,12 +105,14 @@ export type SettingsControls = { open: (section?: SettingsSection) => void };
 interface SettingsProps {
   compact: boolean;
   board: Board;
+  /** This drawing is the signed-in cloud copy, not a local draft. */
+  cloud: boolean;
   appearance: AppearanceSettings;
   onRename: (title: string) => void;
   controls?: Ref<SettingsControls>;
 }
 
-export function BoardSettings({ board, onRename, compact, appearance, controls }: SettingsProps) {
+export function BoardSettings({ board, cloud, onRename, compact, appearance, controls }: SettingsProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
@@ -214,6 +218,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
             {section === "appearance" && <AppearancePane {...appearance} />}
             {section === "canvas" && <CanvasPane />}
             {section === "code" && <CodePane />}
+            {section === "agents" && <AgentsPane id={board.id} revision={board.revision} cloud={cloud} />}
             {section === "account" && <DesktopAccountPane />}
             {section === "about" && <BuildSection />}
           </div>

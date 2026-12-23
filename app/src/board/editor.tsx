@@ -15,6 +15,7 @@ import {
   Anchor,
   ArrowUpRight,
   BookmarkPlus,
+  Bot,
   BringToFront,
   ChevronDown,
   ChevronUp,
@@ -120,6 +121,7 @@ import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
 import { leftBehind, snapMove, snapResize, snapScene, type ResizeScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
+import { ReviewAgents } from "./agents";
 import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useSelectionTools } from "./use-fill-position";
@@ -356,6 +358,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [fontPreview, setFontPreview] = useState<{ id: string; size: number }>();
   const [upload, setUpload] = useState<ImageUpload>();
   const [share, setShare] = useState<{ sectionId?: string; copyNow?: boolean }>();
+  const [reviewAgents, setReviewAgents] = useState(false);
   const shareButton = useRef<HTMLButtonElement>(null);
   const [help, setHelp] = useState<HTMLElement | SVGElement>();
   const [exportAction, setExportAction] = useState<ExportAction>();
@@ -1886,6 +1889,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Share…", () => setShare({ sectionId: active && isLinkTarget(active) ? active.id : undefined }),
         { keywords: "review link publish invite", icon: <Share2 /> });
       add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
+      add("File", "Agent access…", () => settings.current?.open("agents"), { keywords: "ai mcp codex claude connect permission preferences options", icon: <Bot /> });
       add("File", "Snapping settings…", () => settings.current?.open("canvas"), { keywords: "preferences options canvas magnet align yarn" });
       add("File", "Code editor settings…", () => settings.current?.open("code"), { keywords: "preferences options indent tab width spaces" });
 
@@ -1968,8 +1972,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     for (const { value, label, icon: Icon } of appearanceOptions) {
       add("View / Theme", label, () => chooseAppearance(value), { keywords: "appearance mode color scheme", icon: <Icon /> });
     }
-    if (review) add("File", "Refresh shared board", () => location.reload(), { keywords: "reload update" });
-    else {
+    if (review) {
+      add("File", "Refresh shared board", () => location.reload(), { keywords: "reload update" });
+      add("File", "Agent access…", () => setReviewAgents(true), { keywords: "ai mcp codex claude connect permission", icon: <Bot /> });
+    } else {
       add("View", `Turn yarn physics ${yarn.physics ? "off" : "on"}`, () => setYarnPhysics(!yarn.physics),
         { id: "yarn-physics", keywords: "motion animation settings" });
       add("View", `Turn snap to objects ${snapping.objects ? "off" : "on"}`, () => setSnap("objects", !snapping.objects),
@@ -3235,7 +3241,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
-          <BoardSettings controls={settings} compact={compact} board={board} appearance={appearance}
+          <BoardSettings controls={settings} compact={compact} board={board} cloud={!!cloud} appearance={appearance}
             onRename={(title) => commit({ type: "title", title })} />
           {compact && (
             <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open("about")}
@@ -3250,6 +3256,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           ({ zoom, x: canvasWidth() / 2 - x * zoom, y: innerHeight / 2 - y * zoom }))} />
       </header>
       )}
+      {review && reviewAgents && <ReviewAgents close={() => { setReviewAgents(false); canvas.current?.focus({ preventScroll: true }); }} />}
       {!review && share && (cloud ? <CloudShare id={board.id} close={closeShare} /> :
         <SharePanel key={board.id} board={board} progress={setUpload}
           section={share.sectionId ? byId.get(share.sectionId) : undefined} copyNow={!!share.copyNow}
