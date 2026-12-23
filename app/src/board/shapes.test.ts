@@ -21,10 +21,10 @@ const board: Board = validateBoard({ ...createBoard("Mixed", "mixed"), nodes, ed
 ] });
 const first = (query: string) => searchShapes(query)[0]?.assets[0]?.id;
 
-test("the picker includes the native Box alongside the 103 shipped assets", () => {
+test("the picker includes the native Box alongside the 111 shipped assets", () => {
   assert.equal(readFileSync(new URL("shape-assets.ts", import.meta.url), "utf8"), bundle());
-  assert.equal(assets.length, 103);
-  assert.equal(searchShapes("").reduce((sum, group) => sum + group.assets.length, 0), 104);
+  assert.equal(assets.length, 111);
+  assert.equal(searchShapes("").reduce((sum, group) => sum + group.assets.length, 0), 112);
   assert.equal(first("box"), "box");
 });
 
@@ -38,6 +38,43 @@ test("search covers names, synonyms, several words and AWS services", () => {
   }
   assert.ok(searchShapes("aws")[0].assets.length >= assets.filter(asset => asset.aws).length);
   assert.deepEqual(searchShapes("zzzz"), []);
+});
+
+const aircraft = ["airliner", "light-aircraft", "helicopter", "quadcopter", "cargo-drone", "fixed-wing-uav", "vtol", "delivery-drone"];
+
+test("aircraft are grouped in the picker and answer to everyday names", () => {
+  assert.deepEqual(searchShapes("").find(group => group.id === "aviation")?.assets.map(asset => asset.id), aircraft);
+  const found = (query: string) => searchShapes(query).flatMap(group => group.assets.map(asset => asset.id)).sort();
+  for (const query of ["aviation", "aircraft"]) assert.deepEqual(found(query), [...aircraft].sort(), query);
+  for (const [query, ids] of [
+    ["airplane", ["airliner", "light-aircraft"]],
+    ["drone", ["cargo-drone", "delivery-drone", "fixed-wing-uav", "quadcopter", "vtol"]],
+    ["UAV", ["cargo-drone", "delivery-drone", "fixed-wing-uav", "quadcopter", "vtol"]],
+    ["multicopter", ["cargo-drone", "quadcopter"]],
+    ["VTOL", ["cargo-drone", "helicopter", "quadcopter", "vtol"]],
+    ["fixed wing", ["airliner", "delivery-drone", "fixed-wing-uav", "light-aircraft"]],
+    ["zipline", ["delivery-drone"]],
+  ] as const) assert.deepEqual(found(query), ids, query);
+  for (const [query, id] of [["airplane", "airliner"], ["helicopter", "helicopter"], ["quadcopter", "quadcopter"],
+    ["fixed wing", "fixed-wing-uav"], ["vtol", "vtol"], ["delivery", "delivery-drone"], ["cargo drone", "cargo-drone"]]) {
+    assert.equal(first(query), id, query);
+  }
+});
+
+test("aircraft place as icons, reopen and export with their artwork", async () => {
+  const fleet = aircraft.map((id, i) => ({ ...shape(id, i * 120, id), id }));
+  assert.ok(fleet.every(node => node.width === 64 && node.height === 64));
+  const saved = validateBoard({ ...createBoard("Fleet", "fleet"), nodes: fleet, edges: [
+    { ...makeEdge("vtol", "right", "delivery-drone", "left", "straight"), id: "handoff" },
+  ] });
+  assert.deepEqual(validateBoard(JSON.parse(JSON.stringify(saved))), saved);
+  const svg = await exportSvg(saved);
+  for (const id of aircraft) {
+    const { art } = assets.find(asset => asset.id === id)!;
+    assert.ok(svg.includes(art), id);
+  }
+  assert.match(svg, /id="edge-handoff"/);
+  assert.doesNotMatch(svg, /undefined|NaN/);
 });
 
 test("symbols round trip, unknown IDs survive and malformed ones fail", () => {
