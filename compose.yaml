@@ -6,6 +6,7 @@ services:
         VIC_JAM_GIT_SHA: ${VIC_JAM_GIT_SHA:-}
         VIC_JAM_BUILD_TIME: ${VIC_JAM_BUILD_TIME:-}
         VIC_JAM_BUILD_CHANNEL: ${VIC_JAM_BUILD_CHANNEL:-}
+        SOURCE_DATE_EPOCH: ${SOURCE_DATE_EPOCH:-}
     ports:
       - "127.0.0.1:${VIC_JAM_PORT:-8787}:8787"
     healthcheck:

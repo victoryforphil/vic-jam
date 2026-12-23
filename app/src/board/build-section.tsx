@@ -47,7 +47,7 @@ export function BuildSection({ info = build }: { info?: Build }) {
         </Button>
       </div>
       <p role="status" className="build-status">
-        {state === "copied" ? "Copied the full revision and UTC time." : state === "failed" ? "Couldn’t copy. Select the line above and copy it." : ""}
+        {state === "copied" ? "Build information copied." : state === "failed" ? "Couldn’t copy. Select the line above and copy it." : ""}
       </p>
     </section>
   );

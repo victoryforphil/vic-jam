@@ -39,9 +39,8 @@ const sortLabels: { value: LibrarySort; label: string }[] = [
 
 export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, page = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // A page has no dialog to open or close, so these do nothing there.
-  const isOpen = () => !page && !!dialog.current?.open;
-  const closeDialog = () => { if (!page) dialog.current?.close(); };
+  const pageRoot = useRef<HTMLElement>(null);
+  const closeDialog = () => dialog.current?.close();
   const heading = useRef<HTMLHeadingElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const [device, setDevice] = useState<BoardChoice[]>([]);
@@ -75,13 +74,13 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   }
 
   async function show(remove?: RecentBoard) {
-    if (isOpen()) return;
+    if (dialog.current?.open) return;
     setError("");
     setEditing(undefined);
     setQuery("");
     setNow(Date.now());
     library.dismiss();
-    if (!page) dialog.current?.showModal();
+    dialog.current?.showModal();
     heading.current?.focus();
     const loaded = library.load({ query: "" });
     await loadDevice();
@@ -116,7 +115,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     const id = editing.id;
     if (await library.rename(id, editing.value)) {
       setEditing(undefined);
-      requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`[data-doc="${id}"] .doc-open`)?.focus());
+      requestAnimationFrame(() => (pageRoot.current ?? dialog.current)?.querySelector<HTMLElement>(`[data-doc="${id}"] .doc-open`)?.focus());
     }
   }
 
@@ -352,7 +351,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
 
   if (page) {
     return (
-      <section className="local-drafts my-documents docs-page" aria-labelledby="docs-heading" ref={dialog as unknown as Ref<HTMLElement>}>
+      <section className="local-drafts my-documents docs-page" aria-labelledby="docs-heading" ref={pageRoot}>
         {content}
       </section>
     );

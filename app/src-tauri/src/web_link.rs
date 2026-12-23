@@ -33,9 +33,7 @@ pub fn documents_link() -> String {
 /// the browser's own Cloudflare Access sign-in decides what the person sees.
 #[tauri::command]
 pub fn open_documents() -> Result<(), String> {
-    let url = documents_url();
-    check(&url)?;
-    open::that_detached(url.as_str()).map_err(|error| error.to_string())
+    crate::open_source(documents_url())
 }
 
 #[cfg(test)]
