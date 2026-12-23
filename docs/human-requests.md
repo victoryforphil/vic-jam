@@ -42,6 +42,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H31 | Add a more legible sketch-type font. Add better formatting or full Markdown support for text boxes, plus optional shading. | [#177](https://github.com/victoryforphil/vic-jam/issues/177) |
 | H32 | From the installed app, open the signed-in web **My documents** library directly in the system browser using the existing Cloudflare Access login. Do not create a blank board, change local drafts, or upload anything. | [#187](https://github.com/victoryforphil/vic-jam/issues/187) |
 | H33 | Show when the web and desktop builds were made and which Git revision they contain, so people can tell when updates land. Make the full revision and UTC build time easy to copy. | [#188](https://github.com/victoryforphil/vic-jam/issues/188) |
+| H34 | Let people delete drawings, not only remove them from a list, and offer a gallery view with real pictures of each drawing. | [#178](https://github.com/victoryforphil/vic-jam/issues/178) |
 
 ## Under consideration
 
@@ -61,4 +62,12 @@ Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-
 - **`sub` assumption:** Cloudflare documents `sub` as a stable user identifier per Access account. The deployment owner confirms after release that two browsers or machines show the same library (pass/fail only).
 - **Storage:** one SQLite Durable Object (`UserLibrary`, binding `LIBRARIES`) per principal, added by Wrangler migration `v3`. It has no fetch handler. Entries are pointers (board ID, cached title, times, tombstone) and never tokens, links or documents.
 - **Deployment:** the existing main Worker deploy (`--keep-vars`) applies the additive migration. There are no new variables, secrets or Access policy changes. Production reuses `ACCESS_TEAM` and `ACCESS_AUDIENCE`.
-- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index, permanent delete (needs its own ownership and recovery design) or library inside the packaged Tauri WebView. The desktop browser link in H32 does not require in-app sign-in or hosted editing ([#57](https://github.com/victoryforphil/vic-jam/issues/57)).
+- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index or library inside the packaged Tauri WebView. The desktop browser link in H32 does not require in-app sign-in or hosted editing ([#57](https://github.com/victoryforphil/vic-jam/issues/57)).
+
+## Deletion decision (#178)
+
+- **Two actions.** Remove hides a listing for one person and has Undo. Delete is permanent, needs its own confirmation and has no Undo.
+- **Creator only.** The room deletes a cloud drawing only for the verified identity that created it. Anyone who can sign in can still edit a link board, but cannot delete it. Older and private boards without a verified creator cannot be deleted this way.
+- **For everyone, for good.** A deleted cloud drawing answers `410` on every route and its ID cannot be reused. People with unsaved edits keep them as a recovery copy on their own device.
+- **Not included.** No trash, restore, bulk delete or automatic cleanup of drawings. Deleting a local draft does not delete a review copy that was published from it. Cloud deletion inside the packaged app waits for [#57](https://github.com/victoryforphil/vic-jam/issues/57).
+- **Sign-off.** The lead confirms these semantics in the review of the pull request for #178.

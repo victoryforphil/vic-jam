@@ -6,3 +6,4 @@
 .delete-copy { display:flex; flex-wrap:wrap; align-items:center; gap:var(--iu-space-2) var(--iu-space-3); font-size:12px; color:var(--iu-text-2) }
 .delete-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--iu-space-2); margin-top:var(--iu-space-4) }
 .delete-drawing .iu-button { min-height:44px }
+.delete-drawing .iu-button-label { line-height:1.35 }

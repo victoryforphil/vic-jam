@@ -8,6 +8,7 @@
   background:var(--iu-surface-chrome); box-shadow:none;
 }
 .docs-page .docs-head h1 { flex:1; margin:0; font-size:20px; font-weight:600 }
+.docs-shell:has(.docs-page[data-view=gallery]) .docs-bar { max-width:1080px }
 @media(max-width:560px) {
   .jam.docs-shell { padding-inline:var(--iu-space-2) }
   .local-drafts.docs-page { padding:var(--iu-space-3) }

@@ -171,9 +171,9 @@ export function LocalDrafts({ compact, web, current, list, open, setRemoved, con
             <Button variant="ghost" aria-label={web ? "Close recent boards" : "Close drafts"} disabled={busy}
               onClick={() => dialog.current?.close()}><X /></Button>
           </div>
-          <p id="draft-privacy">Removing a board only hides it from Recents in this profile. Deleting is separate and permanent. {web
+          <p id="draft-privacy">Removing a board only hides it from Recents in this profile. {web
             ? "Drawings, links and access stay unchanged."
-            : "Your saved drawings stay unchanged."}</p>
+            : "Your saved drawings stay unchanged."} Deleting is separate and permanent.</p>
           {error && <p role="alert">{error}</p>}
           <div className="draft-feedback">
             <div role="status">{change && (change.removed
