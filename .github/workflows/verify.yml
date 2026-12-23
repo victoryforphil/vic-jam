@@ -22,6 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # Enough history for the 25 commit titles in About this build.
+          fetch-depth: 100
           persist-credentials: false
       - uses: ./.github/actions/build-info
         with:
@@ -41,6 +43,8 @@ jobs:
           npm --prefix app ci
           npm --prefix app test
           node --test scripts/preview/*.test.mjs
+      # The image has no .git, so the titles go into the build context as a file.
+      - run: npm --prefix app run build:commits -- "$VIC_JAM_GIT_SHA"
       - run: docker compose up --build --wait --wait-timeout 90
       - run: node scripts/check-gateway.mjs
         env:
@@ -77,6 +81,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # Enough history for the 25 commit titles in About this build.
+          fetch-depth: 100
           persist-credentials: false
       - uses: ./.github/actions/build-info
         with:
