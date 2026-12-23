@@ -7,6 +7,8 @@
 .text-line[data-level="3"] { --indent: 3 }
 .text-line[data-block=heading] { font-size: calc(1em * var(--text-scale, 1)); font-weight: 700; line-height: 1.25 }
 .text-line[data-block=heading]:not(:first-child) { margin-top: .3em }
+/* A saved line wraps its runs, the editor does not. A heading keeps one height in both. */
+.text-line .rich-label { line-height: inherit }
 .text-line:is([data-block=bullet], [data-block=number], [data-block=task]) { padding-left: calc(1.4em * (var(--indent, 0) + 1)) }
 .text-line[data-block=bullet]::before, .text-line[data-block=number]::before {
   position: absolute; left: calc(1.4em * var(--indent, 0)); width: 1.1em; text-align: right; user-select: none; pointer-events: none;

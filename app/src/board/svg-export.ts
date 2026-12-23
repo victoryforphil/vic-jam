@@ -76,7 +76,7 @@ async function embeddedPng(asset: string, load: (asset: string) => Promise<Blob>
 }
 
 function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D | null,
-  x: number, y: number, fill?: string, ink = readableInk(fill), hung = false) {
+  x: number, y: number, fill?: string, ink = readableInk(fill), hung = false, clip = false) {
   const node = "type" in item ? item : undefined;
   // A movable label is centered like the label of the shape it belongs to, until it has headings or lists.
   const section = node?.type === "section", standalone = node?.type === "text" && (!node.labelFor || !!node.blocks);
@@ -167,6 +167,16 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     });
   }
 
+  const clipped = clip && lines.length > 1;
+  if (clipped) {
+    // One row, as on the board, with room for the ellipsis.
+    const size = Math.max(...runs.map(run => run.fontSize ?? defaultSize));
+    const [row] = layout(runs.map(run => ({ ...run, text: run.text.replace(/\s*[\r\n]\s*/g, " ") })), limit - size);
+    row.spans.push(`<tspan font-family="${fonts.Simple}" font-size="${row.size}">…</tspan>`);
+    row.width += row.size;
+    lines = [row];
+  }
+
   const width = lines.reduce((max, row) => Math.max(max, row.width + row.indent), 0) + (node ? 2 * textInset.x : 14);
   const height = lines.reduce((sum, row) => sum + row.gap + row.size * row.spacing, 0) + (node ? 2 * textInset.y : 6);
   const left = start ? x : x - width / 2, top = start || below || area?.top ? y : y - height / 2;
@@ -191,7 +201,8 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     cursor += step;
     return `<tspan x="${start ? at + row.indent : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
   });
-  const svg = `${tab}<text xml:space="preserve" text-anchor="${start ? "start" : "middle"}" fill="${ink}">${spans.join("")}</text>${extras.join("")}`;
+  const drawn = `${tab}<text xml:space="preserve" text-anchor="${start ? "start" : "middle"}" fill="${ink}">${spans.join("")}</text>${extras.join("")}`;
+  const svg = clipped ? `<g><title>${escapeText(text)}</title>${drawn}</g>` : drawn;
   return { svg, left, top, width, height };
 }
 
@@ -407,13 +418,23 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing]));
   const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let left = bounds.x, top = bounds.y, right = left + bounds.width, bottom = top + bounds.height;
-  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string, ink?: string, hung?: boolean) {
-    const box = caption(item, context, x, y, fill, ink, hung);
+  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string, ink?: string, hung?: boolean, clip?: boolean) {
+    const box = caption(item, context, x, y, fill, ink, hung, clip);
     left = Math.min(left, box.left);
     top = Math.min(top, box.top);
     right = Math.max(right, box.left + box.width);
     bottom = Math.max(bottom, box.top + box.height);
     return box.svg;
+  }
+
+  // A picture keeps a whole section title unless it would run under an item or out of its section.
+  function sectionTitle(node: BoardNode, fill?: string) {
+    const box = caption(node, context, node.x, node.y, fill);
+    const right = box.left + box.width, bottom = box.top + box.height;
+    const hidden = bottom > node.y + node.height || nodes.some(other => other !== node &&
+      (other.type !== "section" || depths.get(other.id)! > depths.get(node.id)!) &&
+      other.x < right && other.x + other.width > box.left && other.y < bottom && other.y + other.height > box.top);
+    return label(node, node.x, node.y, fill, undefined, false, hidden);
   }
 
   function symbolLabel(node: BoardNode, fill?: string, ink?: string) {
@@ -471,7 +492,7 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
       const host = node.labelFor ? byId.get(node.labelFor) : undefined;
       const ink = host ? labelInkOf(node, host) : node.appearance || node.type === "text" ? appearanceInk(node, "#ffffff") : undefined;
       content = outline(node, fill, depth);
-      if (depth !== undefined) content += label(node, x, y, fill);
+      if (depth !== undefined) content += sectionTitle(node, fill);
       else if (node.type === "symbol") content += symbolLabel(node, fill, ink);
       else if (host && !node.blocks) {
         // An icon's label hangs from its top edge on a patch of paper, as its fixed label does.

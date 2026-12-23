@@ -50,7 +50,7 @@
 @container (max-width:450px) { .jam .table-group-label { display:none } .jam .table-group { padding-left:3px } }
 @container (max-width:380px) { .jam .table-title { display:none } .jam .table-head { padding-left:8px; justify-content:flex-end } .jam .table-head > svg { margin-right:auto } }
 
-.jam .table-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; cursor:default; scrollbar-color:var(--iu-line-edge) transparent }
+.jam .table-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; cursor:default }
 .jam .table-sheet { position:relative; isolation:isolate }
 .jam .table-sheet table {
   display:table; table-layout:fixed; border-collapse:separate; border-spacing:0; outline:none;
@@ -113,7 +113,6 @@
 .jam .table-panel[data-collapsed] .table-head { border-bottom-color:transparent }
 
 /* The Table view: a document table that fits its text. Lines arrive already broken by the shared layout. */
-.jam .table-panel[data-view=table] .table-scroll { scrollbar-width:thin }
 .jam .table-panel[data-view=table] .table-sheet table { font:13px/18px var(--table-face); color:var(--iu-text-1) }
 /* Each look sets the same five values: rules between columns, between rows and under the header, and the fills. */
 .jam .table-card[data-look] {

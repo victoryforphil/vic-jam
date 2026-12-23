@@ -18,8 +18,16 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .shape.target .outline { stroke:var(--accent); stroke-width:4 }
 .caption { position:relative; display:grid; align-items:center; width:100%; height:100%; overflow:hidden; padding:7px 11px; white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none }
 .diamond .caption { padding:14% }
-.label-editor { pointer-events:auto; cursor:text; min-width:0; max-height:100%; overflow:auto; user-select:text; line-height:1.35 }
-.label-editor .ProseMirror { outline:none; min-height:1.4em; white-space:pre-wrap; overflow-wrap:anywhere; caret-color:currentColor }
+.label-editor { pointer-events:auto; cursor:text; min-width:0; max-height:100%; overflow:auto; user-select:text; scrollbar-width:none }
+/* A scrollbar would narrow the label and wrap it differently. The caret and the wheel still scroll it. */
+.label-editor::-webkit-scrollbar { display:none }
+.label-editor .ProseMirror { outline:none; min-height:1lh; white-space:pre-wrap; overflow-wrap:anywhere; caret-color:currentColor }
+/* Lines keep the committed label's height: the caption's own, or 1.35 once the text is sized or styled. */
+.shape:not(.text) .label-editor[data-leading=font], .label-editor[data-leading=runs] { line-height:1.35 }
+/* Scrollbars inside canvas items scale with the board, so they stay thin. */
+.jam .world :is(.cm-scroller, .code-fallback, .table-scroll, .table-editor, .note-scroll) {
+  scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--iu-text-1) 34%, transparent) transparent;
+}
 .label-editor .ProseMirror:has(> br:only-child)::before, .label-editor .ProseMirror:has(> .text-line:only-child > br:only-child)::before { content:"Add text"; opacity:.7; pointer-events:none; position:absolute; transform:translateX(-50%) }
 .caption:has(.label-editor) { grid-template-rows:minmax(0,1fr) }
 .section { pointer-events:none; grid-template-columns:minmax(0, 1fr); place-items:start; text-align:left; font-size:20px; font-weight:600 }
@@ -35,7 +43,12 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
   line-height:1.35; text-align:left;
 }
 .canvas[data-mode=select] .section .caption { cursor:text }
-.section-title .caption:has(.label-editor) { width:300px }
+/* A title keeps to its row. Hovering shows all of it. */
+.section .caption:not(:has(.label-editor)) { display:block; white-space:nowrap; text-overflow:ellipsis }
+/* Editing wraps the whole title at a readable width, above the items, however small the section is. */
+.jam .section:has(.label-editor) { z-index:3 !important }
+.section-title:has(.label-editor) { max-width:none; max-height:none }
+.section-title .caption:has(.label-editor) { flex:none; width:300px; max-width:none; max-height:none }
 .section .label-editor .ProseMirror:has(> br:only-child)::before, .label-editor .ProseMirror:has(> .text-line:only-child > br:only-child)::before { transform:none }
 .section-title .ProseMirror-focused::selection, .section-title .ProseMirror-focused ::selection {
   background-color:var(--accent); color:var(--paper);
