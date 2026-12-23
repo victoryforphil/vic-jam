@@ -1,6 +1,6 @@
 import {
   BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Check, ChevronsDownUp, ChevronsUpDown, Copy,
-  PanelTop, Sheet, Trash2,
+  GripHorizontal, PanelTop, Sheet, Trash2,
 } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
@@ -495,6 +495,11 @@ export function TablePanel({
       // Switching windows blurs without moving focus. Stay in the table for the way back.
       setTimeout(() => { if (!panel.contains(document.activeElement)) onLeave(false); });
     }}>
+    {/* Cells take the pointer once the table is picked, so it moves by this grip and the margin around it.
+        A press reaches the board like one on any other item, with its snapping and undo. */}
+    {!readOnly && <div className="table-move" aria-hidden="true" title="Drag to move" onDoubleClick={event => event.stopPropagation()}>
+      <span className="table-grip"><GripHorizontal /></span>
+    </div>}
     <div className="table-card" data-look={tableView ? look : undefined} data-density={tableView && compact ? "compact" : undefined}
       style={layout ? { "--pad-x": `${layout.padX}px`, "--pad-y": `${layout.padY}px` } as React.CSSProperties : undefined}>
       {numbered || collapsed ? <div className="table-head">
