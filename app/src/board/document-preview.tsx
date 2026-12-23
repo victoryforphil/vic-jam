@@ -1,8 +1,12 @@
 import { ImageOff, SquareDashed } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readDocument, readDocumentImage, type DocumentRef } from "./document-source";
+import { renderThumbnail } from "./thumbnail";
 import type { ThumbnailCache } from "./thumbnail-cache";
 import "./document-preview.css";
+
+// The renderer is imported with the app. As a lazy chunk, a deploy removed the file that open tabs still asked for,
+// and every card said "Preview unavailable" until the page was reloaded.
 
 // One small picture of the drawing itself. It sits inside the card's open button, whose name already says what the
 // card is, so the picture and its states are decoration for assistive technology. Whatever happens here, the
@@ -28,7 +32,6 @@ export function DocumentPreview({ cache, cacheKey, document, attempt }: {
 
   // Only cards on screen cost anything. Scrolling one away withdraws its request.
   useEffect(() => visible ? cache.request(cacheKey, async signal => {
-    const { renderThumbnail } = await import("./thumbnail");
     const board = await readDocument(source.current, signal);
     return renderThumbnail(board, asset => readDocumentImage(source.current, asset, signal));
   }) : undefined, [cache, cacheKey, visible, attempt]);
