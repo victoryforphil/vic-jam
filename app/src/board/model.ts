@@ -4,7 +4,7 @@ import { fitTable } from "./table-layout.ts";
 import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
 import { fitNote, noteViews, type NoteView } from "./board-note.ts";
-import { subtree } from "./sections.ts";
+import { holdsLine, subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
 import { libraryAsset, shapeId } from "./shapes.ts";
@@ -820,7 +820,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
           }
         }
         for (const edge of edges.values()) {
-          if ([edge.from, edge.to].some(end => typeof end === "string" && ids.has(end))) edges.delete(edge.id);
+          if ([edge.from, edge.to].some(end => typeof end === "string" && ids.has(end)) ||
+            (edit.withContents && removed.type === "section" && holdsLine(removed, ids, edge))) edges.delete(edge.id);
         }
         if (removed.type === "section" && !edit.withContents) {
           for (const child of nodes.values()) {

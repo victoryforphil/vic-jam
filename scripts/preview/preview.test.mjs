@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -114,6 +114,17 @@ test("only a bounded static Vite artifact is accepted", t => {
   }
   symlinkSync(join(root, "index.html"), join(root, "assets/alias.js"));
   assert.throws(() => validateSite(root), /Unexpected/);
+});
+
+test("the app's public files and early theme script pass the upload guard", t => {
+  const app = new URL("../../app/", import.meta.url);
+  const root = mkdtempSync(join(tmpdir(), "vic-jam-public-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL("public/", app), root, { recursive: true });
+  cpSync(new URL("index.html", app), join(root, "index.html"));
+  validateSite(root);
+  const boot = /<script vite-ignore src="\/([^"]+)"><\/script>/.exec(readFileSync(new URL("index.html", app), "utf8"));
+  assert.ok(boot && existsSync(join(root, boot[1])), "early theme script is missing from app/public");
 });
 
 test("asset progress logs and routing propagation do not corrupt preview validation", async () => {

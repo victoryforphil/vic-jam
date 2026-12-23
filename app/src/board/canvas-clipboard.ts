@@ -1,7 +1,7 @@
 import { edgeEnd, endpointPoint } from "./geometry.ts";
 import { withGroups } from "./groups.ts";
 import type { Board, BoardEdge, BoardNode, Edit, Point } from "./model.ts";
-import { carriedNodes, sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
+import { carriedLines, carriedNodes, holdsLine, sectionBounds, subtree } from "./sections.ts";
 import { portableCanvasCopy } from "./canvas-transfer.ts";
 
 const marker = "vicjam:canvas:v1:";
@@ -20,20 +20,18 @@ export function rememberCanvasCopy(copy: CanvasCopy) {
 export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>): CanvasCopy | undefined {
   // Expand only directly selected groups. A descendant must not drag outside group members into a copy.
   // A pinned note is a document of its own, so copying its host alone does not duplicate it.
-  const ids = carriedNodes(board, withGroups(board.nodes, selection));
+  const chosen = withGroups(board.nodes, selection);
+  const ids = carriedNodes(board, chosen), lines = carriedLines(board, chosen);
   const byId = new Map(board.nodes.map(node => [node.id, node]));
   const sections = board.nodes.filter(node => node.type === "section" && ids.has(node.id));
   const sectionIds = new Map<string, Set<string>>();
   function internal(edge: BoardEdge) {
     if (typeof edge.from === "string" && typeof edge.to === "string") return ids.has(edge.from) && ids.has(edge.to);
-    const ends = [edge.from, edge.to];
-    if (ends.some(end => typeof end === "string" && !ids.has(end))) return false;
     // Free ends only count as section content if both ends belong to the same copied section.
     return sections.some(section => {
-      if (ends.some(end => typeof end !== "string" && !sectionHasEndpoint(section, ids, end))) return false;
       let contents = sectionIds.get(section.id);
       if (!contents) sectionIds.set(section.id, contents = subtree(board, section.id));
-      return ends.every(end => sectionHasEndpoint(section, contents, end));
+      return holdsLine(section, contents, edge);
     });
   }
   const linkedNotes = sections.some(section => Boolean(section.notion?.ref));
@@ -44,7 +42,7 @@ export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>):
     ...(notion?.mode && { notion: { mode: notion.mode } }),
   }));
   const detached = new Set<string>();
-  const edges = board.edges.filter(edge => selection.has(edge.id) || internal(edge)).map(edge => {
+  const edges = board.edges.filter(edge => selection.has(edge.id) || lines.has(edge.id) || internal(edge)).map(edge => {
     const copy = { ...edge };
     for (const end of ["from", "to"] as const) {
       const id = copy[end];
