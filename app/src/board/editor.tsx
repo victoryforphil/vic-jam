@@ -4,6 +4,7 @@ import { Toolbar, ToolbarPopover, ToolbarSeparator } from "../components/instrum
 import { StatusBar, StatusBarSegment } from "../components/instrument/status-bar";
 import { PlusIcon as Plus, XIcon as X } from "../components/instrument/icons";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent as Pointer } from "react";
+import { flushSync } from "react-dom";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -991,9 +992,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   function leaveComment() {
-    comments?.close();
-    // A resolved thread's pin goes away with its card.
-    requestAnimationFrame(() => (fromPin.current && pinButton(fromPin.current) || canvas.current)?.focus({ preventScroll: true }));
+    // Closes first, because a resolved thread's pin goes away with its card. The next key must already reach the board.
+    flushSync(() => comments?.close());
+    (fromPin.current && pinButton(fromPin.current) || canvas.current)?.focus({ preventScroll: true });
   }
 
   /** Pans only if the place, or the card that opens beside it, would be out of view. */

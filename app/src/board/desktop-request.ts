@@ -1,4 +1,5 @@
 import { accountHeader, accountPattern } from "./account.ts";
+import { maxCommentBytes } from "./comments.ts";
 import { maxImageBytes } from "./image-data.ts";
 import { maxBeatBytes } from "./presence.ts";
 
@@ -29,6 +30,7 @@ const cloudRoutes: { method: string; path: RegExp; body?: number }[] = [
   { method: "POST", path: new RegExp(`^${board}/edit$`), body: 16 * kilobyte },
   { method: "PUT", path: new RegExp(`^${board}/edit$`), body: 1024 * kilobyte },
   { method: "POST", path: new RegExp(`^${board}/presence$`), body: maxBeatBytes },
+  { method: "POST", path: new RegExp(`^${board}/comments$`), body: maxCommentBytes },
   { method: "GET", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`) },
   { method: "PUT", path: new RegExp(`^${board}/edit/images/[a-f0-9]{64}$`), body: base64Length },
   { method: "GET", path: /^\/api\/library\?sort=(opened|edited|title)&q=([\w*.+-]|%[0-9A-F]{2}){0,1200}&offset=\d{1,6}$/ },
@@ -48,7 +50,7 @@ function encodeBase64(bytes: Uint8Array) {
 
 type Reply = { status: number; body: string; type?: string };
 
-// The Worker checks the account on the request itself, so autosave and presence cost one request each.
+// The Worker checks the account on the request itself, so autosave, presence and comments cost one request each.
 async function cloudRequest(method: string, path: string, body: string | undefined, account: string, session: AbortSignal): Promise<Reply> {
   const image = path.includes("/images/");
   let response: Response, data: ArrayBuffer;

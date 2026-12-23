@@ -147,7 +147,7 @@ test("My documents allows exactly the routes it needs", async t => {
   const board = `/api/boards/${id}`, entry = `/api/library/entries/${id}`, list = "/api/library?sort=opened&q=&offset=0";
   const { calls } = mockRelay(t, () => Response.json({}));
   const allowed = [
-    ["GET", board + "/edit"], ["POST", board + "/edit", "{}"], ["PUT", board + "/edit", "{}"], ["POST", board + "/presence", "{}"],
+    ["GET", board + "/edit"], ["POST", board + "/edit", "{}"], ["PUT", board + "/edit", "{}"], ["POST", board + "/presence", "{}"], ["POST", board + "/comments", "{}"],
     ["GET", `${board}/edit/images/${asset}`], ["PUT", `${board}/edit/images/${asset}`, "AA=="],
     ["GET", list], ["GET", "/api/library?sort=title&q=two+words+%26&offset=50"],
     ["POST", "/api/library/entries", "{}"], ["POST", "/api/library/refresh", "{}"],
@@ -166,12 +166,12 @@ test("My documents allows exactly the routes it needs", async t => {
   calls.mock.resetCalls();
   const refused = [
     ["DELETE", board + "/edit"], ["PATCH", board + "/edit", "{}"], ["GET", board + "/presence"], ["PUT", board + "/presence", "{}"],
-    ["POST", board + "/presence/extra", "{}"], ["POST", board + "/edit/presence", "{}"], ["GET", "/api/boards/not-a-uuid/edit"],
+    ["POST", board + "/presence/extra", "{}"], ["GET", board + "/comments"], ["DELETE", board + "/comments"], ["POST", board + "/comments/extra", "{}"], ["POST", board + "/edit/presence", "{}"], ["GET", "/api/boards/not-a-uuid/edit"],
     ["GET", board + "/edit?x=1"], ["GET", board + "/edit/../agent"], ["GET", board + "/graph"], ["POST", board + "/agent", "{}"],
     ["POST", "/api/library/import", "{}"], ["GET", "/api/library"], ["GET", list + "&x=1"], ["GET", list.replace("opened", "secret")],
     ["GET", "/api/library?sort=opened&q=a#b&offset=0"], ["DELETE", "/api/library"], ["GET", "/mcp"], ["POST", "/api/notion/disconnect", "{}"],
     ["GET", "https://example.org" + board + "/edit"], ["GET", "//example.org/edit"], ["GET", board + "/edit\n"],
-    ["GET", board + "/edit", "{}"], ["PUT", board + "/edit"], ["POST", board + "/presence", "x".repeat(2049)],
+    ["GET", board + "/edit", "{}"], ["PUT", board + "/edit"], ["POST", board + "/presence", "x".repeat(2049)], ["POST", board + "/comments", "x".repeat(16 * 1024 + 1)],
   ];
   for (const [method, path, body] of refused) await assert.rejects(ask({ method, path, body }), `${method} ${path}`);
   // A grant never travels with a signed-in route, and an unpinned session can't use one.

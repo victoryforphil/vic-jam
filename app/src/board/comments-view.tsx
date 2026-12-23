@@ -2,6 +2,7 @@ import { ArrowUp, CircleCheck, MessageCircle, MessageCirclePlus, RotateCcw, Unli
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../components/instrument/button";
 import { BoardServiceError } from "./cloud";
+import { cloudAccess } from "./cloud-access";
 import type { CloudSync } from "./cloud-sync";
 import { authorNames, bodyLimit, cleanBody, placeOf, type Anchor, type Author, type Conversation } from "./comments";
 import { commentStore, seenStorage, type CommentStore } from "./comment-store";
@@ -21,7 +22,7 @@ type Who = (author: Author) => string;
  * arrives redraws only what shows it. Undefined without a cloud board that takes comments.
  */
 export function useComments(cloud: CloudSync | undefined, board: string) {
-  const store = useMemo(() => cloud?.comments && commentStore({ send: cloud.comments, seen: seenStorage(board) }), [cloud, board]);
+  const store = useMemo(() => cloud?.comments && commentStore({ send: cloud.comments, seen: seenStorage(board, cloudAccess().storage) }), [cloud, board]);
   /** A thread, or the place of one that isn't written yet. */
   const [active, setActive] = useState<{ thread: string; anchor?: undefined } | { thread?: undefined; anchor: Anchor }>();
   const [placing, place] = useState<{ over?: string }>();
@@ -109,7 +110,7 @@ function problem(error: unknown) {
   if (error instanceof BoardServiceError) {
     if (error.status === 409) return error.message;
     if (error.status === 410) return "This drawing was deleted, so it takes no more comments.";
-    if (error.status === 401 || error.status === 403) return "You are signed out or can’t comment here. Reload to sign in.";
+    if (error.status === 401 || error.status === 403) return "You are signed out or can’t comment here. Sign in and try again.";
   }
   return "Couldn’t send. Check your connection and try again.";
 }

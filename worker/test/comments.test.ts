@@ -41,7 +41,7 @@ test("two editors share a conversation; authors come from the sign-in and the dr
   const row = async () => (await call("/api/library/refresh", "POST", { ids: [board.id] }, alice)).data.rows[0];
   assert.equal((await call("/api/library/entries", "POST", { id: board.id, title: board.title }, alice)).status, 201);
   const before = await read(), edited = await row();
-  assert.ok(edited.updatedAt);
+  assert.ok(edited.editedAt);
   assert.equal((await beat(bob)).data.comments, 0);
   assert.deepEqual((await say(bob, { op: "read" })).data, { version: 0, more: false, threads: [], comments: [] });
 
