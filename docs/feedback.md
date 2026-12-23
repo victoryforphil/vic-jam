@@ -139,6 +139,10 @@ The numbered list in About left out merges and hashes. The user asked for a comp
 
 The hosted gallery showed Preview unavailable, and the user asked for Gallery by default. Documents now opens as a gallery unless the browser profile chose List. The preview renderer was a separate file that a deploy removed, so an open tab lost every preview. It now ships with the app. [#213 Gallery default and previews](https://github.com/victoryforphil/vic-jam/issues/213)
 
-### 2026-12-22 · F32 tables are easy to pick up
+### 2026-12-22 · F32 connector ends along a side
+
+A connector could attach only to the middle of a side. The user asked for quarter anchors around boxes and shapes, and for fine-tuning of the place where a line meets a box, a section or another shape. The stops appear only while a connector is aimed, and the middle stays the strongest stop. [#214 Quarter anchors](https://github.com/victoryforphil/vic-jam/issues/214). Evidence: [stops while drawing](verification/quarter-anchors.png) and [a free place in Dark](verification/quarter-anchors-dark.png).
+
+### 2026-12-22 · F33 tables are easy to pick up
 
 The user found it hard to move a table on the canvas. Table and Sheet need a clear, generous place to drag, also with hidden controls or on a narrow panel, and a single drag must move a panel that is not selected. Cell ranges, editing, scrolling, resizing and header controls keep working. [#219 Table dragging](https://github.com/victoryforphil/vic-jam/issues/219). Evidence: [grip on a clean table and a small sheet](verification/table-move.png).

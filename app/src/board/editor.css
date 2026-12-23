@@ -74,6 +74,7 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .snap-halo { fill:var(--accent); opacity:.22 }
 .previous-route { fill:none; stroke:var(--wire); stroke-width:2; stroke-dasharray:4 4; opacity:.3 }
 .snap { fill:var(--accent); stroke:var(--paper) }
+.side-stop { stroke-width:1.5 }
 .edge-label { width:max-content; background:#fafafc; position:absolute; transform:translate(-50%,-50%); padding:3px 7px; cursor:text; max-width:220px; white-space:pre-wrap; overflow-wrap:anywhere; text-align:center }
 .edge-label .label-editor { min-width:132px; max-height:40vh; outline:2px solid var(--accent) }
 .ghost { position:absolute; border:2px dashed var(--accent); background:#7148fa12; border-radius:6px }
