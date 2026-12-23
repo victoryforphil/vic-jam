@@ -2044,8 +2044,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         fit: keepsProportions(item) ? "linked" : "free",
         place: by => bounds({ ...item, ...resizeWithLabel(item, by, corner) }),
       } });
-    } else if (!item && handle && "corner" in handle) {
-      const ids = movingNodes(board, new Set(board.nodes.filter(node => selection.has(node.id)).map(node => node.id))), box = groupBox(board.nodes, ids);
+    } else if (!item && handle && "corner" in handle && scaleSet) {
+      const ids = scaleSet, box = groupBox(board.nodes, ids);
       const { corner } = handle;
       const members = board.nodes.filter(node => ids.has(node.id));
       if (box) setDrag({ kind: "scale", start, ids, box, corner, scene: {
@@ -2268,12 +2268,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
-  // Several nodes are selected, at least one grouped. Selected connectors ride along. A lone drilled-in member uses its own handles.
-  const selectedNodes = board.nodes.filter(node => selection.has(node.id));
-  const scaleSet = !review && !drilled && tool === "select" && !space && !editing && (!drag || drag.kind === "scale") &&
-    !picker && !library && !pair && selectedNodes.length > 1 && selectedNodes.some(node => node.groupId)
-    ? movingNodes(board, new Set(selectedNodes.map(node => node.id))) : undefined;
+  // Only nodes can scale; connectors follow their attachments.
+  let scaleSet: Set<string> | undefined;
+  if (multiple && !review && !drilled && tool === "select" && !space && !editing && (!drag || drag.kind === "scale") &&
+    !picker && !library) {
+    let selectedNodes = 0;
+    for (const id of selection) {
+      if (byId.has(id) && ++selectedNodes === 2) {
+        scaleSet = movingNodes(board, selection);
+        break;
+      }
+    }
+  }
   const scaleBounds = scaleSet && groupBox(nodes, scaleSet);
+  const outlineBounds = scaleBounds ?? groupBounds;
   const resizeBox = active && !review && tool === "select" && !space &&
     (!editing || ((active.type === "code" || active.type === "table") && editing === active.id)) && !pathBeingEdited &&
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
@@ -2693,6 +2701,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
             onPointerDown={event => begin(event, resizeBox.node, { corner })} />)}
         </div>}
+        {outlineBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(outlineBounds)} />}
         {scaleBounds && <div className="resize-handles group-handles" aria-hidden="true" style={{
           ...screen({ x: scaleBounds.x + scaleBounds.width / 2, y: scaleBounds.y + scaleBounds.height / 2 }),
           width: scaleBounds.width * cam.zoom, height: scaleBounds.height * cam.zoom,
@@ -2700,7 +2709,6 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
             onPointerDown={event => begin(event, undefined, { corner })} />)}
         </div>}
-        {groupBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(groupBounds)} />}
         {drilled && <div className="group-context" aria-hidden="true" style={screenRect(groupBox(nodes, new Set(nodes
           .filter(node => node.groupId === drilled.group).map(node => node.id)))!)} />}
         {!review && (tool === "pen" || pathBeingEdited?.path) && (
