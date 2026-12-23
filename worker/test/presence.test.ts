@@ -9,7 +9,10 @@ import { startWebRuntime } from "./web-runtime.ts";
 const window = (kind: Beat["kind"] = "web", more: Partial<Beat> = {}): Beat =>
   ({ client: crypto.randomUUID(), kind, name: "Point Reyes", visible: true, editing: false, cursor: null, trail: [], ...more });
 
-test("roster: windows expire, stay bounded and can't be moved or removed by another account", () => {
+test("roster: windows expire, stay bounded and can't be moved or removed by another account", t => {
+  // Every random ID here spells both short account IDs, so only exact checks can tell them apart.
+  let ids = 0;
+  t.mock.method(crypto, "randomUUID", () => `0a2a0000-0000-4000-8000-${String(ids++).padStart(12, "0")}`);
   const roster = new Roster(), mine = window(), other = window("desktop"), late = presenceTtl + 1;
   assert.deepEqual(roster.beat("0a", mine, 0).peers, []);
   const { self, peers: [seen] } = roster.beat("0a", other, 0);
@@ -20,7 +23,13 @@ test("roster: windows expire, stay bounded and can't be moved or removed by anot
   const twin = roster.beat("2a", { ...mine, cursor: { x: 9, y: 9 } }, 1);
   assert.deepEqual(twin.self, { color: 2 });
   assert.deepEqual(twin.peers.map(peer => peer.mine), [false, false]);
-  assert.doesNotMatch(JSON.stringify(twin), /identity|0a|seen/);
+  // Only these fields leave the roster, and no value is an account ID or carries a client ID.
+  assert.deepEqual(Object.keys(twin).sort(), ["peers", "self"]);
+  for (const peer of twin.peers) assert.deepEqual(Object.keys(peer).sort(), ["color", "cursor", "editing", "id", "kind", "mine", "name", "trail", "visible"]);
+  JSON.stringify(twin, (_, value) => {
+    if (typeof value === "string") assert.ok(!["0a", "2a"].includes(value) && ![mine.client, other.client].some(client => value.includes(client)), value);
+    return value;
+  });
   roster.beat("2a", { ...mine, leave: true }, 1);
   assert.deepEqual(roster.beat("0a", other, 2).peers.map(peer => [peer.id, peer.cursor]), [[seen.id, null]]);
   assert.equal(roster.beat("0a", other, presenceTtl).peers.length, 1);
