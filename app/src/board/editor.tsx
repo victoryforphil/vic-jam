@@ -1781,6 +1781,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       select(edge.id);
       setDrag({ kind: "connect", fixed, start, route: edge.route, reconnect,
         grip: edge.route === "yarn" ? difference(held, start) : zero });
+    } else if (connecting && !item) {
+      // From empty canvas the line starts on a free point, and a drop on empty canvas ends on one.
+      select();
+      setDrag({ kind: "connect", fixed: { point: start }, start, route: tool, grip: zero });
     } else if (item && "width" in item && (connecting || (handle && "side" in handle))) {
       const route = connecting ? tool : "bent";
       const fixed = handle && "side" in handle ? { node: item, side: handle.side } : endpointAt(item, start, cam.zoom, route);

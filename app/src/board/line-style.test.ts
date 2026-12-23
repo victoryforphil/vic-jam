@@ -106,3 +106,18 @@ test("the fixture board with adjusted and styled connectors validates, exports a
   assert.match(svg, / Q /, "the curved connector draws as a curve");
   assert.equal(svg.match(/<marker /g)?.length, 4, "the original arrow plus one per distinct color and weight");
 });
+
+test("plain, reverse, forward and double-ended lines all draw, including between two free points", async () => {
+  const free = { ...base, nodes: [], edges: [] };
+  const line = (fields: object) => validateBoard({ ...free, edges: [
+    { id: "f", from: { x: 0, y: 0 }, to: { x: 200, y: 50 }, route: "straight", label: "", ...fields }] });
+  const heads = async (fields: object) => {
+    const svg = await exportSvg(line(fields));
+    return [/marker-start=/.test(svg), /marker-end=/.test(svg)];
+  };
+  assert.deepEqual(await heads({ endMarker: "none" }), [false, false], "---");
+  assert.deepEqual(await heads({}), [false, true], "--->");
+  assert.deepEqual(await heads({ startMarker: "arrow", endMarker: "none" }), [true, false], "<---");
+  assert.deepEqual(await heads({ startMarker: "arrow" }), [true, true], "<--->");
+  assert.match(await exportSvg(line({ route: "bent", endMarker: "none" })), /id="edge-f" d="M 0 0 H 100 V 50 L 200 50"/);
+});
