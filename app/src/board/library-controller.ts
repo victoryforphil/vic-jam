@@ -1,4 +1,4 @@
-import { libraryCache, claimRecents, recentsOwner } from "./library-cache.ts";
+import { libraryCache, claimRecents, pageSession, recentsOwner, type SessionProof } from "./library-cache.ts";
 import { LibraryError, type ImportCounts, type LibraryService } from "./library-client.ts";
 import {
   boardIdFromLink, libraryLimits, searchEntries, sortEntries,
@@ -37,6 +37,8 @@ type Deps = {
   clearBrowserRecents: () => void;
   now?: () => number;
   requestId?: () => string;
+  /** What this page load has verified. Defaults to the shared page session; tests pass their own. */
+  session?: SessionProof;
 };
 
 const initial: LibraryState = {
@@ -48,6 +50,7 @@ export function libraryController(deps: Deps) {
   const now = deps.now ?? Date.now;
   const requestId = deps.requestId ?? (() => crypto.randomUUID());
   const cache = libraryCache(deps.storage);
+  const session = deps.session ?? pageSession;
   const listeners = new Set<() => void>();
   let state: LibraryState = initial;
   let turn = 0;
@@ -71,9 +74,12 @@ export function libraryController(deps: Deps) {
     return { state: status === "mine" ? "none" as const : status, count: rows.length };
   }
 
-  // Offline and server failures show the last saved list, searched and sorted here instead of by the server.
+  // Offline and server failures show the last saved list, searched and sorted here instead of by the server, but
+  // only for the session this page has already verified. A clean load with no verified identity shows no titles.
   function showCached(reason: LibraryError, append: boolean) {
-    const saved = cache.read();
+    const proven = session.current();
+    const read = proven ? cache.read() : undefined;
+    const saved = read && read.libraryId === proven ? read : undefined;
     const all = saved ? searchEntries(sortEntries(saved.entries, state.sort), state.query) : [];
     const rows = all.slice(0, append ? offset + libraryLimits.page : libraryLimits.page);
     offset = rows.length;
@@ -113,6 +119,7 @@ export function libraryController(deps: Deps) {
       const page = await deps.service.list({ sort, query, offset });
       if (mine !== turn) return;
       const savedAt = now();
+      session.verify(page.libraryId);
       cache.merge(page.libraryId, page.entries, savedAt, !query && !page.nextOffset && !append);
       const rows: Row[] = append ? [...state.rows, ...page.entries.filter(entry => !state.rows.some(row => row.id === entry.id))] : page.entries;
       offset = page.nextOffset ?? offset + page.entries.length;
@@ -126,6 +133,7 @@ export function libraryController(deps: Deps) {
       const reason = error instanceof LibraryError ? error : new LibraryError("offline", 0, "Can’t reach My documents.");
       if (reason.kind === "signin") {
         // Never show a saved list while the session is unproven: it could belong to someone else on this profile.
+        session.revoke();
         set({ phase: "signin", rows: [], total: 0, hasMore: false, loadingMore: false, fromCache: false, message: reason.message,
           recents: { state: "none", count: 0 } });
       } else showCached(reason, append);

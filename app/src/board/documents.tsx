@@ -10,6 +10,7 @@ import { Select, TextInput } from "../components/instrument/fields";
 import { Notice } from "../components/instrument/notice";
 import { libraryController, type Row } from "./library-controller";
 import { libraryService } from "./library-client";
+import { RegistrationNotice } from "./registration-notice";
 import { libraryLimits, type LibrarySort } from "./library-model";
 import { fullTime, whenText } from "./library-time";
 import { boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
@@ -234,6 +235,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
             <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={() => dialog.current?.close()} />
           </div>
           {error && <p role="alert" className="doc-error">{error}</p>}
+          <RegistrationNotice onRetried={() => void library.load()} />
 
           <section className="docs-group" aria-labelledby="docs-cloud">
             <header className="docs-group-head">

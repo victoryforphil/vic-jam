@@ -57,6 +57,20 @@ export function libraryCache(storage: Store) {
   return { read, clear, write, reconcile, merge, drop };
 }
 
+// Proof that this page load has itself received a verified library answer. Saved titles may be shown offline only
+// while it matches the saved list's library ID; a fresh load, a sign-in failure or a different ID means no proof,
+// because the profile's saved list could belong to whoever used it last.
+export function sessionProof() {
+  let verified: string | undefined;
+  return {
+    verify(libraryId: string) { verified = libraryId; },
+    revoke() { verified = undefined; },
+    current: () => verified,
+  };
+}
+export type SessionProof = ReturnType<typeof sessionProof>;
+export const pageSession = sessionProof();
+
 // Browser recents predate accounts. They are never added to a library on their own; the first signed-in
 // person who explicitly adds them claims them, and another person's library never sees them as theirs.
 export function recentsOwner(storage: Store, libraryId: string, hasRecents: boolean) {

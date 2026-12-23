@@ -64,3 +64,6 @@
   .docs-link { flex-direction:column; align-items:stretch }
   .docs-link .iu-button { margin-top:0 }
 }
+
+.registration-notice[data-floating] { position:fixed; z-index:30; top:64px; right:16px; width:min(380px,calc(100vw - 24px)) }
+.my-documents .registration-notice { margin-bottom:var(--iu-space-3) }

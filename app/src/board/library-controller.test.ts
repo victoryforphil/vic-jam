@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LibraryError, type LibraryService } from "./library-client.ts";
 import { libraryController, type Recent } from "./library-controller.ts";
-import { libraryCache } from "./library-cache.ts";
+import { libraryCache, sessionProof } from "./library-cache.ts";
 import { sortEntries, searchEntries, pageEntries, type LibraryEntry } from "./library-model.ts";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -49,9 +49,11 @@ function fakeServer(libraryId = "library-a", initial: LibraryEntry[] = []) {
   return { server, service };
 }
 
-function setup(server = fakeServer("library-a", [entry(1, "Alpha"), entry(2, "Bravo"), entry(3, "Charlie")]), recents: Recent[] = [], storage = memory()) {
+function setup(server = fakeServer("library-a", [entry(1, "Alpha"), entry(2, "Bravo"), entry(3, "Charlie")]), recents: Recent[] = [], storage = memory(),
+  session = sessionProof()) {
   let cleared = 0;
   const controller = libraryController({
+    session,
     service: server.service, storage, origin: "https://jam.example.test", browserRecents: () => recents,
     clearBrowserRecents: () => { cleared++; recents = []; }, now: () => 1_000, requestId: () => "request-1",
   });
@@ -230,4 +232,74 @@ test("a stale response from an earlier search never replaces a newer one", async
   await slow;
   assert.equal(fixture.state().query, "Alpha");
   assert.deepEqual(fixture.state().rows.map(row => row.id), [id(1)]);
+});
+
+// A previous account left its titles on this profile. A new page load has proven nothing yet.
+function leftBehind() {
+  const storage = memory();
+  libraryCache(storage).write("library-previous", [entry(7, "Previous account secret plan")], 500);
+  return storage;
+}
+
+for (const [label, failure] of [
+  ["a network error", new LibraryError("offline", 0, "Can’t reach My documents.")],
+  ["a 5xx", new LibraryError("server", 503, "My documents is unavailable. Try again shortly.")],
+] as const) {
+  test(`a clean load never shows the last account's saved titles during ${label}`, async () => {
+    const storage = leftBehind();
+    const fixture = setup(undefined, [], storage);
+    fixture.server.down = failure;
+    await fixture.controller.load();
+    const state = fixture.state();
+    assert.equal(state.phase, "error");
+    assert.deepEqual(state.rows, []);
+    assert.equal(state.fromCache, false);
+    assert.equal(state.syncedAt, undefined);
+    assert.equal(state.libraryId, undefined);
+    assert.doesNotMatch(JSON.stringify(state), /Previous account/);
+    // Searching and sorting offline can't surface them either.
+    await fixture.controller.load({ query: "secret", sort: "title" });
+    assert.deepEqual(fixture.state().rows, []);
+  });
+}
+
+test("a verified session may show its own saved titles offline or on a 5xx", async () => {
+  const fixture = setup();
+  await fixture.controller.load();
+  for (const failure of [new LibraryError("offline", 0, "x"), new LibraryError("server", 502, "x")]) {
+    fixture.server.down = failure;
+    await fixture.controller.load();
+    assert.equal(fixture.state().phase, "offline");
+    assert.equal(fixture.state().fromCache, true);
+    assert.equal(fixture.state().rows.length, 3);
+  }
+});
+
+test("a verified session never shows another library's saved list, and a lost sign-in ends the proof", async () => {
+  // Same page: signed in as B, but the profile still holds A's saved list.
+  const storage = leftBehind();
+  const session = sessionProof();
+  const b = setup(fakeServer("library-b", [entry(1, "Beta")]), [], storage, session);
+  await b.controller.load(); // B's answer replaces A's saved titles and proves B
+  assert.equal(libraryCache(storage).read()?.libraryId, "library-b");
+  b.server.down = new LibraryError("signin", 403, "Sign in again to see My documents.");
+  await b.controller.load();
+  assert.equal(session.current(), undefined);
+  // The same page now fails to reach the server: B's own list is no longer provable either.
+  b.server.down = new LibraryError("offline", 0, "x");
+  await b.controller.load();
+  assert.equal(b.state().phase, "error");
+  assert.deepEqual(b.state().rows, []);
+});
+
+test("a saved list for a different library than the verified one is not shown", async () => {
+  const storage = memory();
+  const session = sessionProof();
+  session.verify("library-a");
+  libraryCache(storage).write("library-other", [entry(9, "Other person")], 1);
+  const fixture = setup(undefined, [], storage, session);
+  fixture.server.down = new LibraryError("offline", 0, "x");
+  await fixture.controller.load();
+  assert.equal(fixture.state().phase, "error");
+  assert.deepEqual(fixture.state().rows, []);
 });
