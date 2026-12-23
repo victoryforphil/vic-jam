@@ -26,6 +26,8 @@ Choose [**Export ZIP**](docs/verification/section-markdown/sidebar.png) in the n
 
 Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** cancels a reconnect. A canvas end can also be repositioned on blank canvas; an end attached to an object needs a target. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
 
+Select a connector to show [one compact bar](docs/verification/connector-inspector.png) above it. If there is no room above, the bar moves to a row over the tool dock. Choose **Straight**, **Bent** or **Yarn** directly. **Color**, **Stroke** and **Arrowheads** show the current look, and each opens a small panel. Every choice applies immediately and is one undo step. Choose **Label** or press **Enter** to edit the label. The text controls replace the bar until you finish. **Alt + F10** moves focus to the bar, the arrow keys move along it, and **Esc** goes back one level. [Narrow window](docs/verification/connector-inspector-narrow.png)
+
 Press **Y** for [detective-board yarn](docs/verification/yarn-flow.gif). Drag from any spot on an element to any other: the pins stay at those spots as elements move and resize. Drop near the middle of a side to dock there instead. Drag a pin to move or reattach it, and select the thread to recolor it or switch to an ordinary route. Turn off **Yarn physics** in Settings to keep yarn still. Your system’s reduced motion setting does the same.
 
 Press **/** or choose **More shapes** to search [built-in shapes and symbols](docs/verification/shapes.png) for flowcharts, infrastructure and cloud services. Search takes everyday words and AWS service names, such as `decision`, `login` or `s3`. Use the arrow keys and **Enter** to choose, then click or drag on the canvas, or press **Enter** again to place it in the middle. **More shapes** is also [at the end of a new arrow](docs/verification/shapes-flow.gif), and **Change shape** in the color bar or right-click menu swaps the artwork. The label, color, connectors and yarn pins stay.
@@ -82,7 +84,7 @@ Agents can [read graph v1, preview validated edits and commit a labeled connecte
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 
-Select a shape or connector to format its whole label, or double-click and select just a few words. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
+Select a shape to format its whole label, or double-click and select just a few words. For a connector, edit the label to show the same controls. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
 
 [Before formatting](docs/verification/labels-before.png) · [After formatting](docs/verification/labels-after.png)
 
@@ -107,7 +109,9 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
 
-On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available.
+On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available. **Recent changes** lists up to 25 commit titles from that revision. For container and archive builds, see [Build identity](docs/delivery.md#build-identity).
+
+[Recent changes at phone width](docs/verification/build-changes-narrow.jpg)
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
 

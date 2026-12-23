@@ -102,7 +102,43 @@ VIC_JAM_BUILD_CHANNEL=release \
 npm --prefix app run tauri -- build
 ```
 
-For an archive without `.git`, substitute the full source commit SHA from the archive's provenance. Compose forwards the same variables as Docker build arguments. The timestamp is when the build was prepared, not the commit or deployment time. Set `SOURCE_DATE_EPOCH` to a fixed Unix timestamp in whole seconds instead of `VIC_JAM_BUILD_TIME` to keep the displayed timestamp reproducible.
+About this build also lists up to 25 non-merge commit titles, newest first, that the revision can reach. A checkout gives them to the build directly. CI checks out 100 commits of history for this list.
+
+A container image and a source archive have no `.git`. Write the titles to the ignored file `app/build-commits.json` before you build. The build uses the file only if its SHA matches `VIC_JAM_GIT_SHA`. Without a matching file or history, the revision and time still show.
+
+For a Compose release from a checkout:
+
+```sh
+export VIC_JAM_GIT_SHA="$(git rev-parse HEAD)"
+export VIC_JAM_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+export VIC_JAM_BUILD_CHANNEL=release
+npm --prefix app run build:commits -- "$VIC_JAM_GIT_SHA"
+docker compose up --build --wait
+```
+
+For a release from a source archive, make the archive on a host that has the history:
+
+```sh
+sha="$(git rev-parse HEAD)"
+npm --prefix app run build:commits -- "$sha"
+git archive --format=tar.gz -o vic-jam.tar.gz \
+  --prefix=vic-jam/app/ --add-file=app/build-commits.json \
+  --prefix=vic-jam/ "$sha"
+```
+
+On the build host, run these commands from the folder that contains the archive. The `git` command reads the SHA from the archive and needs no repository.
+
+```sh
+export VIC_JAM_GIT_SHA="$(gzip -dc vic-jam.tar.gz | git get-tar-commit-id)"
+export VIC_JAM_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+export VIC_JAM_BUILD_CHANNEL=release
+tar -xzf vic-jam.tar.gz && cd vic-jam
+docker compose up --build --wait
+# Or, for a desktop release:
+npm --prefix app ci && npm --prefix app run tauri -- build
+```
+
+Compose forwards the same variables as Docker build arguments. The timestamp is when the build was prepared, not the commit or deployment time. Set `SOURCE_DATE_EPOCH` to a fixed Unix timestamp in whole seconds instead of `VIC_JAM_BUILD_TIME` to keep the displayed timestamp reproducible.
 
 Without overrides, local Vite builds record the checkout's revision, current UTC time, and whether there are uncommitted changes. Restart Vite to refresh a dev build's identity. An archive or container with no Git metadata or inputs shows **Build unknown**. Tauri embeds the same frontend build metadata as the web app; it does not compute a second revision. The main publish workflow deploys the already-built artifact, so its revision comes from the build checkout, not the `workflow_run` publisher.
 

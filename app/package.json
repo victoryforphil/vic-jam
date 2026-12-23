@@ -10,6 +10,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
+    "build:commits": "node --experimental-strip-types write-build-commits.ts",
     "tauri": "tauri",
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "test:images": "node --experimental-strip-types test/images.mjs",
