@@ -102,3 +102,7 @@ Make Notes easy to find without competing with the section title. Keep it distin
 ### 2026-12-22 · F22 section selection targets
 
 Clicking empty space in a section should select the innermost section without opening Notes. Make the border forgiving on both sides at any zoom. Actual objects and controls take priority, and empty-space drag still supports marquee selection or pan. [#112 Section selection targets](https://github.com/victoryforphil/vic-jam/issues/112)
+
+### 2026-12-22 · F23 edit inside a group
+
+Grouped shapes could be moved but not resized, and the only way to scale or move one member was to ungroup first. Resizing the group should work from its four corners, and double-clicking a member should select just that member, so it can move and scale while staying in the group. Escape returns to the whole group. Existing text editing and shortcuts keep working, and the movable shape-label work builds on this. [#179 Group resize and member drill-in](https://github.com/victoryforphil/vic-jam/issues/179), blocking [#180](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [group scaled, then one member resized](verification/group-editing.png).

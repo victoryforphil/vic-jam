@@ -4,11 +4,13 @@
 @import "@fontsource/ibm-plex-mono/latin-700.css";
 @import "@fontsource/caveat/latin-500.css";
 @import "@fontsource/caveat/latin-700.css";
+@import "@fontsource/patrick-hand/latin-400.css";
 
 [data-typeface=Simple] { font-family: "IBM Plex Sans", sans-serif }
 [data-typeface=Bookish] { font-family: "IBM Plex Serif", serif }
 [data-typeface=Technical] { font-family: "IBM Plex Mono", monospace }
 [data-typeface=Scribbled] { font-family: Caveat, cursive }
+[data-typeface=Handwritten] { font-family: "Patrick Hand", cursive }
 .jam .edge-label { max-width: max(220px, 7em) }
 .jam .formatting, .jam .formatting .iu-toolbar-start { overflow: visible }
 .jam .formatting .font-control .iu-button { width: 100%; padding: 0 9px }
@@ -19,6 +21,7 @@
 .font-control .iu-button-label svg { width: 14px; height: 14px }
 .font-control .font-value { font: 12px var(--iu-font-data); margin-left: auto }
 .font-control [data-typeface=Scribbled] { font-size: 18px }
+.font-control [data-typeface=Handwritten] { font-size: 16px }
 .font-options {
   position: absolute; left: 0; top: calc(100% + 7px);
   width: min(318px, 95vw); max-height: calc(100dvh - 128px); overflow: auto;

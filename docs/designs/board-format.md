@@ -98,7 +98,26 @@ An optional `appearance` record contains only authored overrides. Older files ke
 
 ## Standalone text
 
-A `text` node uses `label` and the existing canvas typography and rich runs, not Markdown or HTML. It needs a nonblank label of at most 16,384 UTF-16 code units and positive geometry. `width` controls wrapping and `height` stores the measured layout. New placements without committed text are never saved. Text has no background or frame by default and uses `appearance` for paint rather than the legacy `fill` field. Eligible cross-board clipboard copies retain the text, geometry and safe formatting; the existing policy removes link destinations and omits standalone text boxes containing raw references or access codes.
+A `text` node uses `label`, the existing canvas typography and rich runs, and optional line `blocks`. It never stores or interprets HTML. It needs a nonblank label of at most 16,384 UTF-16 code units and positive geometry. `width` controls wrapping and `height` stores the measured layout. New placements without committed text are never saved. Text has no background or frame by default and uses `appearance` for paint rather than the legacy `fill` field. Eligible cross-board clipboard copies retain the text, geometry, structure and safe formatting; the existing policy removes link destinations and omits standalone text boxes containing raw references or access codes.
+
+### Text structure
+
+The editor is a rich editor with Markdown typing shortcuts, not a Markdown document. `label` stays the exact visible text, one line per `\n`, with no `#`, `-` or `>` markers in it, so agents, the CLI, MCP and the graph read ordinary text. A line is a paragraph unless the optional `blocks` array names it:
+
+```json
+{ "label": "Plan\nfirst\nnested", "blocks": [
+  { "line": 0, "type": "heading", "level": 1 },
+  { "line": 1, "type": "bullet", "level": 0 },
+  { "line": 2, "type": "bullet", "level": 1 } ] }
+```
+
+`type` is `heading` (`level` 1–3), `bullet` or `number` (`level` is the nesting depth, 0–3, and numbers are counted on display) or `quote` (no `level`). Entries have unique, increasing `line` values that exist in the label, and each text box takes at most 1,000 lines. Inline emphasis stays in `runs` (bold, italic, strikethrough, code and safe links). A heading scales default and explicit run sizes by 1.6, 1.3 and 1.12. Only standalone `text` nodes may have `blocks`; boxes, cards, connector labels and section titles stay compact and take inline formatting and the typeface only. Malformed records reject the whole file or edit batch.
+
+A plain `label` edit replaces text and clears `runs` and `blocks` together. To keep structure while changing text, send `updateNode` with `label`, `runs` and `blocks` in one patch. Old boards and boxes without `blocks` render exactly as before. Older strict readers reject a file containing `blocks`, as they do other new fields; keep the original file when moving between generations. Graph v1 nodes carry `blocks` for text boxes so an agent sees the same structure.
+
+Typing `# `, `## `, `### `, `- `, `* `, `1. ` or `> ` at the start of a line converts it. `Tab` and `Shift+Tab` nest list items and `Enter` continues a list; an empty item ends it. Typing the closing mark of `**bold**`, `*italic*`, `_italic_`, `~~strike~~`, `` `code` `` or `[text](https://url)` formats the text, and undo restores the characters. Pasted Markdown with the same syntax converts; **Ctrl/⌘+Shift+V** pastes it literally. A backslash keeps a marker literal. Copying a selection inside the box writes Markdown when it has structure or formatting, and plain text otherwise. Copying whole text boxes on the canvas keeps the opaque editable canvas payload as `text/plain` and adds the words as `text/markdown`. Raw HTML, images, tables, fenced code and reference links are not interpreted. They stay as literal text.
+
+Shading uses `appearance`: `background` `solid` with `backgroundColor` and a low `backgroundAlpha` is the subtle shade, `hatch` is available, and `none` removes it while keeping the authored color. The **Shade** button applies a slate tint at 18 % that reads on both papers. The tint is authored, never rewritten when the theme changes.
 
 Both additions keep `formatVersion: 1`. Strict older clients reject documents with an `appearance` field or a `text` node instead of silently dropping the content. Use a current app and Worker to read and edit those documents. Existing files without the new fields still open unchanged.
 
@@ -114,9 +133,27 @@ The shared board validator checks the numeric boxes, Pen geometry and paint valu
 
 Optional `shapePicker` stores `recents` and `faves` as unique keys within this document. Built-ins use library IDs, custom drawings use `drawing:<id>`. Canvas placement adds or promotes an entry in `recents` in the same edit as the node; the list is capped at 20. Both the picker and the canvas menu read that order. Opening or arming a picker item, renaming a drawing, and toggling a star do not affect recency. Older files omit both optional fields and open unchanged.
 
+### Route adjustments and line style
+
+Straight and bent connectors may add optional, saved looks. An edge with none of these fields draws, exports and serializes exactly as before. Writers store only what differs from the default: a reader that finds a default value drops it.
+
+```json
+{ "id": "flow", "from": "a", "to": "b", "fromSide": "right", "toSide": "left", "route": "bent", "label": "",
+  "bendAt": 0.3, "color": "#3d6896", "lineWidth": 4, "lineStyle": "dashed", "startMarker": "arrow", "endMarker": "none" }
+```
+
+- `bend` (straight only) is a number from -1 to 1. The curve is a quadratic Bézier whose midpoint sits `bend` times the chord length off the chord’s midpoint, to the right-hand side when facing from `from` to `to`. Zero or absent is a straight line. Because it is a fraction of the span, moving, resizing or reparenting either end keeps the shape in proportion. The arrowhead follows the curve’s tangent at each end and the label sits on the curve’s midpoint.
+- `bendAt` (bent only) is a number from 0 to 1: where the middle segment of a two-corner elbow sits between the two ends, measured along the axis that segment slides on. Absent or `0.5` is halfway. It applies only when the ports face opposite sides and leave at least 16 board units to slide in; otherwise the route stays automatic and the stored value is kept for when the geometry recovers. A drawn elbow keeps 8 units of stub at each port, so the route never crosses its own port. L-shaped and same-side routes have no adjustable segment.
+- `color` is a six-digit hex color on any route. Straight and bent lines draw in the theme’s wire color when it is absent.
+- `lineWidth` is a number from 1 to 16 board units. Absent means 2.
+- `lineStyle` is `solid`, `dashed` or `dotted`. Absent means solid. Dashes and dots scale with the width.
+- `startMarker` and `endMarker` are `none` or `arrow`. Absent means no marker at the start and an arrow at the end. Arrowheads take the line color and grow with its width.
+
+Yarn rejects `bend`, `bendAt`, `lineWidth`, `lineStyle`, `startMarker` and `endMarker`, and the straight and bent routes reject pins, so clear the incompatible fields when changing a connector’s route. Changing between straight and bent keeps the style and drops the route adjustment. Reconnecting an end keeps the adjustment only when the route remains adjustable in the same way. Older strict readers reject all of these optional fields.
+
 ### Yarn
 
-A `yarn` edge may add three optional fields. Other routes reject them, so clear them when changing a yarn edge to an ordinary route.
+A `yarn` edge may add three optional fields. Other routes reject the pins, so clear them when changing a yarn edge to an ordinary route; `color` is shared with the other routes.
 
 ```json
 { "id": "saw", "from": "keeper", "to": "boat", "fromSide": "top", "toSide": "left", "route": "yarn",
@@ -131,7 +168,7 @@ Sag comes from the two end positions alone. See `hang` in [yarn.ts](../../app/sr
 
 ### Canvas typography
 
-Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) and `Scribbled` (Caveat). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. Other renderers should map these names explicitly and keep the stored values unchanged. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
+Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) `Scribbled` (Caveat) and `Handwritten` (Patrick Hand). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. `Handwritten` is a new additive value for the larger glyphs and clearer digits and `Il1` of Patrick Hand; `Scribbled` keeps its name and metrics, so existing boards render exactly as before. Older strict readers (an older app, Worker, CLI or MCP) reject the unknown `Handwritten` value, like other new fields, and the board needs a current app and Worker. Other renderers should map these names explicitly and keep the stored values unchanged. Patrick Hand has a regular weight only, so bold is synthesized by the renderer. SVG and PNG exports name the family without embedding it, as for the other faces, so a machine without Patrick Hand shows the system cursive face; lines, structure and shading are drawn the same. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
 
 Larger labels can grow a shape around its center in the same edit. Endpoints remain attached. The editor leaves neighbor placement alone, so inspect spacing when using display sizes. Section titles support the same runs but wrap within the frame instead of resizing it or moving its contents.
 

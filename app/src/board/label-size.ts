@@ -1,5 +1,5 @@
 import type { BoardNode } from "./model";
-import { runSpan } from "./label-state";
+import { lineElements, runSpan } from "./label-state";
 import { isIcon, labelArea, shapeAsset } from "./shapes";
 import { resized, type Corner } from "./resize";
 import { textInset, textLineHeight, textMinHeight } from "./text-box";
@@ -39,7 +39,7 @@ export function textHeight(node: BoardNode) {
   Object.assign(sample.style, { display: "block", width: node.width + "px",
     padding: `${textInset.y}px ${textInset.x}px`, lineHeight: String(textLineHeight) });
   // Preserve the last empty line, which plain pre-wrapped DOM text otherwise collapses.
-  if (node.label.endsWith("\n")) sample.append("\u200b");
+  if (node.label.endsWith("\n") && !node.blocks) sample.append("\u200b");
   document.body.append(sample);
   const height = Math.max(textMinHeight, sample.offsetHeight);
   sample.remove();
@@ -51,7 +51,8 @@ function labelSample(node: BoardNode) {
   sample.className = "caption";
   sample.dataset.typeface = node.typeface ?? "Simple";
   sample.dataset.format = node.marks?.join(" ") ?? "";
-  if (node.runs) {
+  if (node.blocks) sample.append(...lineElements(node));
+  else if (node.runs) {
     const line = document.createElement("div");
     for (const run of node.runs) {
       const span = runSpan(run);

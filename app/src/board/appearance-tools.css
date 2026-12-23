@@ -3,7 +3,7 @@
 .jam .shape.text { text-align:left }
 .shape.text .caption { display:block; height:auto; min-height:100%; overflow:visible; padding:6px 11px; line-height:1.35 }
 .shape.text .label-editor { overflow:visible }
-.shape.text .ProseMirror:has(> br:only-child)::before { transform:none }
+.shape.text .ProseMirror:has(> br:only-child)::before, .shape.text .ProseMirror:has(> .text-line:only-child > br:only-child)::before { transform:none }
 .canvas[data-mode=text] .world :is(.shape, .hit) { cursor:text }
 .canvas[data-mode=text] { cursor:text }
 

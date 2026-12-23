@@ -92,7 +92,7 @@ Select a shape and choose the multicolor swatch beside the presets to [pick a cu
 
 Click a shape in the [bottom toolbar](docs/verification/compact-toolbar.md) to expand its options vertically above the icon. Choose a fill and **S**, **M** or **L**, then click the canvas to draw. Press **Escape** or click the same tool to hide its options without changing tools. **Section** sits alone at the end of the dock and has no options.
 
-Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical or Scribbled, five presets and a custom size. [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
+Use **Font and size** beside the formatting buttons for Simple, Bookish, Technical, Scribbled or the more legible Handwritten, five presets and a custom size. In a text box, type `# `, `- `, `1. ` or `> ` (or use the second toolbar) for headings, nested lists and quotes, close `**bold**`, `*italic*` or `` `code` `` to format it, and use **Shade** for a subtle background. [Editing](docs/verification/text-structure-editing-dark.png) · [Shaded, light](docs/verification/handwritten-shaded-light.png) · [Font comparison](docs/verification/handwritten-font-comparison.png) [Web](docs/verification/font-menu.png) · [Narrow](docs/verification/font-narrow.png) · [Tauri](docs/verification/native-fonts.png)
 
 ![Vic Jam with the file menu collapsed above a release review](docs/verification/compact-closed.jpg)
 

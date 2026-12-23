@@ -2,6 +2,7 @@ import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts
 import { pathMarkup } from "./paths.ts";
 import { drawingMarkup } from "./custom-drawings.ts";
 import { yarnSvg } from "./yarn.ts";
+import { isStyled, lineAttributes } from "./line-style.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { languageNames } from "./code.ts";
 import { tableMetrics } from "./table.ts";
@@ -13,11 +14,12 @@ import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sec
 import { detailInk, readableInk } from "./theme.ts";
 import { appearanceFor, appearanceInk, frameOutset, paintMarkup, shapePaint } from "./shape-appearance.ts";
 import { textInset, textLineHeight } from "./text-box.ts";
+import { headingScale, lineKinds, listNumbers, splitLines } from "./text-blocks.ts";
 
 const wire = "#414e5b";
 const fonts = {
   Simple: "IBM Plex Sans, sans-serif", Bookish: "IBM Plex Serif, serif",
-  Technical: "IBM Plex Mono, monospace", Scribbled: "Caveat, cursive",
+  Technical: "IBM Plex Mono, monospace", Scribbled: "Caveat, cursive", Handwritten: "Patrick Hand, cursive",
 };
 
 // Only labels become XML text. Never copy markup, links, styles or DOM attributes.
@@ -62,70 +64,101 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
   const text = node?.type === "link" ? (node.notion ? "[Notion page]" : "[link]") : svgLabel(item.label || (section ? "Section" : ""));
   const runs: LabelRun[] = text === item.label ? labelRuns(item) : [{ ...item, text }];
-  const lines: { width: number; size: number; spans: string[] }[] = [];
-  let line = { width: 0, size: 0, spans: [] as string[] };
-  function newline() {
-    lines.push(line);
-    line = { width: 0, size: 0, spans: [] };
+  interface Row { width: number; size: number; spans: string[]; indent: number; gap: number; spacing: number; mark?: { text: string; start: number; size: number; family: string }; quote?: number }
+  // Lay out one logical line. A heading scales default sizes the way the board's --text-scale does.
+  function layout(runs: LabelRun[], limit: number, scale = 1, bold = false) {
+    const lines: Row[] = [];
+    const blank = (): Row => ({ width: 0, size: 0, spans: [], indent: 0, gap: 0, spacing: node ? textLineHeight : 1.3 });
+    let line = blank();
+    function newline() {
+      lines.push(line);
+      line = blank();
+    }
+    for (const run of runs) {
+      const marks = run.marks ?? [];
+      const size = (run.fontSize ?? defaultSize) * scale;
+      const family = fonts[run.code ? "Technical" : run.typeface ?? "Simple"];
+      const weight = bold || marks.includes("Bold") ? 700 : node ? 500 : 400;
+      const style = marks.includes("Italic") ? "italic" : "normal";
+      const decorations = [];
+      if (marks.includes("Underline") || run.href) decorations.push("underline");
+      if (marks.includes("Strikethrough")) decorations.push("line-through");
+      const attributes = `font-family="${family}" font-size="${size}" font-weight="${weight}" font-style="${style}" text-decoration="${decorations.join(" ") || "none"}"`;
+      if (context) context.font = `${style} ${weight} ${size}px ${family}`;
+      const measure = (s: string) => context ? context.measureText(s).width : s.length * size * 0.62;
+      let part = "";
+      function flush() {
+        if (part) line.spans.push(`<tspan ${attributes}>${escapeText(part)}</tspan>`);
+        part = "";
+      }
+      function append(word: string, width: number) {
+        if (line.width && line.width + width > limit) {
+          flush();
+          newline();
+          if (!word.trim()) return;
+        }
+        line.size = Math.max(line.size, size);
+        line.width += width;
+        part += word;
+      }
+      const value = marks.includes("Uppercase") ? run.text.toUpperCase() : run.text;
+      for (const token of value.match(/\r\n?|\n|[^\S\r\n]+|\S+/g) ?? []) {
+        if (/^[\r\n]/.test(token)) {
+          flush();
+          line.size ||= size;
+          newline();
+          continue;
+        }
+        const width = measure(token);
+        if (width <= limit) append(token, width);
+        else for (const char of token) append(char, measure(char));
+      }
+      flush();
+    }
+    newline();
+    for (const row of lines) row.size ||= defaultSize * scale;
+    return lines;
   }
 
-  for (const run of runs) {
-    const marks = run.marks ?? [];
-    const size = run.fontSize ?? defaultSize;
-    const family = fonts[run.code ? "Technical" : run.typeface ?? "Simple"];
-    const weight = marks.includes("Bold") ? 700 : node ? 500 : 400;
-    const style = marks.includes("Italic") ? "italic" : "normal";
-    const decorations = [];
-    if (marks.includes("Underline") || run.href) decorations.push("underline");
-    if (marks.includes("Strikethrough")) decorations.push("line-through");
-    const attributes = `font-family="${family}" font-size="${size}" font-weight="${weight}" font-style="${style}" text-decoration="${decorations.join(" ") || "none"}"`;
-    if (context) context.font = `${style} ${weight} ${size}px ${family}`;
-    const measure = (s: string) => context ? context.measureText(s).width : s.length * size * 0.62;
-    let part = "";
-    function flush() {
-      if (part) line.spans.push(`<tspan ${attributes}>${escapeText(part)}</tspan>`);
-      part = "";
-    }
-    function append(word: string, width: number) {
-      if (line.width && line.width + width > limit) {
-        flush();
-        newline();
-        if (!word.trim()) return;
-      }
-      line.size = Math.max(line.size, size);
-      line.width += width;
-      part += word;
-    }
-    const value = marks.includes("Uppercase") ? run.text.toUpperCase() : run.text;
-    for (const token of value.match(/\r\n?|\n|[^\S\r\n]+|\S+/g) ?? []) {
-      if (/^[\r\n]/.test(token)) {
-        flush();
-        line.size ||= size;
-        newline();
-        continue;
-      }
-      const width = measure(token);
-      if (width <= limit) append(token, width);
-      else for (const char of token) append(char, measure(char));
-    }
-    flush();
+  let lines: Row[];
+  const kinds = standalone && node.blocks ? lineKinds(item.label, node.blocks) : undefined;
+  if (!kinds) lines = layout(runs, limit);
+  else {
+    const numbers = listNumbers(kinds);
+    lines = splitLines(runs).flatMap((line, index) => {
+      const kind = kinds[index], base = line[0]?.fontSize ?? defaultSize;
+      const heading = kind?.type === "heading", list = kind?.type === "bullet" || kind?.type === "number";
+      const scale = heading ? headingScale[kind.level ?? 1] : 1;
+      const indent = list ? 1.4 * base * ((kind.level ?? 0) + 1) : kind?.type === "quote" ? 0.75 * base + 0.15 * base : 0;
+      const rows = layout(line, limit - indent, scale, heading);
+      rows.forEach(row => { row.indent = indent; if (heading) row.spacing = 1.25; });
+      if (heading && index) rows[0].gap = 0.3 * rows[0].size;
+      if (list) rows[0].mark = { size: base, family: fonts[line[0]?.typeface ?? "Simple"], start: 1.4 * base * (kind.level ?? 0) + 1.1 * base,
+        text: kind.type === "number" ? `${numbers[index]}.` : kind.level === 0 ? "•" : kind.level === 1 ? "◦" : "▪" };
+      if (kind?.type === "quote") rows.forEach(row => { row.quote = 0.15 * base; });
+      return rows;
+    });
   }
-  newline();
 
-  const spacing = node ? textLineHeight : 1.3;
-  const width = lines.reduce((max, row) => Math.max(max, row.width), 0) + (node ? 2 * textInset.x : 14);
-  const height = lines.reduce((sum, row) => sum + (row.size || defaultSize) * spacing, 0) + (node ? 2 * textInset.y : 6);
+  const width = lines.reduce((max, row) => Math.max(max, row.width + row.indent), 0) + (node ? 2 * textInset.x : 14);
+  const height = lines.reduce((sum, row) => sum + row.gap + row.size * row.spacing, 0) + (node ? 2 * textInset.y : 6);
   const left = start ? x : x - width / 2, top = start || below || area?.top ? y : y - height / 2;
   const background = section ? fill ?? "#dde0e3" : !node || below ? "#f6f8fa" : undefined;
   const tab = background ? `<rect x="${left}" y="${top}" width="${width}" height="${height}" rx="5" fill="${background}"/>` : "";
-  let cursor = top + (node ? 6 : 3);
+  let cursor = top + (node ? textInset.y : 3);
+  const extras: string[] = [];
   const spans = lines.map(row => {
-    const size = row.size || defaultSize;
-    const baseline = cursor + size * (spacing / 2 + 0.34);
-    cursor += size * spacing;
-    return `<tspan x="${start ? x + textInset.x : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
+    const size = row.size;
+    cursor += row.gap;
+    const step = size * row.spacing;
+    const baseline = cursor + size * (row.spacing / 2 + 0.34);
+    const at = x + textInset.x;
+    if (row.mark) extras.push(`<text x="${at + row.mark.start}" y="${baseline}" text-anchor="end" fill="${ink}" font-size="${row.mark.size}" font-family="${row.mark.family}">${row.mark.text}</text>`);
+    if (row.quote !== undefined) extras.push(`<rect x="${at + row.quote}" y="${cursor}" width="3" height="${step}" fill="${ink}" fill-opacity="0.38"/>`);
+    cursor += step;
+    return `<tspan x="${start ? at + row.indent : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
   });
-  const svg = `${tab}<text xml:space="preserve" text-anchor="${start ? "start" : "middle"}" fill="${ink}">${spans.join("")}</text>`;
+  const svg = `${tab}<text xml:space="preserve" text-anchor="${start ? "start" : "middle"}" fill="${ink}">${spans.join("")}</text>${extras.join("")}`;
   return { svg, left, top, width, height };
 }
 
@@ -152,7 +185,7 @@ function outline(node: BoardNode, fill: string | undefined, depth?: number) {
     case "ellipse": return `${defs}<ellipse cx="${cx}" cy="${cy}" rx="${width / 2}" ry="${height / 2}" ${paint} stroke-linecap="round"/>`;
     case "diamond": return `${defs}<polygon points="${cx},${y} ${x + width},${cy} ${cx},${y + height} ${x},${cy}" ${paint} stroke-linecap="round"/>`;
     case "link": case "section": case "box": case "text":
-      return `${defs}<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${node.type === "text" ? 4 : 8}" ${paint} stroke-linecap="round"/>`;
+      return `${defs}<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${node.type === "text" ? 6 : 8}" ${paint} stroke-linecap="round"/>`;
     default: throw new Error("Unsupported shape in SVG export.");
   }
 }
@@ -291,6 +324,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const sections: { depth: number; svg: string }[] = [];
   const shapes: string[] = [], paths: string[] = [], threads: string[] = [], pins: string[] = [], labels: string[] = [];
   const images = new Map<string, string>();
+  // One definition per color and thickness. Unstyled connectors share the original arrow.
+  const arrows = new Map<string, string>();
   for (const node of nodes) {
     const { x, y, width, height, assetId } = node;
     const depth = depths.get(node.id);
@@ -332,6 +367,10 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
       const yarn = yarnSvg(...ends, edge.color);
       threads.push(`<g id="edge-${id}">${yarn.thread}</g>`);
       pins.push(`<g id="pins-${id}">${yarn.pins}</g>`);
+    } else if (isStyled(edge)) {
+      const line = lineAttributes(edge, wire);
+      if (line.marker) arrows.set(line.id, line.marker);
+      paths.push(`<path id="edge-${id}" d="${path.d}" fill="none"${line.attributes}/>`);
     } else paths.push(`<path id="edge-${id}" d="${path.d}" fill="none" stroke="${wire}" stroke-width="2" marker-end="url(#arrow)"/>`);
     if (edge.label) labels.push(`<g id="label-${id}">${label(edge, path.x, path.y)}</g>`);
   }
@@ -339,7 +378,7 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   if (!Number.isFinite(width + height)) throw new Error("Diagram is too large to export.");
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${left - 8} ${top - 8} ${width} ${height}" stroke-linejoin="round">`,
-    `<defs><marker id="arrow" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" stroke="${wire}" fill="none" stroke-width="2" stroke-linecap="round"/></marker></defs>`,
+    `<defs><marker id="arrow" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" stroke="${wire}" fill="none" stroke-width="2" stroke-linecap="round"/></marker>${[...arrows.values()].join("")}</defs>`,
     ...sections.sort((a, b) => a.depth - b.depth).map(section => section.svg), ...paths, ...shapes, ...threads, ...pins, ...labels, "</svg>",
   ].join("\n");
 }
