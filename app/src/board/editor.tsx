@@ -70,6 +70,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label, labelMarks } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { BlockLabel, RichLabel } from "./rich-label";
+import { toMarkdown } from "./text-blocks";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
@@ -1393,6 +1394,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (event.defaultPrevented || !data || drag || !canvasShortcuts(event.target)) return;
       copyCanvas(text => {
         data.setData("text/plain", text);
+        // Copied text boxes also offer their words as Markdown to anything that asks for it.
+        const boxes = doc.current.nodes.filter(node => selection.has(node.id));
+        if (boxes.length && boxes.every(node => node.type === "text")) {
+          data.setData("text/markdown", boxes.map(toMarkdown).join("\n\n"));
+        }
         event.preventDefault();
       });
     }
