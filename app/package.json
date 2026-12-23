@@ -17,6 +17,7 @@
     "test:labels": "node test/labels.mjs",
     "test:text": "node test/text-fit.mjs",
     "test:pickers": "node test/pickers.mjs",
+    "test:touch": "node test/touch.mjs",
     "test:clipboard": "node test/clipboard.mjs",
     "test:settings": "node test/settings.mjs",
     "test:documents": "node test/documents.mjs",
