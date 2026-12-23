@@ -65,5 +65,5 @@
   .jam .colors .selection-appearance .appearance-root > .iu-button { padding-inline:4px }
 }
 @media (max-width:1140px) {
-  .jam[data-layout="compact"] .text-hint { bottom:146px }
+  .jam[data-layout="compact"] .text-hint { bottom:calc(146px + var(--dock-extra, 0px)) }
 }

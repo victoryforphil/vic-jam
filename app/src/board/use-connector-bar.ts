@@ -43,10 +43,17 @@ export function useConnectorBar(canvas: RefObject<HTMLDivElement | null>, id: st
       const origin = board.getBoundingClientRect();
       const text = label?.getBoundingClientRect();
       const area = openArea(board);
-      const at = last.current = docked ? placeOverDock({ width, height }, area, spot.key) : placeBeside({ width, height }, area, spot, text && {
+      let at = docked ? placeOverDock({ width, height }, area, spot.key) : placeBeside({ width, height }, area, spot, text && {
         left: text.left - origin.left, right: text.right - origin.left, top: text.top - origin.top, bottom: text.bottom - origin.top,
       }, last.current);
       const left = at.center - width / 2;
+      // A bar that would cover the save status sits just above it.
+      const status = board.closest(".jam")!.querySelector(".compact-status")?.getBoundingClientRect();
+      if (status?.width && left < status.right - origin.left && left + width > status.left - origin.left &&
+          at.top < status.bottom - origin.top && at.top + height > status.top - origin.top) {
+        at = { ...at, top: status.top - origin.top - height - edge };
+      }
+      last.current = at;
       bar.style.left = `${left}px`;
       bar.style.top = `${at.top}px`;
       // Panels open away from the line, so the result stays in view.

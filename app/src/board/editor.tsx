@@ -1728,10 +1728,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const menu = state.createOnly ? undefined : contextActions(world);
     const comment = comments && !doc.deleted ? [{ label: "Add comment", icon: MessageCirclePlus, shortcut: "C", run: () => commentAt(world) }] : [];
     const hasItems = !!(nodes.length || paths.length);
-    const actions = menu ? [...menu.actions.slice(0, 1), ...comment, ...menu.actions.slice(1)] : [
+    const paste = { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) };
+    // A section's inside is also open canvas, so its menu keeps Paste.
+    const actions = menu ? [...menu.actions.slice(0, 1), ...(menu.create ? [paste] : []), ...comment, ...menu.actions.slice(1)] : [
       ...(!state.createOnly ? [
         { label: "Select All", icon: Scan, ...clipboardShortcut("A"), run: selectAll, disabled: !hasItems },
-        { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) },
+        paste,
         ...comment,
       ] : []),
       ...(hasItems ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []),
@@ -2759,8 +2761,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           if (editableTarget(target)) return;
           event.preventDefault();
           rememberCreatePoint(event);
-          const id = target.closest("[data-item]")?.getAttribute("data-item") ?? "";
-          showContext(id, point(event), event.currentTarget);
+          // A frame's inside takes no pointer events, so find it as a left click does.
+          const at = point(event);
+          const id = target.closest("[data-item]")?.getAttribute("data-item") ??
+            sectionAt(nodes, depths, local(at, cam), cam.zoom) ?? "";
+          showContext(id, at, event.currentTarget);
         }}
         onPointerMoveCapture={event => { if (!event.buttons) createPointer.current = point(event); }}
         onPointerUpCapture={event => {
@@ -2926,7 +2931,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 style={{ color: section && !fill ? undefined : ink, ...node.symbol && symbolCaption(node, fill, ink),
                   fontSize: editing === node.id ? undefined : node.fontSize, background: section ? fill : undefined }}
                 data-typeface={editing === node.id ? undefined : node.typeface}
-                data-format={editing === node.id ? undefined : node.marks?.join(" ")}>
+                data-format={editing === node.id ? undefined : node.marks?.join(" ")}
+                title={section && editing !== node.id && node.label || undefined}>
                 {label(node) || (section ? "Section" : node.symbol && !shapeAsset(node) && node.symbol)}
               </div>
             );
