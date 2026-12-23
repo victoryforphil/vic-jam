@@ -1,10 +1,7 @@
-.board-settings {
-  width: min(760px, calc(100vw - 24px));
+/* The export dialog shares the look and the controls, never the two-pane grid. */
+:is(.board-settings, .section-export) {
   max-width: none;
-  height: min(540px, calc(100dvh - 24px));
-  max-height: none;
   padding: 0;
-  overflow: hidden;
   color: var(--iu-text-1);
   background: var(--iu-surface-chrome);
   border: 1px solid var(--jam-divider);
@@ -13,22 +10,28 @@
   line-height: 1.4;
   overscroll-behavior: contain;
 }
+.board-settings {
+  width: min(760px, calc(100vw - 24px));
+  height: min(540px, calc(100dvh - 24px));
+  max-height: none;
+  overflow: hidden;
+}
 .board-settings[open] {
   display: grid;
   grid: "title head" 60px "tabs pane" minmax(0, 1fr) / 216px minmax(0, 1fr);
 }
-.board-settings::backdrop { background: rgb(4 10 20 / 34%) }
+:is(.board-settings, .section-export)::backdrop { background: rgb(4 10 20 / 34%) }
 
-.board-settings h2, .board-settings h3 { margin: 0; font-size: 18px; font-weight: 600 }
+:is(.board-settings, .section-export) :is(h2, h3) { margin: 0; font-size: 18px; font-weight: 600 }
 .board-settings h2 { grid-area: title; display: flex; align-items: center; padding: 0 22px }
 .board-settings h2, .settings-tabs { background: var(--iu-surface-panel); border-right: 1px solid var(--jam-divider) }
 .settings-tabs { grid-area: tabs; display: flex; flex-direction: column; gap: 4px; padding: 4px 10px 12px; overflow-y: auto }
 .board-settings header { grid-area: head; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 26px }
 .settings-pane { grid-area: pane; padding: 4px 26px 24px; overflow-y: auto; overscroll-behavior: contain }
 
-.board-settings .iu-button, .board-settings .iu-input { border-radius: 7px; height: 34px; font-size: 14px }
-.board-settings :is(.iu-button, .settings-pane, .iu-segments > label > input + span):focus-visible,
-.board-settings .iu-segments > label > input:focus-visible + span { outline: 2px solid var(--jam-focus); outline-offset: 1px }
+:is(.board-settings, .section-export) :is(.iu-button, .iu-input) { border-radius: 7px; height: 34px; font-size: 14px }
+:is(.board-settings, .section-export) :is(.iu-button, .settings-pane, .iu-segments > label > input + span):focus-visible,
+:is(.board-settings, .section-export) .iu-segments > label > input:focus-visible + span { outline: 2px solid var(--jam-focus); outline-offset: 1px }
 .board-settings .settings-pane:focus-visible { outline-offset: -3px }
 .board-settings .settings-tabs .iu-button {
   --iu-button-icon-size: 18px;
@@ -56,13 +59,13 @@
 .board-settings dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 26px 0 0 }
 .board-settings dd { margin: 5px 0 0; font: 13px var(--iu-font-data) }
 
-.board-settings .iu-segments { --iu-segment-height: 36px; border-color: var(--iu-line-control); border-radius: 8px }
-.board-settings .iu-segments > label > span {
+:is(.board-settings, .section-export) .iu-segments { --iu-segment-height: 36px; border-color: var(--iu-line-control); border-radius: 8px }
+:is(.board-settings, .section-export) .iu-segments > label > span {
   display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 46px; padding-inline: 12px;
   font: 500 14px var(--iu-font-ui); letter-spacing: 0; text-transform: none; border-radius: 6px;
 }
-.board-settings .iu-segments svg { flex: none }
-.board-settings .iu-segments > label > input:checked + span { color: var(--jam-on-selected); background: var(--jam-selected); box-shadow: none; font-weight: 600 }
+:is(.board-settings, .section-export) .iu-segments svg { flex: none }
+:is(.board-settings, .section-export) .iu-segments > label > input:checked + span { color: var(--jam-on-selected); background: var(--jam-selected); box-shadow: none; font-weight: 600 }
 
 /* No room for two columns: every category stays in view above its options. */
 @media (max-width: 660px) {

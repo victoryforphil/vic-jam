@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Button } from "../components/instrument/button";
+import { useAppearance } from "./appearance";
 import { BoardServiceError } from "./cloud";
 import { cloudAccess } from "./cloud-access";
 import { cloudSync, type CloudSync } from "./cloud-sync";
@@ -104,6 +105,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
       navigate(boardPath(id), crypto.randomUUID());
     },
   };
+  useAppearance(); // The loading and error pages show before any editor applies the theme.
 
   // The desktop connection can drop while a drawing is open. Edits wait on this computer and go out on reconnecting.
   useEffect(() => {
