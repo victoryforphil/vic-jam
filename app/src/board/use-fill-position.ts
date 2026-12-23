@@ -36,9 +36,14 @@ function place(root: HTMLElement, placement: ToolPlacement) {
   const clamp = (x: number, size: number) => Math.max(size / 2 + 6, Math.min(across - size / 2 - 6, x));
   const dock = placement === "dock";
   // The row by choice clears every fixed bar, so it stays on one line whatever its width.
-  const floor = (x: number) => Array.from(root.querySelectorAll(docked), item => item.getBoundingClientRect())
-    .filter(box => box.width && (dock || box.right > origin.left + x - width / 2 && box.left < origin.left + x + width / 2))
-    .reduce((least, box) => Math.min(least, box.top - origin.top), end) - 8;
+  // The save status is short text in a corner: only tools that would cover it move up.
+  const floor = (x: number) => Array.from(root.querySelectorAll(`${docked}, .compact-status`))
+    .reduce((least, item) => {
+      const box = item.getBoundingClientRect();
+      const under = box.right > origin.left + x - width / 2 && box.left < origin.left + x + width / 2;
+      return box.width && (under || dock && !item.matches(".compact-status"))
+        ? Math.min(least, box.top - origin.top) : least;
+    }, end) - 8;
 
   let x = clamp((left + right) / 2, width);
   let y = ceiling - height;

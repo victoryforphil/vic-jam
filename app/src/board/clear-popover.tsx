@@ -32,6 +32,10 @@ export function clearSelection(panel: HTMLElement,
   } else {
     max = Math.max(100, innerHeight - below - gap); y = Math.min(below, innerHeight - max - gap);
   }
+  // A resize can leave the selection, and every place beside it, outside the window.
+  max = Math.min(max, innerHeight - 2 * gap);
+  x = Math.max(gap, Math.min(innerWidth - width - gap, x));
+  y = Math.max(gap, Math.min(innerHeight - Math.min(height, max) - gap, y));
   panel.dataset.clear = "";
   for (const [key, value] of Object.entries({ left: x, top: y, height: max })) {
     panel.style.setProperty(`--clear-${key}`, `${value}px`);
