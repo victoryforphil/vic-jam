@@ -140,10 +140,24 @@ test("crowded handle click, canceled drags, decision picker and existing target"
   async function dragTo(x, y, cancel) {
     await mouse.click(200, 300);
     await page.locator(".port.right").hover();
+    const canvas = page.locator(".canvas");
+    // A cancel ends only its own pointer's gesture, so read the id that the browser assigns to this press.
+    const press = await canvas.evaluateHandle(el => {
+      const seen = {};
+      el.addEventListener("pointerdown", event => { seen.id = event.pointerId; }, { capture: true, once: true });
+      return seen;
+    });
     await mouse.down();
     await mouse.move(x, y, { steps: 6 });
     if (cancel === "Escape") await keyboard.press(cancel);
-    if (cancel === "pointercancel") await page.locator(".canvas").dispatchEvent(cancel);
+    if (cancel === "pointercancel") {
+      const pointerId = await press.evaluate(seen => seen.id);
+      const preview = page.locator("path.line.preview");
+      await canvas.dispatchEvent(cancel, { pointerId: pointerId + 1 });
+      assert.equal(await preview.count(), 1, "an unrelated pointer leaves the drag alone");
+      await canvas.dispatchEvent(cancel, { pointerId });
+      assert.equal(await preview.count(), 0, "the dragging pointer cancels before release");
+    }
     await mouse.up();
   }
   // The proposed box clips the blocker without covering its center.
