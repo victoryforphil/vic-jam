@@ -80,14 +80,16 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
     // A label whose shape is not coming along is just text.
     for (const node of nodes) if (node.labelFor && !ids.has(node.labelFor)) delete node.labelFor;
     for (const edge of source.edges) {
-      const { id, from, to, fromSide, toSide, fromPin, toPin, route, color } = edge;
+      const { id, from, to, fromSide, toSide, fromPin, toPin, fromAt, toAt, route, color,
+        lineWidth, lineStyle, startMarker, endMarker, bend, bendAt } = edge;
       if (source.detached.has(id) || [from, to].some(end => typeof end === "string" && !ids.has(end))) {
         skipped.add("connectors to excluded objects");
         continue;
       }
       if (typeof from !== "string") checkPoint(from);
       if (typeof to !== "string") checkPoint(to);
-      const eligible = { id, from, to, fromSide, toSide, fromPin, toPin, route, color, ...labelStyle(edge) };
+      const eligible = { id, from, to, fromSide, toSide, fromPin, toPin, fromAt, toAt, route, color,
+        lineWidth, lineStyle, startMarker, endMarker, bend, bendAt, ...labelStyle(edge) };
       if (!include(eligible)) return oversized;
       edges.push(eligible);
     }

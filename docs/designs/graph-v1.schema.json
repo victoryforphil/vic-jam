@@ -187,19 +187,20 @@
         "lineStyle": { "enum": ["dashed", "dotted"] },
         "startMarker": { "const": "arrow" }, "endMarker": { "const": "none" },
         "bend": { "type": "number", "minimum": -1, "maximum": 1 },
-        "bendAt": { "type": "number", "minimum": 0, "maximum": 1 }
+        "bendAt": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fromAt": { "type": "number", "minimum": 0, "maximum": 1 }, "toAt": { "type": "number", "minimum": 0, "maximum": 1 }
       },
       "allOf": [
         { "if": { "properties": { "from": { "type": "string" } } },
           "then": { "required": ["fromSide"] },
-          "else": { "properties": { "fromSide": false, "fromPin": false } } },
+          "else": { "properties": { "fromSide": false, "fromPin": false, "fromAt": false } } },
         { "if": { "properties": { "to": { "type": "string" } } },
           "then": { "required": ["toSide"] },
-          "else": { "properties": { "toSide": false, "toPin": false } } }
+          "else": { "properties": { "toSide": false, "toPin": false, "toAt": false } } }
       ],
       "if": { "properties": { "route": { "const": "yarn" } } },
       "then": { "required": ["color"],
-        "properties": { "lineWidth": false, "lineStyle": false, "startMarker": false, "endMarker": false, "bend": false, "bendAt": false } },
+        "properties": { "lineWidth": false, "lineStyle": false, "startMarker": false, "endMarker": false, "bend": false, "bendAt": false, "fromAt": false, "toAt": false } },
       "else": { "properties": { "fromPin": false, "toPin": false },
         "allOf": [
           { "if": { "properties": { "route": { "const": "straight" } } }, "else": { "properties": { "bend": false } } },

@@ -122,3 +122,7 @@ The floating toolbar appeared far from the clicked item. Keep a compact set of t
 ### 2026-12-22 · F27 movable shape labels
 
 A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).
+
+### 2026-12-22 · F28 connector ends along a side
+
+A connector could attach only to the middle of a side. The user asked for quarter anchors around boxes and shapes, and for fine-tuning of the place where a line meets a box, a section or another shape. The stops appear only while a connector is aimed, and the middle stays the strongest stop. [#214 Quarter anchors](https://github.com/victoryforphil/vic-jam/issues/214). Evidence: [stops while drawing](verification/quarter-anchors.png) and [a free place in Dark](verification/quarter-anchors-dark.png).

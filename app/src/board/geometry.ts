@@ -1,10 +1,10 @@
 import type { BoardNode, BoardEdge, EdgePosition, Pin, Point, Side } from "./model.ts";
 import { along, curveData, curvePoints, hang } from "./yarn.ts";
-import { anchorSpot, shapeKind, shapeSize } from "./shapes.ts";
+import { anchorSpot, hasSides, shapeKind, shapeSize } from "./shapes.ts";
 import { bendToward, bowed, bowedAt, canSlide, chord, fractionAt, slideTo } from "./route.ts";
 
 export type { Point } from "./model.ts";
-export type Endpoint = { node: BoardNode; side: Side; pin?: Pin } | { point: Point };
+export type Endpoint = { node: BoardNode; side: Side; at?: number; pin?: Pin } | { point: Point };
 export type EdgeEnd = "from" | "to";
 export const sides: Side[] = ["left", "top", "right", "bottom"];
 export const opposite: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
@@ -36,9 +36,49 @@ export function anchor(node: BoardNode, side: Side, gap = 0) {
   };
 }
 
-/** Where a connector end sits: its free pin, or the middle of the docked side. */
-export function attachment(node: BoardNode, side: Side, pin?: Pin) {
-  if (!pin) return anchor(node, side);
+/**
+ * A spot along a side, on the painted outline. `at` runs from 0 at the top or left end to 1.
+ * The four sides of an ellipse are quarter arcs and those of a diamond meet halfway along its edges,
+ * so on every shape the sides cover the outline once and 0.5 is the ordinary anchor.
+ */
+export function sideSpot(node: BoardNode, side: Side, at = 0.5): Point {
+  if (at === 0.5 || !hasSides(node)) return anchor(node, side);
+  const { x, y, width, height } = bounds(node), v = vectors[side], d = at - 0.5;
+  const [out, across] = node.type === "ellipse" ? [Math.cos(d * Math.PI / 2), Math.sin(d * Math.PI / 2)]
+    : node.type === "diamond" ? [1 - Math.abs(d), d] : [1, 2 * d];
+  return {
+    x: x + width / 2 * (1 + (v.x ? v.x * out : across)),
+    y: y + height / 2 * (1 + (v.y ? v.y * out : across)),
+  };
+}
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+/** The position along one side closest to a point. */
+function alongSide(node: BoardNode, side: Side, point: Point) {
+  const { x, y, width, height } = bounds(node), v = vectors[side];
+  const nx = (point.x - x - width / 2) / (width / 2), ny = (point.y - y - height / 2) / (height / 2);
+  const out = v.x ? nx * v.x : ny * v.y, across = v.x ? ny : nx;
+  if (node.type === "ellipse") return clamp(0.5 + Math.atan2(across, out) / (Math.PI / 2));
+  if (node.type !== "diamond") return clamp(0.5 + across / 2);
+  // Each half of the side is a straight run from the corner. Drop a perpendicular onto the half the point is on.
+  const deep = v.x ? width : height, wide = v.x ? height : width;
+  return 0.5 + Math.sign(across) * Math.min(0.5, Math.max(0,
+    (Math.abs(across) * wide ** 2 + (1 - out) * deep ** 2) / (wide ** 2 + deep ** 2)));
+}
+
+/** The closest place on a node's outline, as a side and a position along it. */
+export function nearestSpot(node: BoardNode, point: Point) {
+  return sides.map(side => {
+    const at = hasSides(node) ? alongSide(node, side, point) : 0.5;
+    const spot = sideSpot(node, side, at);
+    return { side, at, distance: Math.hypot(spot.x - point.x, spot.y - point.y) };
+  }).reduce((a, b) => b.distance < a.distance ? b : a);
+}
+
+/** Where a connector end sits: its free pin, or its place along the docked side. */
+export function attachment(node: BoardNode, side: Side, pin?: Pin, at?: number) {
+  if (!pin) return sideSpot(node, side, at);
   const { x, y, width, height } = bounds(node);
   return { x: x + pin.x * width, y: y + pin.y * height };
 }
@@ -46,12 +86,24 @@ export function attachment(node: BoardNode, side: Side, pin?: Pin) {
 export function edgeEnd(edge: BoardEdge, key: EdgeEnd, nodes: ReadonlyMap<string, BoardNode>): Endpoint {
   const position = edge[key];
   return typeof position === "string"
-    ? { node: nodes.get(position)!, side: edge[`${key}Side`]!, pin: edge[`${key}Pin`] }
+    ? { node: nodes.get(position)!, side: edge[`${key}Side`]!, at: edge[`${key}At`], pin: edge[`${key}Pin`] }
     : { point: position };
 }
 
 export function endpointPoint(end: Endpoint): Point {
-  return "node" in end ? attachment(end.node, end.side, end.pin) : end.point;
+  return "node" in end ? attachment(end.node, end.side, end.pin, end.at) : end.point;
+}
+
+/** Free pins at the places a connector's ends hold along their sides, for a route that has pins instead. */
+export function pinnedSpots(edge: BoardEdge, nodes: ReadonlyMap<string, BoardNode>): Pick<BoardEdge, "fromPin" | "toPin"> {
+  const pins: ReturnType<typeof pinnedSpots> = {};
+  for (const key of ["from", "to"] as const) {
+    const end = edgeEnd(edge, key, nodes);
+    if (!("node" in end) || end.at === undefined) continue;
+    const { x, y, width, height } = bounds(end.node), spot = sideSpot(end.node, end.side, end.at);
+    pins[`${key}Pin`] = { x: clamp((spot.x - x) / width), y: clamp((spot.y - y) / height) };
+  }
+  return pins;
 }
 
 export function edgeEnds(edge: BoardEdge, nodes: ReadonlyMap<string, BoardNode>): [Point, Point] {

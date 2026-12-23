@@ -74,6 +74,18 @@ export function anchorSpot(node: BoardNode, side: Side) {
   return { x: (px - x) / width, y: (py - y) / height };
 }
 
+// Artwork that fills its frame with a rectangle has straight sides. Corners up to this radius barely round them.
+const straightSided = new Set(libraryAssets.filter(({ art, frame: [x, y, width, height] }) => {
+  const rect = art.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"(?: rx="([\d.]+)")?/);
+  return rect && [x, y, width, height].every((value, i) => Number(rect[i + 1]) === value) && Number(rect[5] ?? 0) <= 16;
+}).map(asset => asset.id));
+
+/** Whether a connector can sit anywhere along a side. Other artwork meets connectors only at its own four points. */
+export function hasSides(node: Pick<BoardNode, "type" | "symbol">) {
+  const asset = shapeAsset(node);
+  return !asset || isIcon(asset) || straightSided.has(asset.id);
+}
+
 export function labelArea(node: Pick<BoardNode, "type" | "symbol">) {
   const asset = shapeAsset(node);
   if (!asset || asset.label.placement === "below") return;

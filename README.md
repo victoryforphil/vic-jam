@@ -42,6 +42,8 @@ In **Select** (**V**), [drag from empty canvas](docs/verification/selection-laye
 
 Dragged items [snap to nearby objects](docs/verification/snap-guides-dark.png) and show a guide on each axis that lines up. Hold **Ctrl/⌘** while dragging to move freely. The magnet beside Undo turns **Snap to objects** and **Snap to grid** on or off, as does **Settings**. Both choices stay on this device. Select two or more shapes, groups or sections to align their edges or centers from the toolbar above the selection.
 
+Each side of a shape or section has [stops at 25%, 50% and 75%](docs/verification/quarter-anchors.png). They appear while you aim a connector. Drag an attached end along the side to put it anywhere between them. Hold **Ctrl/⌘** to ignore the stops. The place stays proportional when the shape moves or resizes. A drop well inside a shape uses the middle of the nearest side. Library shapes without straight sides, such as a star, keep their own four points.
+
 Connectors also attach to a [section’s border](docs/verification/section-anchors-dark.png). Draw to or from any point along it, or drag an existing end there. A shape near the border takes priority, and the section’s interior stays open.
 
 With the canvas focused, press **Ctrl/⌘ + A** to select every object and connector, including those offscreen. **Ctrl/⌘ + C** copies the selection, and **Ctrl/⌘ + V** pastes editable copies near the pointer. Right-click a selection for **Copy**, or empty canvas for **Select All** and **Paste**. If the browser blocks the Paste menu action, use the keyboard shortcut. Each paste takes one undo step.
