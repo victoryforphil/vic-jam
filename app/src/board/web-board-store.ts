@@ -15,7 +15,16 @@ export type Journal = {
   createTitle?: string;
   attempt?: { board: Board; requestId: string };
   conflict?: boolean;
+  /** The user chose the cloud version over these edits. They stay listed, but a new visit doesn't load them. */
+  setAside?: boolean;
+  /** The opaque account that made these edits. A shared browser keeps everyone's journals together. */
+  account?: string;
 };
+
+/** Something else wrote this journal. Nothing was overwritten. */
+export class JournalTaken extends Error {
+  constructor() { super("Another tab changed this recovery draft."); }
+}
 
 type Recent = { id: string; title: string };
 
@@ -110,7 +119,7 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
       return entry;
     }
     function write(entry?: Journal) {
-      if (seen !== storage.getItem(name)) throw new Error("Another tab has this recovery draft open.");
+      if (seen !== storage.getItem(name)) throw new JournalTaken();
       if (entry) {
         const raw = JSON.stringify(entry);
         if (raw !== seen) storage.setItem(name, raw);
@@ -124,19 +133,27 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
   }
 
   function recoveries() {
-    const rows: { key: string; board: Board; deleted: boolean }[] = [];
+    const rows: { key: string; board: Board; deleted: boolean; created: boolean; conflict: boolean; setAside: boolean; account?: string }[] = [];
     for (let i = 0; i < storage.length; i++) {
       const name = storage.key(i);
       if (!name?.startsWith(OUTBOX)) continue;
       const key = name.slice(OUTBOX.length);
       try {
         const entry = journal(key).read();
-        if (entry) rows.push({ key, board: entry.board, deleted: isDeleted(entry.board.id) });
+        if (entry) rows.push({ key, board: entry.board, deleted: isDeleted(entry.board.id),
+          created: entry.baseRevision !== null, conflict: !!entry.conflict, setAside: !!entry.setAside, account: entry.account });
       } catch {
         // Leave malformed recovery bytes in storage; don't open them as documents.
       }
     }
     return rows;
+  }
+
+  /** Journals this account's new visit to this drawing should continue, the likeliest to save first. */
+  function pendingDrafts(id: string, account: string) {
+    return recoveries().filter(row => row.board.id === id && row.account === account && !row.deleted && !row.setAside)
+      .sort((a, b) => Number(a.conflict) - Number(b.conflict) || b.board.revision - a.board.revision)
+      .map(row => row.key);
   }
 
   // Every board an unsynced journal could still send, including a request in flight. Unlike recoveries, this
@@ -152,12 +169,14 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
     return boards;
   }
 
-  // Explicit, and only for a drawing already deleted from the cloud: any other journal can still sync.
-  function deleteRecovery(key: string) {
+  // Loses edits for good, so only the discard in journal-claim.ts calls it: confirmed, and with the journal closed.
+  function deleteRecovery(key: string, revision?: number) {
     const draft = journal(key);
     const entry = draft.read();
     if (!entry) return;
-    if (!isDeleted(entry.board.id)) throw new Error("This recovery draft can still sync. Open it instead.");
+    if (revision !== undefined && entry.board.revision !== revision) {
+      throw new Error("This recovery draft changed since you opened this list. Nothing was discarded. Close this and look again.");
+    }
     draft.write(undefined);
   }
 
@@ -167,6 +186,6 @@ export function webBoardStore(storage: StorageAccess = localStorage) {
     // Forgets this browser's cloud pointers only. Boards, journals and the last-open marker are untouched.
     clearRecents: () => storage.setItem(RECENTS, "[]"),
     remember, last, journal, recoveries, useLocal: () => storage.removeItem(LAST), markDeleted, isDeleted,
-    journaled, deleteRecovery,
+    pendingDrafts, journaled, deleteRecovery,
   };
 }

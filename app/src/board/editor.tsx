@@ -869,6 +869,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
   }
 
+  // "Saved to cloud" is about this tab only, so it doesn't stand alone while other edits wait on this device.
+  const status = web?.elsewhere && doc.status === "Saved to cloud"
+    ? web.elsewhere.key ? "Unsynced edits on this device" : "Unsynced edits in another tab" : doc.status;
+
+  function openElsewhere() {
+    const key = web?.elsewhere?.key;
+    if (key) openBoard({ kind: "recovery", id: board.id, key, title: board.title })
+      .catch(reason => doc.setError(reason instanceof Error ? reason.message : "Couldn’t open this draft."));
+  }
+
   async function keepLocal() {
     try {
       await doc.keepLocal();
@@ -1763,7 +1773,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
       if (doc.deleted) add("File", "Keep deleted drawing as a local draft", () => void keepLocal(), { keywords: "recovery copy" });
       else if (cloud && doc.sync?.message) {
-        if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest());
+        if (doc.sync.status === "Conflict") add("Cloud", "Open cloud version", () => web?.latest?.());
         else add("Cloud", "Retry cloud save", () => cloud.retry(), { keywords: "sync upload" });
         add("Cloud", doc.sync.unsafe ? "Save JSON recovery copy" : "Keep as local draft",
           () => void (doc.sync?.unsafe ? doc.save() : keepLocal()), { keywords: "recovery offline" });
@@ -3097,7 +3107,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </section>
       ) : disconnected && !doc.sync?.unsafe && doc.sync?.status !== "Conflict" ? (
         <DesktopReconnect keepLocal={() => void keepLocal()} />
-      ) : cloud && doc.sync?.message && (
+      ) : cloud && doc.sync?.message ? (
         <section className="surface cloud-warning" aria-label="Cloud save recovery">
           <p>{doc.sync.message}</p>
           <div className="share-actions">
@@ -3109,6 +3119,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             </Button>
           </div>
         </section>
+      ) : cloud && web?.elsewhere?.key && (
+        <section className="surface cloud-warning" aria-label="Unsynced edits on this device">
+          <p>This device has other edits to this board that aren’t in the cloud. Open them here, or discard them in My documents, under On this device.</p>
+          <div className="share-actions">
+            <Button variant="ghost" onClick={openElsewhere}>Open unsynced edits</Button>
+            <Button variant="ghost" onClick={() => documentList.current?.show()}>My documents</Button>
+          </div>
+        </section>
       )}
 
       {noted && (
@@ -3117,9 +3135,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           onSelect={id => openNotes(id)} onLeave={leaveNotes} />
       )}
       {compact && !review ? (
-        <span role="status" className="compact-status">{doc.status}</span>
+        <span role="status" className="compact-status">{status}</span>
       ) : (
-        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
+        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : status}</StatusBarSegment>}>
           <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
           <StatusBarSegment label="Shapes" numeric>
             {nodes.filter(node => !node.labelFor).length}
