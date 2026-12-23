@@ -6,6 +6,8 @@ Press **B**, choose **Sheet** in the toolbar or Create menu, or use the command 
 
 Choose **Table** in the bar of a selected sheet to show the same cells as a document table that wraps and fits its text. **Sheet** switches back and restores the old size. You can also place a **Table** directly from the Create menu or the command palette. The style menu offers four [looks](docs/verification/table-styles-dark.png) (Grid, Rows, Minimal, Banded), a header row, spacing and column alignment. Drag any corner to change the width; the height follows the text.
 
+Drag a sheet or table that is not selected from anywhere on it to move it. Once it is selected, dragging the cells selects a range. To move it then, drag the [grip](docs/verification/table-move.png) above its top left corner or the margin around it. This also works with hidden controls and while you edit a cell.
+
 Choose **Hide controls** on a selected code panel, sheet or table to show only its content. The board remembers this, also in a shared link. Hover over the item, focus it or select it to find **Show controls**. The arrows in the title bar collapse a code panel or sheet to that bar, and they expand it again.
 
 Press **T** for standalone text, then click to type or drag to set a wrapping width. You can also choose **Text** in Create, or press **T**, **Enter** for keyboard placement. **Enter** adds a line, **Ctrl/⌘ + Enter** finishes, and **Esc** discards the edit. Empty placements leave nothing behind. Text boxes start with no background or frame, and share the rich formatting tools used by shape labels.

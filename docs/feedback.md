@@ -122,3 +122,7 @@ The floating toolbar appeared far from the clicked item. Keep a compact set of t
 ### 2026-12-22 · F27 movable shape labels
 
 A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).
+
+### 2026-12-22 · F31 tables are easy to pick up
+
+The user found it hard to move a table on the canvas. Table and Sheet need a clear, generous place to drag, also with hidden controls or on a narrow panel, and a single drag must move a panel that is not selected. Cell ranges, editing, scrolling, resizing and header controls keep working. [#219 Table dragging](https://github.com/victoryforphil/vic-jam/issues/219). Evidence: [grip on a clean table and a small sheet](verification/table-move.png).
