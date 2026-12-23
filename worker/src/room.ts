@@ -20,6 +20,24 @@ const missing = { status: 409, error: "Upload missing images before publishing."
 const conflict = { status: 409, error: "The saved board changed. Reopen it before saving again." };
 
 export class BoardRoom extends DurableObject {
+  // Rooms created before libraries have no stamp. A missing time means unknown, never "now".
+  private stamp() {
+    const sql = this.ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS stamp (id INTEGER PRIMARY KEY CHECK (id = 1), updated INTEGER NOT NULL)");
+    sql.exec("INSERT OR REPLACE INTO stamp VALUES (1, ?)", Date.now());
+  }
+
+  // A pointer's view of a link board: enough to list it, never the document or any grant.
+  summary(access: EditorAccess) {
+    const current = this.snapshot();
+    if (!current || typeof access === "string" || !isLink(current.owner)) return { status: 404 as const };
+    const sql = this.ctx.storage.sql;
+    const stamp = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'stamp'").toArray().length
+      ? sql.exec<{ updated: number }>("SELECT updated FROM stamp WHERE id = 1").toArray()[0] : undefined;
+    return { status: 200 as const, title: (JSON.parse(current.document) as Board).title, revision: current.revision,
+      updatedAt: stamp?.updated ?? null };
+  }
+
   private snapshot(): Snapshot | undefined {
     const sql = this.ctx.storage.sql;
     if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length) return undefined;
@@ -44,6 +62,7 @@ export class BoardRoom extends DurableObject {
       )`);
       sql.exec("CREATE TABLE receipts (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, revision INTEGER NOT NULL)");
       sql.exec("INSERT INTO board VALUES (1, ?, ?, ?)", owner, JSON.stringify(board), board.revision);
+      this.stamp();
     });
     return { status: 201, board };
   }
@@ -149,6 +168,7 @@ export class BoardRoom extends DurableObject {
     // Synchronous validation, revision check, document and attributed receipt share one turn.
     this.ctx.storage.transactionSync(() => {
       this.agentReceipts();
+      this.stamp();
       sql.exec("UPDATE board SET document = ?, revision = ? WHERE id = 1", document, board.revision);
       sql.exec("INSERT INTO agent_receipts VALUES (?, ?, ?, ?)", batch.requestId, fingerprint, board.revision, JSON.stringify(response));
       sql.exec("DELETE FROM agent_receipts WHERE id IN (SELECT id FROM agent_receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");
@@ -211,6 +231,7 @@ export class BoardRoom extends DurableObject {
 
     // No awaits between the revision check and the commit. Snapshot and receipt succeed together.
     this.ctx.storage.transactionSync(() => {
+      this.stamp();
       sql.exec("UPDATE board SET document = ?, revision = ? WHERE id = 1", JSON.stringify(board), board.revision);
       sql.exec("INSERT INTO receipts VALUES (?, ?, ?)", requestId, fingerprint, board.revision);
       sql.exec("DELETE FROM receipts WHERE id IN (SELECT id FROM receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");

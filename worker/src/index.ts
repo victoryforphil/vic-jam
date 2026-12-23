@@ -5,12 +5,14 @@ import { bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } f
 import type { AuthSettings } from "./auth.ts";
 import { httpAgentBatch, submitAgentBatch } from "./agent.ts";
 import { maxBytes, payload, safeBoardId } from "./http.ts";
+import { handleLibrary } from "./library.ts";
 import { handleMcp } from "./mcp.ts";
 import { handleNotion } from "./notion.ts";
 import type { NotionSettings } from "./notion-session.ts";
 import type { EditorAccess } from "./room.ts";
 export { NotionReader } from "./notion-session.ts";
 export { BoardRoom } from "./room.ts";
+export { UserLibrary } from "./user-library.ts";
 
 const localClients = new Set([
   "http://127.0.0.1:1420", "http://localhost:1420", "tauri://localhost",
@@ -139,6 +141,7 @@ export default {
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (url.pathname.startsWith("/api/notion/")) return handleNotion(request, env, url, headers);
+    if (url.pathname === "/api/library" || url.pathname.startsWith("/api/library/")) return handleLibrary(request, env, url, headers);
     try {
       if (url.pathname === "/api/desktop-session" && request.method === "GET") {
         return new Response(null, { status: await hasSiteAccess(request, env) ? 204 : 403, headers });

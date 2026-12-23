@@ -4,6 +4,7 @@ import { boardService, BoardServiceError } from "./cloud";
 import { cloudSync, type CloudSync } from "./cloud-sync";
 import { Editor } from "./editor";
 import { localImage } from "./images";
+import { libraryService } from "./library-client";
 import type { BoardChoice } from "./local-drafts";
 import { boardFiles } from "./files";
 import { createBoard } from "./model";
@@ -79,9 +80,17 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         const store = webBoardStore();
         const outbox = store.journal(key);
         const entry = outbox.read(id);
-        const service = boardService(location.origin).edit;
+        const edit = boardService(location.origin).edit;
+        // New boards join My documents once the Worker has acknowledged them. Failures never block editing.
+        const service = { ...edit, async create(boardId: string, title: string) {
+          const created = await edit.create(boardId, title);
+          void libraryService().open(boardId).catch(() => {});
+          return created;
+        } };
         const board = entry?.board ?? await service.read(id);
         if (!active) return;
+        // Only an explicit open adds or restores. Resume, reload and autosave never do.
+        if (explicitOpen) void libraryService().open(id).catch(() => {});
         history.replaceState({ ...history.state, webJournal: key }, "");
         try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
         store.remember(board, explicitOpen ? "explicit" : "resume");

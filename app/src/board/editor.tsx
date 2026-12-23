@@ -104,6 +104,7 @@ import { rememberCreated } from "./create-preference";
 import { boardFiles, downloadFile } from "./files";
 import { exportGraph } from "./graph-export";
 import { SectionExport, type ExportAction } from "./section-export";
+import { MyDocuments } from "./documents";
 import { LocalDrafts, boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
 import { webBoardStore } from "./web-board-store";
 import { CustomFill } from "./custom-fill";
@@ -1201,7 +1202,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "New board", () => void open(true), { keywords: "create file blank", icon: <Plus /> });
       add("File", "Open JSON…", () => void open(), { keywords: "file import load", shortcut: [mac ? "⌘ O" : "Ctrl O"], icon: <FolderOpen /> });
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
-      add("File", web ? "Recent boards…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
+      add("File", web ? "My documents…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
       for (const choice of recent) {
         if (choice.kind !== "recovery" && choice.removed) continue;
         const id = boardChoiceKey(choice);
@@ -2156,8 +2157,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             aria-keyshortcuts={compact ? openKey.keys : undefined}>
             <FolderOpen /> <span>{compact ? "Open JSON…" : "Open"}</span>{compact && openKey.hint}
           </Button>
-          <LocalDrafts controls={draftList} compact={compact} web={!!web} current={{ id: board.id, cloud: !!cloud, key: web?.key }}
-            list={listBoards} open={openBoard} setRemoved={setBoardRemoved} />
+          {web
+            ? <MyDocuments controls={draftList} compact={compact} current={{ id: board.id, cloud: !!cloud, key: web.key }}
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} onNew={() => open(true)} />
+            : <LocalDrafts controls={draftList} compact={compact} web={false} current={{ id: board.id, cloud: !!cloud }}
+              list={listBoards} open={openBoard} setRemoved={setBoardRemoved} />}
           {compact && <div role="separator" />}
           <Button role={actionRole} variant={compact ? "ghost" : "primary"} title={nodes.some(node => node.assetId) ? "Save JSON (images stay in this profile)" : "Save a portable JSON copy"} aria-label="Save JSON" onClick={doc.save}
             aria-keyshortcuts={compact ? saveKey.keys : undefined}>
