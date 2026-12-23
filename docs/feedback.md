@@ -134,3 +134,7 @@ F26 keeps tools next to the selection. The user also wants the choice of a const
 ### 2026-12-22 · F30 build history reads like git log
 
 The numbered list in About left out merges and hashes. The user asked for a compact table, **Hash** and **Commit message**, with the latest 25 commits in `git log` order. Merges are included and the built revision is first. This replaces the title list from #207. [#217 Build history](https://github.com/victoryforphil/vic-jam/issues/217). Evidence: [About pane](verification/settings.png).
+
+### 2026-12-22 · F31 gallery previews
+
+The hosted gallery showed Preview unavailable, and the user asked for Gallery by default. Documents now opens as a gallery unless the browser profile chose List. The preview renderer was a separate file that a deploy removed, so an open tab lost every preview. It now ships with the app. [#213 Gallery default and previews](https://github.com/victoryforphil/vic-jam/issues/213)
