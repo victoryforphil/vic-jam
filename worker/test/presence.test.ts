@@ -41,6 +41,17 @@ test("roster: windows expire, stay bounded and can't be moved or removed by anot
   assert.deepEqual([full.self, full.peers.length], [undefined, presenceLimit]);
 });
 
+test("roster: an agent keeps its place between calls and expires without them", () => {
+  const roster = new Roster(), id = crypto.randomUUID();
+  const agents = (now: number) => roster.beat("0a", window(), now).peers.filter(peer => peer.kind === "agent");
+  roster.attend("0a", id, false, 0);
+  const [first] = agents(0);
+  roster.attend("0a", id, true, presenceTtl);
+  assert.deepEqual(agents(presenceTtl), [{ ...first, editing: true }]);
+  assert.equal(agents(2 * presenceTtl).length, 1);
+  assert.equal(agents(2 * presenceTtl + 1).length, 0);
+});
+
 test("presence: two windows of one account see each other; access, origin and shape are enforced; deletion ends it", { timeout: 45_000 }, async t => {
   const runtime = await startWebRuntime();
   t.after(runtime.stop);

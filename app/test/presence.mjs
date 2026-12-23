@@ -220,6 +220,61 @@ test("show other people by a name they choose, beside their device, and never as
   assert.equal(await field.inputValue(), "Ridge Walker");
 });
 
+test("list MCP agents apart from people, without a pointer, on wide and phone screens in both themes", async t => {
+  const { a, send } = await setup(t);
+  // Synthetic answers stand in for the Worker listing agents. One sends a pointer, which must never be drawn.
+  const agent = (id, mine) => ({ id, kind: "agent", name: "MCP", mine, color: mine ? 5 : 6, visible: true, editing: false, cursor: { x: 250, y: 160 }, trail: [] });
+  let agents = [agent("mine", true)];
+  await a.page.route("**/presence", async route => {
+    const response = await route.fetch(), body = await response.json();
+    await route.fulfill({ response, json: { ...body, peers: [...body.peers.map(peer => ({ ...peer, mine: false })), ...agents] } });
+  });
+  const people = a.page.getByRole("dialog", { name: "Who is here" }), chip = a.page.locator(".presence-agents");
+  const button = a.page.locator("button.presence");
+  await chip.getByText("MCP", { exact: true }).waitFor();
+  assert.equal(await button.getAttribute("aria-label"), "1 window open, 1 MCP agent active recently");
+  await button.click();
+  assert.deepEqual(await people.locator("strong").allInnerTexts(), ["You · Web", "MCP Agent"]);
+  await people.getByText("Active recently · your account").waitFor();
+  assert.equal(await people.getByRole("button", { name: /Go to the pointer/ }).count(), 0);
+  assert.equal(await a.page.locator(".peer-cursor, .peer-edge").count(), 0);
+  await a.page.keyboard.press("Escape");
+
+  // People fill the stack and the "+N" count, and the agents stay named beside it.
+  for (const [name, kind] of [["Mount Diablo", "web"], ["Point Reyes", "desktop"], ["Big Sur", "web"], ["Mono Lake", "web"]]) {
+    await send("/presence", "POST", { client: crypto.randomUUID(), kind, name, visible: true, editing: false, cursor: null, trail: [] });
+  }
+  agents = [agent("mine", true), agent("theirs", false)];
+  await chip.getByText("MCP ×2").waitFor();
+  assert.equal(await a.page.locator(".presence .more").innerText(), "+1");
+  assert.equal(await button.getAttribute("aria-label"), "5 windows open, 2 MCP agents active recently");
+
+  for (const scheme of ["light", "dark"]) {
+    await a.page.emulateMedia({ colorScheme: scheme });
+    for (const [size, width, height] of [["wide", 1100, 700], ["phone", 390, 760], ["narrow", 320, 700]]) {
+      await a.page.setViewportSize({ width, height });
+      // A phone shows one face beside the chip, and counts the rest.
+      await a.page.locator(".presence .more").getByText(width > 560 ? "+1" : "+3", { exact: true }).waitFor();
+      await chip.waitFor();
+      // The chip and the whole title bar stay on screen.
+      const overflow = await a.page.locator(".filebar").evaluate(bar => Math.max(0, ...[...bar.querySelectorAll("button, input")]
+        .filter(item => item.checkVisibility() && !item.closest("[popover]")).map(item => item.getBoundingClientRect().right - innerWidth)));
+      assert.ok(overflow <= 0, `${scheme} ${size}: the title bar overflows by ${overflow}px`);
+      await shot(a, `presence-agent-${size}-${scheme}-bar`);
+      await button.click();
+      await people.getByText("Active recently · another account").waitFor();
+      assert.ok((await people.getByLabel("Your name").boundingBox()).width > 200, `${scheme} ${size}: the name field is squeezed`);
+      assert.deepEqual((await people.locator("strong").allInnerTexts()).filter(text => text.startsWith("MCP")), ["MCP Agent", "MCP Agent 2"]);
+      await shot(a, `presence-agent-${size}-${scheme}`);
+      await a.page.keyboard.press("Escape");
+    }
+  }
+
+  // Once the room stops listing an agent, its chip goes.
+  agents = [];
+  await chip.waitFor({ state: "detached" });
+});
+
 test("stop beating offline, leave when closed, and never join from a local draft", async t => {
   const { open, a } = await setup(t);
   const b = await open("B");

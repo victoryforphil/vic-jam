@@ -5,6 +5,8 @@ import type { Point } from "./model.ts";
 // from the signed-in identity on every request. A client says only which window it is and what it is doing.
 
 export type ClientKind = "web" | "desktop";
+/** The room also lists an MCP agent after it uses a board tool. An agent never beats, so a beat can't claim to be one. */
+export type PeerKind = ClientKind | "agent";
 export type Here = {
   visible: boolean; editing: boolean; cursor: Point | null;
   /** Where the pointer passed since the last beat, oldest first, so its path can be replayed smoothly. */
@@ -14,7 +16,7 @@ export type Here = {
 export type Seat = { color: number };
 export type Beat = Here & { client: string; kind: ClientKind; name: string; leave?: true };
 /** Another open editor. `mine` means the same signed-in account. No address or account ID is ever sent. */
-export type Peer = Here & Seat & Attribution & { id: string; kind: ClientKind };
+export type Peer = Here & Seat & Attribution & { id: string; kind: PeerKind };
 /** `self` is missing only if the room is too full to list this window. */
 export type Company = { self?: Seat; peers: Peer[] };
 /** `comments` is the newest version of the board's conversations, or 0. */
@@ -30,6 +32,7 @@ const farthest = 1e7;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const record = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const isKind = (value: unknown): value is ClientKind => value === "web" || value === "desktop";
+const isPeerKind = (value: unknown): value is PeerKind => value === "agent" || isKind(value);
 
 function readCursor(value: unknown): Point | null | undefined {
   if (value === null) return null;
@@ -66,18 +69,21 @@ export function readPresence(input: unknown): Presence {
   if (!Number.isSafeInteger(revision) || !Array.isArray(peers)) throw new Error("Invalid presence response.");
   return { revision: revision as number, comments: Number.isSafeInteger(comments) ? comments as number : 0, self: readSeat(self), peers: peers.slice(0, presenceLimit).flatMap(item => {
     const value = record(item), here = value && readHere(value), seat = readSeat(item), name = cleanName(value?.name);
-    if (!value || !here || !seat || !name || typeof value.id !== "string" || !isKind(value.kind)) return [];
-    return [{ id: value.id, kind: value.kind, name, mine: value.mine === true, ...seat, ...here }];
+    if (!value || !here || !seat || !name || typeof value.id !== "string" || !isPeerKind(value.kind)) return [];
+    // An agent has no window or pointer, so none is ever drawn for it, whatever the response says.
+    const doing: Here = value.kind === "agent" ? { visible: true, editing: false, cursor: null, trail: [] } : here;
+    return [{ id: value.id, kind: value.kind, name, mine: value.mine === true, ...seat, ...doing }];
   }) };
 }
 
-const kinds: Record<ClientKind, string> = { web: "Web", desktop: "Desktop" };
+const kinds: Record<PeerKind, string> = { web: "Web", desktop: "Desktop", agent: "Agent" };
 
-/** "You · Desktop" or "Point Reyes · Web 2". This window counts first, so a second one like it is numbered. */
+/** "You · Desktop", "Point Reyes · Web 2" or "MCP · Agent". This window counts first, so a second one like it is numbered. */
 export function presenceNames(self: ClientKind, peers: readonly Pick<Peer, "kind" | "mine" | "name">[]) {
   const counts = new Map<string, number>();
   return [{ kind: self, mine: true, name: "" }, ...peers].map(({ kind, mine, name }) => {
-    const who = mine ? "You" : name, where = kinds[kind];
+    // Your agent works for your account, but it is not you.
+    const who = mine && kind !== "agent" ? "You" : name, where = kinds[kind];
     const count = (counts.get(who + where) ?? 0) + 1;
     counts.set(who + where, count);
     return { who, where: count > 1 ? `${where} ${count}` : where };
