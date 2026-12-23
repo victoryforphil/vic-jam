@@ -39,7 +39,7 @@ export function ShapeVisual({ node, drawing, caption, zoom, reshaping, editing, 
       {defs}
       {node.type === "ellipse" ? <ellipse cx="50%" cy="50%" rx="50%" ry="50%" /> : node.type === "diamond"
         ? <polygon points={`${width / 2},0 ${width},${height / 2} ${width / 2},${height} 0,${height / 2}`} />
-        : <rect width="100%" height="100%" rx={node.type === "text" ? 4 : 8} />}
+        : <rect width="100%" height="100%" rx={node.type === "text" ? 6 : 8} />}
     </svg>;
   }
   // Group the artwork and label, not the hit area, selection ring or connection ports.

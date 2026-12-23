@@ -1,4 +1,4 @@
-import { Bold, Italic, Underline, Strikethrough, CaseUpper, Code, Link, Check, Unlink, X } from "lucide-react";
+import { Bold, Italic, Underline, Strikethrough, CaseUpper, Code, Link, Unlink, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
@@ -24,9 +24,10 @@ interface LinkControl {
   close: () => void;
 }
 
-export function FormatToolbar({ styles, defaultSize, onFormat, link }: {
+export function FormatToolbar({ styles, defaultSize, previewSize, onFormat, link }: {
   styles: RunStyle[];
   defaultSize: number;
+  previewSize: (size?: number) => void;
   onFormat: (format: Format) => void;
   link?: LinkControl;
 }) {
@@ -47,16 +48,15 @@ export function FormatToolbar({ styles, defaultSize, onFormat, link }: {
           onFormat({ href: value });
         }}>
           <input autoFocus name="href" aria-label="Link address" aria-invalid={invalid}
-            defaultValue={mixed ? "" : href} placeholder={mixed ? "Multiple links" : "https://example.com"}
+            defaultValue={mixed ? "" : href} placeholder={mixed ? "Multiple links · Enter to set" : "Paste a link · Enter"}
             onFocus={event => event.target.select()} onChange={() => setInvalid(false)} />
-          <Button type="submit" variant="ghost" iconOnly icon={<Check />} aria-label="Apply link" title="Apply link" />
           {(mixed || href) && <Button variant="ghost" iconOnly icon={<Unlink />} aria-label="Remove link"
             title="Remove link" onClick={() => onFormat({ href: undefined })} />}
-          <Button variant="ghost" iconOnly icon={<X />} aria-label="Cancel link" title="Cancel link" onClick={link.close} />
+          <Button variant="ghost" iconOnly icon={<X />} aria-label="Close link entry" title="Close (Esc)" onClick={link.close} />
           {invalid && <span role="alert">Enter an HTTP or HTTPS address without credentials.</span>}
         </form>
       ) : <>
-        <FontMenu {...commonFont(styles, defaultSize)} onTypography={onFormat} />
+        <FontMenu {...commonFont(styles, defaultSize)} previewSize={previewSize} onTypography={onFormat} />
         {toggles.map(name => {
           const Icon = icons[name];
           const key = keys[name];

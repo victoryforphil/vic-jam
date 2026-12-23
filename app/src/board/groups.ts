@@ -29,3 +29,25 @@ export function ungroupEdits(nodes: BoardNode[], selection: ReadonlySet<string>)
   return nodes.filter(node => node.groupId && selection.has(node.id))
     .map(node => ({ type: "updateNode", id: node.id, patch: { groupId: undefined } }));
 }
+
+/** Transient UI state, never stored: one member of a group is selected alone, and the group stays its context. */
+export type Drill = { group: string; member: string };
+
+/** The drill-in still in force: that member alone is selected and still belongs to the group. */
+export function activeDrill(nodes: BoardNode[], selection: ReadonlySet<string>, drill?: Drill) {
+  if (!drill || selection.size !== 1 || !selection.has(drill.member)) return;
+  return nodes.find(node => node.id === drill.member)?.groupId === drill.group ? drill : undefined;
+}
+
+/** Group commands act on the whole group, even while one member is selected alone. */
+export function groupScope(nodes: BoardNode[], selection: ReadonlySet<string>, drill?: Drill) {
+  return activeDrill(nodes, selection, drill) ? withGroups(nodes, selection) : selection;
+}
+
+/** The group a selection is exactly, if it is one. Enter drills into it from the keyboard. */
+export function selectedGroup(nodes: BoardNode[], selection: ReadonlySet<string>) {
+  const members = nodes.filter(node => selection.has(node.id));
+  const group = members[0]?.groupId;
+  return group && members.length > 1 && members.length === selection.size && members.every(node => node.groupId === group) &&
+    withGroups(nodes, selection).size === selection.size ? group : undefined;
+}

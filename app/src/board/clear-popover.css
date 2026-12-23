@@ -1,0 +1,5 @@
+.iu-toolbar-popover[data-clear]:popover-open {
+  left: var(--clear-left) !important;
+  top: var(--clear-top) !important;
+  max-height: var(--clear-height) !important;
+}

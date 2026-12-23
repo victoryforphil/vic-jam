@@ -287,7 +287,7 @@ test("mixed shape and arrow styles survive editing, Save/Open and reload", async
   await press("Enter");
   await page.getByRole("alert").waitFor();
   await address.fill("https://example.org/request");
-  await button("Apply link").click();
+  await press("Enter");
   await press("Enter");
   assert.equal(await gateway.locator("a").getAttribute("href"), "https://example.org/request");
   assert.equal(await gateway.locator('[data-typeface="Bookish"]').textContent(), "Gateway");
