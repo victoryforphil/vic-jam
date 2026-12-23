@@ -157,9 +157,6 @@ export function ConnectorInspector({ edge, flip, side, recent, bar, setRoute, re
     if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === "z" || key === "y" && !event.shiftKey)) {
       event.preventDefault();
       history(key === "y" || event.shiftKey);
-    } else if (key === "escape" && !event.currentTarget.querySelector(":popover-open")) {
-      event.preventDefault();
-      leave();
     }
   }}>
     <Toolbar label="Connector">

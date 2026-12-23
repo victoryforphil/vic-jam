@@ -52,7 +52,7 @@ export function ShortcutHelp({ tools, close }: {
           {group("Edit", [
             ["Open Create menu", "Tap Space"],
             ["Place shape / edit", "Enter"], ["Connect right", mod, "Enter"], ["New line", "Shift", "Enter"],
-            ["Section notes, or open a floating note", "N"], ["Reset connector route", "Shift", "R"], ["Connector controls", "Alt", "F10"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
+            ["Section notes, or open a floating note", "N"], ["Reset connector route", "Shift", "R"], ["Tools of any selected item", "Alt", "F10"], ["Back from tools to the item", "Esc"], ["Format label", mod, "B / I / U"], ["Cancel", "Esc"], ["Delete", "Del"],
             ["Copy canvas selection", mod, "C"], ["Paste objects, images or links", mod, "V"], ["Frame image", "F"],
             ["Undo", mod, "Z"], ["Redo", mod, "Shift", "Z"],
           ])}
