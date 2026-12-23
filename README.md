@@ -68,6 +68,8 @@ Use **Hide** beside a local draft to remove it from the list in this profile (th
 
 Bookmark [My documents](https://jam.victoryfor.dev/documents) to open the library without opening or creating a board. In the installed app, choose **File → Open My documents on the web**. It opens the production library in your system browser using the site's existing sign-in. Local drafts stay on this device; nothing is uploaded.
 
+[Direct library page](docs/verification/documents-direct.png) · [Narrow dark layout](docs/verification/documents-direct-narrow.png)
+
 **Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps **Local drafts** and its explicit publish workflow. Keep a file backup before switching profiles or clearing site data.
 
 For read-only review of a local draft with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.

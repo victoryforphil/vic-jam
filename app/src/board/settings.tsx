@@ -27,26 +27,33 @@ export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLI
   </>;
 }
 
+export type SettingsControls = { open: (section?: "build") => void };
+
 interface SettingsProps {
   compact: boolean;
   board: Board;
   appearance: AppearanceSettings;
   onRename: (title: string) => void;
-  controls?: Ref<{ open: () => void }>;
+  controls?: Ref<SettingsControls>;
 }
 
 export function BoardSettings({ board, onRename, compact, appearance, controls }: SettingsProps) {
   const yarn = useYarnPhysics();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const buildSection = useRef<HTMLElement>(null);
   const heading = useId();
   const [draft, setDraft] = useState("");
   const title = draft.trim() || "Untitled";
   const changed = draft !== board.title && title !== board.title;
 
-  function open() {
+  function open(section?: "build") {
     setDraft(board.title);
     dialog.current?.showModal();
+    if (section === "build") {
+      buildSection.current?.focus({ preventScroll: true });
+      buildSection.current?.scrollIntoView({ block: "nearest" });
+    }
   }
 
   useImperativeHandle(controls, () => ({ open }));
@@ -58,7 +65,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
   return (
     <>
       <Button ref={trigger} role={compact ? "menuitem" : undefined} className="settings-trigger" variant="ghost" title="Settings" aria-label="Settings" aria-haspopup="dialog"
-        onClick={open}>
+        onClick={() => open()}>
         <Settings aria-hidden="true" /><span>Settings</span>
       </Button>
       {compact ? (
@@ -113,7 +120,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
             <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
             <p>Changes apply immediately and stay on this device.</p>
           </section>
-          <BuildSection />
+          <BuildSection ref={buildSection} />
         </dialog>,
         document.body,
       )}

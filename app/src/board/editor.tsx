@@ -97,7 +97,7 @@ import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
 import { snapMove, snapScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
-import { BoardSettings, SnapSwitches } from "./settings";
+import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
 import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
@@ -236,7 +236,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [palette, setPalette] = useState(false);
   const [recent, setRecent] = useState<BoardChoice[]>([]);
   const commandsRef = useRef<() => Entry[]>(() => []);
-  const settings = useRef<{ open: () => void }>(null);
+  const settings = useRef<SettingsControls>(null);
   const hostedDocuments = useHostedDocuments();
   const hosted = isTauri() && !web && !review ? hostedDocuments : undefined;
   const draftList = useRef<DraftControls>(null);
@@ -1353,7 +1353,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Save JSON", () => void doc.save(), { keywords: "file download export copy board", shortcut: [mac ? "⌘ S" : "Ctrl S"], icon: <Download /> });
       add("File", web ? "My documents…" : "Local drafts…", () => draftList.current?.show(), { keywords: "recent files drafts reopen boards" });
       if (hosted) add("File", "Open My documents on the web", hosted.open, { keywords: "cloud hosted library browser signed in online", icon: <ExternalLink /> });
-      add("File", "About this build", () => settings.current?.open(), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
+      add("File", "About this build", () => settings.current?.open("build"), { keywords: "version revision git sha commit date time updated pushed", icon: <Info /> });
       add("File", "Copy build info", () => {
         void copyBuild().then(ok => { if (!ok) doc.setError("Couldn’t copy. Open Settings → About this build and select the line."); });
       }, { keywords: "version revision git sha commit date time updated pushed clipboard" });
@@ -2488,8 +2488,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           <BoardSettings controls={settings} compact={compact} board={board} appearance={appearance}
             onRename={(title) => commit({ type: "title", title })} />
           {compact && (
-            <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open()}
-              title="Which build is this? Open Settings to see its revision and time, or copy them."
+            <Button role="menuitem" variant="ghost" aria-haspopup="dialog" onClick={() => settings.current?.open("build")}
+              title="See the build revision and time, or copy them."
               aria-label={`About this build: ${build ? shortSha(build) ?? "time only" : "unknown"}`}>
               <Info /> <span>About this build</span><span className="menu-build" aria-hidden="true">{shortSha(build) ?? "unknown"}</span>
             </Button>

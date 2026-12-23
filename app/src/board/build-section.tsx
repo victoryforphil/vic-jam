@@ -1,5 +1,5 @@
 import { Check, Copy, Info } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Button } from "../components/instrument/button";
 import { build, buildCopyLine, localTime, shortSha, type Build } from "../build-info";
 import "./build-section.css";
@@ -15,7 +15,7 @@ export async function copyBuild(info: Build | undefined = build) {
 }
 
 /** "About this build" in Settings. The line stays visible and selectable, so copy never has to work. */
-export function BuildSection({ info = build }: { info?: Build }) {
+export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HTMLElement> }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -28,7 +28,7 @@ export function BuildSection({ info = build }: { info?: Build }) {
   }
 
   return (
-    <section aria-label="About this build" className="build-section">
+    <section aria-label="About this build" className="build-section" ref={ref} tabIndex={-1}>
       <h3><Info size={16} aria-hidden="true" />About this build</h3>
       {info ? (
         <dl>
