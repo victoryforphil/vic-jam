@@ -80,7 +80,8 @@ import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
 import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
-import { groupCandidates, groupEdits, toggleGroup, ungroupEdits, withGroups } from "./groups";
+import { activeDrill, groupCandidates, groupEdits, groupScope, selectedGroup, toggleGroup, ungroupEdits, withGroups, type Drill } from "./groups";
+import { groupBox, scaleEdits, scaleMembers, type Rect } from "./group-resize";
 import { PenLayer } from "./pen-layer";
 import { pathPoints, pathShape, type PathPoint } from "./paths";
 import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
@@ -159,6 +160,7 @@ type Drag =
   | { kind: "marquee"; start: Point; add: boolean }
   | { kind: "move"; start: Point; ids: Set<string>; scene?: SnapScene; toggle?: string; noteSection?: string }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
+  | { kind: "scale"; start: Point; ids: Set<string>; box: Rect; corner: Corner }
   | { kind: "create"; start: Point; shape: string }
   | Connection;
 const routeActions = {
@@ -238,7 +240,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [tool, setTool] = useState<Tool>("select");
   const [penDraft, setPenDraft] = useState<PathPoint[]>([]);
   const [selection, selectOnly] = useState<Set<string>>(() => new Set());
-  const setSelection = (ids: ReadonlySet<string>) => selectOnly(withGroups(doc.current.nodes, ids));
+  // One member of a group, selected alone. The group stays its context and its membership never changes.
+  const [drill, setDrill] = useState<Drill>();
+  // The member a press just switched to, so the double click that follows drills in rather than edits.
+  const switched = useRef<string>(undefined);
+  const setSelection = (ids: ReadonlySet<string>) => {
+    setDrill(undefined);
+    selectOnly(withGroups(doc.current.nodes, ids));
+  };
+  function drillTo(node: BoardNode) {
+    if (!node.groupId) return;
+    setDrill({ group: node.groupId, member: node.id });
+    selectOnly(new Set([node.id]));
+  }
   const [reshaping, reshape] = useState("");
   // Closed paths have two colors. The swatches change one at a time.
   const [painting, paint] = useState<"fill" | "stroke">("stroke");
@@ -296,6 +310,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const hasLayers = board.nodes.some(node => selection.has(node.id));
   // Handles would crowd the guides, and none of them apply mid-move.
   const carrying = drag?.kind === "move" && moved;
+  const drilled = activeDrill(board.nodes, selection, drill);
+  // A group's members scale together, so the preview and the commit share one placement.
+  const scaling = drag?.kind === "scale" && moved
+    ? scaleMembers(board.nodes, drag.ids, drag.box, delta, drag.corner, textHeight) : undefined;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
@@ -321,6 +339,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       return paint ? previewAppearance(n, paint) : { ...n, [paintKey]: fillPreview };
     }
     if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
+    if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
     return appearancePreview && selection.has(n.id) ? previewAppearance(n, appearancePreview) : n;
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -679,8 +698,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   function ungroup() {
-    const edits = ungroupEdits(nodes, selection);
-    if (edits.length) commit(...edits);
+    // Ungroup acts on the whole group, even while one member is selected alone.
+    const scope = groupScope(nodes, selection, drill);
+    const edits = ungroupEdits(nodes, scope);
+    if (!edits.length) return;
+    commit(...edits);
+    if (scope !== selection) setSelection(scope);
   }
 
   function tableAction(id: string, action: TableAction) {
@@ -748,10 +771,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   function history(redo = false) {
+    const held = drilled;
     choose();
     doc.history(redo);
     const current = doc.current;
-    setSelection(new Set([...current.nodes, ...current.edges].filter(item => selection.has(item.id)).map(item => item.id)));
+    const kept = new Set([...current.nodes, ...current.edges].filter(item => selection.has(item.id)).map(item => item.id));
+    // Undoing a member's move or resize keeps it selected alone, still inside its group.
+    if (held && kept.size === 1 && kept.has(held.member)) {
+      selectOnly(kept);
+      setDrill(held);
+    } else setSelection(kept);
   }
 
   // Undo from inside a table keeps the keyboard there, unless the table itself is what went away.
@@ -1054,8 +1083,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       run: remove,
     };
     const grouping = [
-      ...(groupCandidates(nodes, selection).length ? [{ label: "Group", icon: Group, shortcut: mac ? "⌘ G" : "Ctrl G", run: group }] : []),
-      ...(ungroupEdits(nodes, selection).length ? [{ label: "Ungroup", icon: Ungroup, shortcut: mac ? "⌘ ⇧ G" : "Ctrl Shift G", run: ungroup }] : []),
+      ...(groupCandidates(nodes, groupScope(nodes, selection, drill)).length ? [{ label: "Group", icon: Group, shortcut: mac ? "⌘ G" : "Ctrl G", run: group }] : []),
+      ...(ungroupEdits(nodes, groupScope(nodes, selection, drill)).length ? [{ label: "Ungroup", icon: Ungroup, shortcut: mac ? "⌘ ⇧ G" : "Ctrl Shift G", run: ungroup }] : []),
     ];
     const sources = drawingSources(doc.current.nodes, selection);
     const saveDrawing = sources.length ? [{ label: "Save as custom drawing…", icon: BookmarkPlus, run: () => nameDrawing(sources) }] : [];
@@ -1421,6 +1450,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         endDrag();
         return;
       }
+      if (e.key === "Escape" && drilled && !editing && !e.repeat) {
+        // Back to the whole group. The next Escape clears the selection as usual.
+        e.preventDefault();
+        setSelection(new Set([drilled.member]));
+        return;
+      }
       const layer = layerShortcut(e, mac);
       if (layer && hasLayers && !drag) {
         e.preventDefault();
@@ -1444,6 +1479,28 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         e.preventDefault();
         if (!e.repeat) setHelp(origin);
         return;
+      }
+      if (k === "tab" && drilled && !mod && !drag && !editing && !editableTarget(origin)) {
+        // Tab and Shift+Tab step between the members of the group being edited.
+        const members = doc.current.nodes.filter(node => node.groupId === drilled.group);
+        const next = members[(members.findIndex(node => node.id === drilled.member) + (e.shiftKey ? -1 : 1) + members.length) % members.length];
+        if (next) {
+          e.preventDefault();
+          drillTo(next);
+          return;
+        }
+      }
+      if (k === "enter" && !e.shiftKey && !mod && !drilled && !drag) {
+        // Enter on a whole group drills into the focused member, or the first. Tab then steps between members.
+        const group = selectedGroup(doc.current.nodes, selection);
+        const members = group ? doc.current.nodes.filter(node => node.groupId === group) : [];
+        const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".shape")?.dataset.item;
+        const member = members.find(node => node.id === focused) ?? members[0];
+        if (member) {
+          e.preventDefault();
+          if (!e.repeat) drillTo(member);
+          return;
+        }
       }
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
@@ -1650,10 +1707,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       setDrag({ kind: "connect", fixed, start, route, grip: zero });
     } else if (item && "width" in item && handle && "corner" in handle) {
       setDrag({ kind: "resize", start, node: item, corner: handle.corner });
+    } else if (!item && handle && "corner" in handle) {
+      const ids = movingNodes(board, new Set(board.nodes.filter(node => selection.has(node.id)).map(node => node.id))), box = groupBox(board.nodes, ids);
+      if (box) setDrag({ kind: "scale", start, ids, box, corner: handle.corner });
     } else if (item) {
       const toggle = tool === "select" && e.shiftKey ? item.id : undefined;
-      const next = withGroups(nodes, toggle ? new Set([...selection, item.id]) : selection.has(item.id) ? selection : new Set([item.id]));
-      if (!toggle) setSelection(next);
+      // Pressing a member of the group being edited switches to it alone. Anything else selects whole groups.
+      const sibling = !toggle && drilled && "type" in item && item.groupId === drilled.group ? item : undefined;
+      if (sibling) {
+        if (e.detail < 2) switched.current = sibling.id === drilled!.member ? undefined : sibling.id;
+        drillTo(sibling);
+      }
+      const next = sibling ? new Set([sibling.id])
+        : withGroups(nodes, toggle ? new Set([...selection, item.id]) : selection.has(item.id) ? selection : new Set([item.id]));
+      if (!toggle && !sibling) setSelection(next);
       const noteSection = !toggle && next.size === 1 && "type" in item && item.type === "section" ? item.id : undefined;
       const ids = movingNodes(board, next);
       setDrag({ kind: "move", start, ids, scene: snapScene(board.nodes, ids), toggle, noteSection });
@@ -1725,6 +1792,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         // Opening the sidebar can move or cover the title before the second click lands.
         pendingNotes.current = window.setTimeout(() => openNotes(noteSection), 500);
       }
+    }
+    if (drag.kind === "scale" && moved) {
+      // One batch, so one undo step. Nothing is committed when the box did not change.
+      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, { x, y }, drag.corner, textHeight));
+      if (edits.length) commit(...edits);
     }
     if (drag.kind === "resize" && moved) {
       const next = resizeWithLabel(drag.node, { x, y }, drag.corner);
@@ -1809,6 +1881,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const screenRect = (rect: ReturnType<typeof dragRect>) => ({
     ...screen(rect), width: rect.width * cam.zoom, height: rect.height * cam.zoom,
   });
+  // Several nodes are selected, at least one grouped. Selected connectors ride along. A lone drilled-in member uses its own handles.
+  const selectedNodes = board.nodes.filter(node => selection.has(node.id));
+  const scaleSet = !review && !drilled && tool === "select" && !space && !editing && (!drag || drag.kind === "scale") &&
+    !picker && !library && selectedNodes.length > 1 && selectedNodes.some(node => node.groupId)
+    ? movingNodes(board, new Set(selectedNodes.map(node => node.id))) : undefined;
+  const scaleBounds = scaleSet && groupBox(nodes, scaleSet);
   const resizeBox = active && !review && tool === "select" && !space &&
     (!editing || ((active.type === "code" || active.type === "table") && editing === active.id)) && !pathBeingEdited &&
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
@@ -2007,7 +2085,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 ...node.assetId && { "--image-unit": `${1 / cam.zoom}px`, "--mat": `${frameWidth(node)}px` },
               }}
               onFocus={review ? undefined : (e) => {
-                if (e.target === e.currentTarget) select(node.id);
+                if (e.target !== e.currentTarget) return;
+                // Tab steps between the members of the group being edited.
+                if (drilled && node.groupId === drilled.group) drillTo(node);
+                else select(node.id);
               }}
               onPointerDown={review ? undefined : (e) => begin(e,
                 section && (e.target as Element).closest(".outline") ? undefined : node)}
@@ -2020,11 +2101,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               onDoubleClick={review ? undefined : (e) => {
                 e.stopPropagation();
                 if (section && !(e.target as Element).closest(".caption")) return;
-                if (!e.shiftKey && !space && !didDrag.current && tool === "select" && !node.assetId && node.type !== "link") {
+                if (e.shiftKey || space || didDrag.current || tool !== "select") return;
+                // A member's first double click drills into it. The next one edits, as Enter does.
+                if (node.groupId && !(drilled?.member === node.id && switched.current !== node.id)) {
                   cancelNotesClick();
-                  const next = withGroups(nodes, new Set([node.id]));
-                  setSelection(next);
-                  if (next.size !== 1) return;
+                  drillTo(node);
+                  return;
+                }
+                if (!node.assetId && node.type !== "link") {
+                  cancelNotesClick();
+                  if (!node.groupId) select(node.id);
                   if (code) codeEntry.current = point(e);
                   openItem(node.id);
                 }
@@ -2160,7 +2246,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
             onPointerDown={event => begin(event, resizeBox.node, { corner })} />)}
         </div>}
+        {scaleBounds && <div className="resize-handles group-handles" aria-hidden="true" style={{
+          ...screen({ x: scaleBounds.x + scaleBounds.width / 2, y: scaleBounds.y + scaleBounds.height / 2 }),
+          width: scaleBounds.width * cam.zoom, height: scaleBounds.height * cam.zoom,
+        }}>
+          {corners.map(corner => <span key={corner} className={"resize-handle " + corner}
+            onPointerDown={event => begin(event, undefined, { corner })} />)}
+        </div>}
         {groupBounds && <div className="selection-bounds" aria-hidden="true" style={screenRect(groupBounds)} />}
+        {drilled && <div className="group-context" aria-hidden="true" style={screenRect(groupBox(nodes, new Set(nodes
+          .filter(node => node.groupId === drilled.group).map(node => node.id)))!)} />}
         {!review && (tool === "pen" || pathBeingEdited?.path) && (
           <PenLayer key={pathBeingEdited ? JSON.stringify([pathBeingEdited.id, bounds(pathBeingEdited), pathBeingEdited.path]) : "new"}
             cam={cam} toBoard={event => local(point(event), cam)} panning={space}
@@ -2170,7 +2265,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         {!!snap?.guides.length && <SnapGuides guides={snap.guides} cam={cam} />}
         {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
       </div>
-      <span className="selection-status" role="status">{selection.size > 1 ? `${selection.size} items selected` : ""}</span>
+      <span className="selection-status" role="status">{drilled ? "Editing one item in a group. Escape returns to the group." : selection.size > 1 ? `${selection.size} items selected` : ""}</span>
       {context && contextMenu(context)}
       {namingDrawing && <DrawingName title="Save custom drawing" initial=""
         close={() => nameDrawing(undefined)} submit={name => {
