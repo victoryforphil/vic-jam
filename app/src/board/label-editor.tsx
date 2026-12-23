@@ -21,15 +21,19 @@ type Finish = "blur" | "commit" | "cancel" | "extend";
 type Structured = Label & { blocks?: TextBlock[] };
 
 /** `multiline` is a standalone text box: lines can be headings, list items and quotes, and Markdown shortcuts apply. */
-export function LabelEditor({ value, defaultSize, multiline = false, dock, onFinish, onRefuse, onType, boxHeight, onBelow }: {
+export function LabelEditor({ value, defaultSize, multiline = false, grows = false, dock, onFinish, onSave, onRefuse, onType, boxHeight, onBelow }: {
   value: Structured;
   defaultSize: number;
   multiline?: boolean;
+  /** The box grows with the text, so nothing around the text has to scroll. */
+  grows?: boolean;
   /** Places the text controls beside the label instead of at the top of the canvas. */
   dock?: (bar: HTMLElement) => () => void;
   onFinish: (patch: Structured | undefined, reason: Finish) => void | boolean;
+  /** Save JSON, once the text is on the board. */
+  onSave: () => void;
   onRefuse?: () => void;
-  /** The text as it stands, to size its box while typing. Undefined when nothing has changed. */
+  /** The text as it stands, to keep it safe and size its box while typing. Undefined when nothing has changed. */
   onType?: (label: Structured | undefined) => void;
   /** The height that box has now. When it changes, a caret pushed off the screen reports how far through `onBelow`. */
   boxHeight?: number;
@@ -94,14 +98,14 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
         } : undefined,
         drop(_, event) { event.preventDefault(); return true; },
       },
-      // A text box grows with its words, so nothing around it needs to scroll. Scrolling would shift the board.
-      handleScrollToSelection: () => multiline,
+      // Scrolling would shift the board.
+      handleScrollToSelection: () => grows,
     });
     view.current = editor;
     setSurface(host.current!.closest(".jam"));
     editor.focus();
     return () => { editor.destroy(); view.current = null; };
-  }, [initial, multiline]);
+  }, [initial, multiline, grows]);
 
   useLayoutEffect(() => {
     typed.current?.(state.doc.eq(initial.doc) ? undefined : finishLabel(state));
@@ -145,6 +149,16 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
     }
   }
 
+  /** The same shortcut as on the canvas. Finishing first puts the typed text in the file. */
+  function saveShortcut(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "repeat" | "preventDefault">) {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "s") return false;
+    event.preventDefault();
+    if (event.repeat || composing.current) return true;
+    finish("commit");
+    if (done.current) onSave();
+    return true;
+  }
+
   function resume() {
     view.current?.focus();
     setLink(false);
@@ -172,6 +186,7 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
   }
 
   function keyDown(event: KeyboardEvent) {
+    if (saveShortcut(event)) return;
     if (composing.current || event.isComposing || event.keyCode === 229) return;
     const editor = view.current!;
     const key = event.key.toLowerCase();
@@ -233,6 +248,7 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
       <div ref={toolbar} className="inline-tools" data-docked={dock ? "" : undefined} onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget) && !host.current?.contains(event.relatedTarget)) finish("blur");
       }} onKeyDown={event => {
+        if (saveShortcut(event)) return;
         if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); resume(); }
       }}>
         <FormatToolbar key={String(link)} styles={styles} defaultSize={defaultSize} previewSize={previewSize} onFormat={format}

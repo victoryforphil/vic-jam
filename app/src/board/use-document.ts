@@ -58,13 +58,17 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // The cell being typed in. Every flush, including undo, save and leaving, commits it as one undo step.
   const cell = useRef<{ id: string; row: number; column: number; text: string }>(undefined);
 
+  // What finishing the open label or text box would change. It stays out of the board and its history until
+  // then, but every store gets it, so a reload or a crash keeps the text.
+  const label = useRef<{ edits: Edit[]; stored: boolean }>(undefined);
+
   useEffect(() => {
     if (review || cloud || draftGone) return;
     if (!start.saveOnOpen && board === start.board && !board.revision && !board.nodes.length) return;
     let active = true;
     setStatus("Saving…");
     files
-      .save(board)
+      .save(withLabel() ?? board)
       .then(() => {
         if (!active) return;
         setStatus("Saved locally");
@@ -101,7 +105,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   useEffect(() => {
     if (review) return;
     function leave(event: BeforeUnloadEvent) {
-      const unfinished = cloud ? cloud.snapshot().unsafe : draftGone ? draftGone.unsaved : !!typing.current || !!cell.current || status === "Unsaved" || status === "Saving…";
+      const unfinished = !!label.current && !label.current.stored ||
+        (cloud ? cloud.snapshot().unsafe : draftGone ? draftGone.unsaved : !!typing.current || !!cell.current || status === "Unsaved" || status === "Saving…");
       flush();
       if (unfinished) event.preventDefault();
     }
@@ -123,6 +128,37 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     current.current = next;
     if (cloud) cloud.stage(next);
     else setBoard(next);
+    if (label.current) storeLabel();
+  }
+
+  /** The board as it would be if the open edit finished now. Undefined without one, or if its text is refused. */
+  function withLabel() {
+    const board = current.current;
+    if (!label.current) return;
+    try {
+      const next = applyBatch(board, { baseRevision: board.revision, edits: label.current.edits });
+      // A local draft can only go back to the text from before the edit while the revision stays the same.
+      return cloud ? next : { ...next, revision: board.revision };
+    } catch {
+      return;
+    }
+  }
+
+  function storeLabel() {
+    const pending = label.current, board = withLabel();
+    if (cloud) {
+      cloud.keep(board); // A store that fails marks the drawing unsafe, which also warns before leaving.
+      if (pending) pending.stored = !!board;
+    } else {
+      files.save(board ?? current.current).then(() => { if (pending && board) pending.stored = true; }, () => {});
+    }
+  }
+
+  /** Call with each change to an open label or text box, and with nothing once the edit is over. */
+  function holdLabel(edits: Edit[] = []) {
+    if (review || (!edits.length && !label.current)) return;
+    label.current = edits.length ? { edits, stored: false } : undefined;
+    storeLabel();
   }
 
   function refuse() {
@@ -302,6 +338,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
       if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
       extension.current = undefined;
+      label.current = undefined; // The edit is finished, and these are its changes.
       replace(next);
       return true;
     } catch (reason) {
@@ -366,6 +403,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   function switchTo(next: Board) {
     extension.current = undefined;
+    label.current = undefined;
     past.current = [];
     future.current = [];
     setError("");
@@ -470,6 +508,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     writeSource,
     writeCell,
     discardCell,
+    holdLabel,
     switchNotes,
     attachNotionCard,
     flush,
