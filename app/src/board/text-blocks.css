@@ -7,7 +7,7 @@
 .text-line[data-level="3"] { --indent: 3 }
 .text-line[data-block=heading] { font-size: calc(1em * var(--text-scale, 1)); font-weight: 700; line-height: 1.25 }
 .text-line[data-block=heading]:not(:first-child) { margin-top: .3em }
-.text-line[data-block=bullet], .text-line[data-block=number] { padding-left: calc(1.4em * (var(--indent, 0) + 1)) }
+.text-line:is([data-block=bullet], [data-block=number], [data-block=task]) { padding-left: calc(1.4em * (var(--indent, 0) + 1)) }
 .text-line[data-block=bullet]::before, .text-line[data-block=number]::before {
   position: absolute; left: calc(1.4em * var(--indent, 0)); width: 1.1em; text-align: right; user-select: none; pointer-events: none;
 }
@@ -15,6 +15,21 @@
 .text-line[data-block=bullet][data-level="1"]::before { content: "◦" }
 .text-line[data-block=bullet]:is([data-level="2"], [data-level="3"])::before { content: "▪" }
 .text-line[data-block=number]::before { content: attr(data-n) "." }
+/* The checkbox sits where a bullet would, in the ink of its text, so it reads on any paper and either theme. */
+.jam .task-box, .task-box {
+  position: absolute; left: calc(1.4em * var(--indent, 0) + .2em); top: .22em; width: .9em; height: .9em;
+  padding: 0; font: inherit; color: inherit; background: transparent; border: .1em solid currentColor; border-radius: .2em;
+  cursor: pointer; user-select: none;
+}
+.task-box::before { content: ""; position: absolute; inset: -.3em }
+.task-box[aria-checked=true]::after {
+  content: ""; position: absolute; left: .2em; top: .03em; width: .2em; height: .42em;
+  border: solid currentColor; border-width: 0 .12em .12em 0; transform: rotate(45deg);
+}
+.task-box:disabled { cursor: default }
+.task-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+/* The box takes presses with the select tool and in the editor. Every other tool works through it. */
+.jam .canvas[data-mode=select] .task-box:not(:disabled), .jam .label-editor .task-box { pointer-events: auto }
 .text-line[data-block=quote] {
   padding-left: .75em; margin-left: .15em;
   border-left: 3px solid color-mix(in srgb, currentColor 38%, transparent);

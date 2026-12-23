@@ -99,12 +99,14 @@
         "type": "object", "additionalProperties": false, "required": ["line", "type"],
         "properties": {
           "line": { "type": "integer", "minimum": 0 },
-          "type": { "enum": ["heading", "bullet", "number", "quote"] },
-          "level": { "type": "integer", "minimum": 0, "maximum": 3 }
+          "type": { "enum": ["heading", "bullet", "number", "quote", "task"] },
+          "level": { "type": "integer", "minimum": 0, "maximum": 3 },
+          "checked": { "type": "boolean" }
         },
         "allOf": [
           { "if": { "properties": { "type": { "const": "quote" } } }, "then": { "properties": { "level": false } }, "else": { "required": ["level"] } },
-          { "if": { "properties": { "type": { "const": "heading" } } }, "then": { "properties": { "level": { "minimum": 1 } } } }
+          { "if": { "properties": { "type": { "const": "heading" } } }, "then": { "properties": { "level": { "minimum": 1 } } } },
+          { "if": { "properties": { "type": { "const": "task" } } }, "else": { "properties": { "checked": false } } }
         ]
       }
     },
@@ -128,7 +130,7 @@
         "drawingId": { "$ref": "#/definitions/id" },
         "drawingName": { "type": "string" },
         "source": { "type": "string" },
-        "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell"] },
+        "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell", "protobuf", "toml"] },
         "cells": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "maxLength": 4096 } } },
         "header": { "type": "boolean" },
         "view": { "description": "A table drawn as a fitted document table. Absent means the Sheet.", "const": "table" },

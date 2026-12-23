@@ -65,7 +65,7 @@ export function ShortcutHelp({ tools, close }: {
           ])}
           {group("While editing text", [
             ["Inline code", mod, "E"], ["Link selection", mod, "K"],
-            ["Strikethrough", mod, "Shift", "X"], ["Formatting toolbar", "Alt", "F10"],
+            ["Strikethrough", mod, "Shift", "X"], ["Check task", mod, "Alt", "Enter"], ["Formatting toolbar", "Alt", "F10"],
           ])}
           {group("While editing notes", [
             ["Back to canvas", "Esc"], ["Heading 1–3", mod, "Alt", "1–3"],

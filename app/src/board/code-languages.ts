@@ -21,6 +21,10 @@ const loaders: Record<CodeLanguage, () => Promise<Extension>> = {
   yaml: () => import("@codemirror/lang-yaml").then(module => module.yaml()),
   shell: () => Promise.all([import("@codemirror/language"), import("@codemirror/legacy-modes/mode/shell")])
     .then(([{ StreamLanguage }, { shell }]) => StreamLanguage.define(shell)),
+  protobuf: () => Promise.all([import("@codemirror/language"), import("@codemirror/legacy-modes/mode/protobuf")])
+    .then(([{ StreamLanguage }, { protobuf }]) => StreamLanguage.define(protobuf)),
+  toml: () => Promise.all([import("@codemirror/language"), import("@codemirror/legacy-modes/mode/toml")])
+    .then(([{ StreamLanguage }, { toml }]) => StreamLanguage.define(toml)),
 };
 
 const loaded = new Map<CodeLanguage, Promise<Extension>>();

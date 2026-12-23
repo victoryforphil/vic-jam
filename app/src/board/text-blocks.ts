@@ -3,7 +3,7 @@ import { labelRuns, packLabel } from "./runs.ts";
 
 // Structure for standalone text boxes. The label stays plain text with one "\n" between lines. A line is
 // a paragraph unless `blocks` names it, so old text boxes and plain readers lose nothing.
-export const blockTypes = ["heading", "bullet", "number", "quote"] as const;
+export const blockTypes = ["heading", "bullet", "number", "quote", "task"] as const;
 export type BlockType = typeof blockTypes[number];
 export const maxHeading = 3;
 export const maxListDepth = 3;
@@ -14,10 +14,16 @@ export interface TextBlock {
   type: BlockType;
   /** Heading 1 to 3, or list depth 0 to 3. Quotes have none. */
   level?: number;
+  /** A finished task. Absent means unchecked, and no other type has it. */
+  checked?: true;
 }
 
 /** What one line is. A paragraph is the absence of a block. */
-export type LineKind = Pick<TextBlock, "type" | "level"> | undefined;
+export type LineKind = Pick<TextBlock, "type" | "level" | "checked"> | undefined;
+
+/** Bullets, numbers and tasks. They nest, continue on Enter and step out the same way. */
+export const isList = (kind: LineKind): kind is NonNullable<LineKind> & { type: "bullet" | "number" | "task" } =>
+  kind?.type === "bullet" || kind?.type === "number" || kind?.type === "task";
 
 export const headingScale: Record<number, number> = { 1: 1.6, 2: 1.3, 3: 1.12 };
 
@@ -29,14 +35,15 @@ export function readBlocks(value: unknown, label: string, path: string): TextBlo
   return Array.from(value, (entry, index) => {
     const at = `${path}[${index}]`;
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${at} must be an object`);
-    for (const key of Object.keys(entry)) if (!["line", "type", "level"].includes(key)) throw new Error(`Unsupported field ${at}.${key}`);
-    const { line, type, level } = entry as Record<string, unknown>;
+    for (const key of Object.keys(entry)) if (!["line", "type", "level", "checked"].includes(key)) throw new Error(`Unsupported field ${at}.${key}`);
+    const { line, type, level, checked } = entry as Record<string, unknown>;
     if (typeof line !== "number" || !Number.isInteger(line) || line <= previous || line >= lines) {
       throw new Error(`${at}.line must be an increasing line of the label`);
     }
     previous = line;
     if (!blockTypes.includes(type as BlockType)) throw new Error(`${at}.type must be one of ${blockTypes.join(", ")}`);
     const block: TextBlock = { line, type: type as BlockType };
+    if (checked !== undefined && (type !== "task" || typeof checked !== "boolean")) throw new Error(`${at}.checked must be a boolean on a task`);
     if (type === "quote") {
       if (level !== undefined) throw new Error(`${at}.level does not apply to a quote`);
       return block;
@@ -45,20 +52,20 @@ export function readBlocks(value: unknown, label: string, path: string): TextBlo
     if (typeof level !== "number" || !Number.isInteger(level) || level < min || level > max) {
       throw new Error(`${at}.level must be an integer from ${min} to ${max}`);
     }
-    return { ...block, level };
+    return { ...block, level, ...(checked === true && { checked }) };
   });
 }
 
 export function lineKinds(label: string, blocks?: readonly TextBlock[]): LineKind[] {
   const kinds: LineKind[] = Array.from({ length: label.split("\n").length });
-  for (const { line, type, level } of blocks ?? []) kinds[line] = { type, level };
+  for (const { line, type, level, checked } of blocks ?? []) kinds[line] = { type, level, ...(checked && { checked }) };
   return kinds;
 }
 
 /** The stored form of the structure of every line. Undefined when every line is a paragraph. */
 export function blocksOf(kinds: readonly LineKind[]): TextBlock[] | undefined {
   const blocks = kinds.flatMap((kind, line): TextBlock[] =>
-    kind ? [{ line, type: kind.type, ...(kind.level !== undefined && { level: kind.level }) }] : []);
+    kind ? [{ line, type: kind.type, ...(kind.level !== undefined && { level: kind.level }), ...(kind.checked && { checked: kind.checked }) }] : []);
   return blocks.length ? blocks : undefined;
 }
 
@@ -72,7 +79,7 @@ export function listNumbers(kinds: readonly LineKind[]): (number | undefined)[] 
       counters[depth] = (counters[depth] ?? 0) + 1;
       return counters[depth];
     }
-    counters = kind?.type === "bullet" ? counters.slice(0, kind.level ?? 0) : [];
+    counters = isList(kind) ? counters.slice(0, kind.level ?? 0) : [];
     return undefined;
   });
 }
@@ -82,9 +89,16 @@ export function lineAttributes(kind: LineKind, number?: number) {
     className: "text-line",
     "data-block": kind?.type,
     "data-level": kind?.level,
+    "data-checked": kind?.checked,
     "data-n": number,
     style: kind?.type === "heading" ? { "--text-scale": headingScale[kind.level ?? 1] } as Record<string, number> : undefined,
   };
+}
+
+/** Check or clear one task line. The text and every other line stay as they are. */
+export function toggleTask(blocks: readonly TextBlock[], line: number): TextBlock[] {
+  return blocks.map(block => block.line !== line || block.type !== "task" ? block
+    : { line, type: block.type, level: block.level, ...(!block.checked && { checked: true as const }) });
 }
 
 export function sameStyle(a: Omit<LabelRun, "text">, b: Omit<LabelRun, "text">) {
@@ -157,6 +171,7 @@ export function toMarkdown(label: Label & { blocks?: readonly TextBlock[] }): st
       case "heading": return `${"#".repeat(kind.level ?? 1)} ${body}`;
       case "bullet": return `${"  ".repeat(kind.level ?? 0)}- ${body}`;
       case "number": return `${"  ".repeat(kind.level ?? 0)}${numbers[index]}. ${body}`;
+      case "task": return `${"  ".repeat(kind.level ?? 0)}- [${kind.checked ? "x" : " "}] ${body}`;
       case "quote": return `> ${body}`;
       default: return escapeLead(body);
     }
@@ -232,6 +247,7 @@ export function parseInline(source: string): LabelRun[] {
 
 const blockPatterns: [RegExp, (match: RegExpExecArray) => LineKind][] = [
   [/^ {0,3}(#{1,6})[ \t]+(.*)$/, m => ({ type: "heading", level: Math.min(m[1].length, maxHeading) })],
+  [/^( *\t*)[-*+][ \t]+\[([ xX])\](?:[ \t]+(.*))?$/, m => ({ type: "task", level: depth(m[1]), ...(m[2] !== " " && { checked: true }) })],
   [/^( *\t*)[-*+][ \t]+(.*)$/, m => ({ type: "bullet", level: depth(m[1]) })],
   [/^( *\t*)\d{1,9}[.)][ \t]+(.*)$/, m => ({ type: "number", level: depth(m[1]) })],
   [/^ {0,3}>[ \t]?(.*)$/, () => ({ type: "quote" })],

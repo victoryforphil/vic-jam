@@ -3,14 +3,16 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import Ajv from "ajv";
 import { EditorState, type Transaction } from "@codemirror/state";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
+import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { captureCanvasCopy, canvasPasteEdits, readCanvasCopy, rememberCanvasCopy } from "./canvas-clipboard.ts";
 import { cloudSync } from "./cloud-sync.ts";
 import { BoardServiceError } from "./cloud.ts";
 import { codeAllowance, codeBytes, indentation, lineSeparator, maxCodeBytes } from "./code.ts";
 import { escape, shiftTab, tab } from "./code-keys.ts";
-import { exportGraph, type readGraph } from "./graph-export.ts";
+import { loadLanguage } from "./code-languages.ts";
+import { exportGraph, type GraphV1 } from "./graph-export.ts";
 import { withCodePanels } from "./markdown-export.ts";
 import { applyBatch, createBoard, keepDocuments, validateBoard, type Board, type BoardNode, type Edit } from "./model.ts";
 import { parseBoardText, serializeBoardText } from "./portable-file.ts";
@@ -24,6 +26,52 @@ const panel: BoardNode = { id: "panel", type: "code", x: 100, y: 80, width: 440,
 const run = (board: Board, ...edits: Edit[]) => applyBatch(board, { baseRevision: board.revision, edits });
 const start = () => run(createBoard("Synthetic"), { type: "create", node: panel });
 const sourceOf = (board: Board, id = "panel") => board.nodes.find(node => node.id === id)?.source;
+
+const graphSchema = JSON.parse(readFileSync(new URL("../../../docs/designs/graph-v1.schema.json", import.meta.url), "utf8"));
+const validGraph = new Ajv().compile<GraphV1>(graphSchema);
+
+const snippets = [
+  {
+    language: "protobuf", name: "Protocol Buffers", filename: "greeting.proto",
+    doc: 'syntax = "proto3";\r\nmessage Greeting {\r\n  string text = 1;  \r\n}\r\n// Greeting schema\r\n',
+    tokens: { message: "tok-keyword", '"proto3"': "tok-string", "1": "tok-number", "// Greeting schema": "tok-comment" },
+  },
+  {
+    language: "toml", name: "TOML", filename: "settings.toml",
+    doc: '# Greeting settings\n[app]\ntext = "Bonjour, café"  \nport = 3000\n',
+    tokens: { "[app]": "tok-atom", port: "tok-propertyName", '"Bonjour, café"': "tok-string", "3000": "tok-number", "# Greeting settings": "tok-comment" },
+  },
+] as const;
+
+for (const { language, name, filename, doc, tokens } of snippets) {
+  test(`${name} highlights code tokens`, async () => {
+    const state = EditorState.create({
+      doc, extensions: [await loadLanguage(language), EditorState.lineSeparator.of(lineSeparator(doc))],
+    });
+    const highlighted = new Map<string, string>();
+    highlightTree(syntaxTree(state), classHighlighter, (from, to, classes) => {
+      highlighted.set(state.sliceDoc(from, to), classes);
+    });
+    for (const [text, classes] of Object.entries(tokens)) {
+      assert.equal(highlighted.get(text), classes, text);
+    }
+  });
+
+  test(`${name} source survives changing language, reopening, and export`, () => {
+    const before = run(createBoard(), { type: "create", node: { ...panel, label: filename, source: doc, language: "plain" } });
+    const changed = run(before, { type: "updateNode", id: panel.id, patch: { language } });
+    const reopened = parseBoardText(serializeBoardText(changed), validateBoard);
+    const [node] = reopened.nodes;
+    assert.equal(node.language, language);
+    assert.equal(node.source, doc);
+
+    const graph = JSON.parse(exportGraph(reopened));
+    assert.ok(validGraph(graph), JSON.stringify(validGraph.errors));
+    assert.equal(graph.nodes[0].language, language);
+    assert.equal(graph.nodes[0].source, doc);
+    assert.equal(withCodePanels("", [node]), `## ${filename} (${name})\n\n\`\`\`${language}\n${doc}\`\`\`\n`);
+  });
+}
 
 test("source and language survive saved files, repeat validation and same-board and cross-drawing paste", () => {
   const board = start();
@@ -160,9 +208,7 @@ test("indentation and line endings follow the source", () => {
 test("graph, SVG and Markdown keep code inert and say what a picture leaves out", async () => {
   const board = start();
   const graph = JSON.parse(exportGraph(board));
-  const schema = JSON.parse(readFileSync(new URL("../../../docs/designs/graph-v1.schema.json", import.meta.url), "utf8"));
-  const valid = new Ajv().compile<ReturnType<typeof readGraph>>(schema);
-  assert.ok(valid(graph), JSON.stringify(valid.errors));
+  assert.ok(validGraph(graph), JSON.stringify(validGraph.errors));
   assert.equal(graph.nodes[0].source, source);
   assert.equal(graph.nodes[0].language, "python");
 
