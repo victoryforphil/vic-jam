@@ -166,6 +166,8 @@ test("every kind of item has the same way to its tools and back", async t => {
     const target = id === "yarn" ? hit(id) : item(id);
     await page.locator(".canvas").focus();
     await tabTo(target);
+    // Tab through a table edits its cells, and the tools return a timer tick after the focus leaves.
+    await page.locator(".formatting, .colors, .link-actions, .connector-inspector").first().waitFor();
     await press("Alt+F10");
     assert.equal(await page.locator(":is(.formatting, .colors, .link-actions, .connector-inspector) :focus").count(), 1, id);
     assert.deepEqual(await chosen(), [id]);
