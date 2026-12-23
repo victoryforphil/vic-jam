@@ -67,5 +67,5 @@
 .drawing-name form { display:grid; gap:12px }
 .drawing-name-actions { display:flex; gap:6px; justify-content:flex-end }
 @media(max-width:620px) {
-  .jam .shape-library, .jam .shape-library[data-side=right] { inset:auto 8px 128px; width:auto; height:min(400px,48dvh) }
+  .jam .shape-library, .jam .shape-library[data-side=right] { inset:auto 8px calc(128px + var(--dock-extra, 0px)); width:auto; height:min(400px,48dvh) }
 }

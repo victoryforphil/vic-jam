@@ -63,11 +63,13 @@
 .jam[data-layout="compact"] .help { bottom:74px }
 .jam[data-layout="compact"] .formatting { top:68px }
 
+/* Everything stacked over the dock also clears the second row it takes on phones. */
+.jam { --dock-extra:0px }
 .jam .compact-tools {
   --dock-bottom:14px;
   --dock-height:52px;
   position:absolute; bottom:var(--dock-bottom); left:50%; transform:translateX(-50%); z-index:5;
-  height:var(--dock-height);
+  height:calc(var(--dock-height) + var(--dock-extra));
   padding:5px; max-width:calc(100% - var(--notes-width) - 16px); flex-wrap:nowrap;
   border-color:var(--jam-divider); border-radius:13px;
 }
@@ -120,12 +122,12 @@
 }
 /* Leave room for the centered drawing tools and the wider, right-aligned zoom bar. */
 @media(max-width:1180px) {
-  .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:74px }
-  .jam[data-layout="compact"] .compact-status { bottom:123px; left:12px }
-  .jam .cloud-warning { bottom:147px; left:12px }
-  .jam[data-layout="compact"] .help { bottom:125px }
+  .jam[data-layout="compact"] :is(.zoom,.undo) { bottom:calc(74px + var(--dock-extra)) }
+  .jam[data-layout="compact"] .compact-status { bottom:calc(123px + var(--dock-extra)); left:12px }
+  .jam .cloud-warning { bottom:calc(147px + var(--dock-extra)); left:12px }
+  .jam[data-layout="compact"] .help { bottom:calc(125px + var(--dock-extra)) }
   .jam[data-layout="compact"]:has(.compact-tools :popover-open) :is(.zoom,.undo) { bottom:auto; top:72px }
-  .jam .compact-tools .iu-toolbar-popover { max-height:calc(100dvh - 198px) !important }
+  .jam .compact-tools .iu-toolbar-popover { max-height:calc(100dvh - 198px - var(--dock-extra)) !important }
   .jam[data-layout="compact"]:has(.compact-tools :popover-open) .compact-status { visibility:hidden }
 }
 @media(max-width:620px) {
@@ -143,6 +145,15 @@
   .jam .compact-tools { left:8px; right:8px; width:auto; transform:none; max-width:none }
   .jam .compact-tools .iu-toolbar-start { flex:1; justify-content:space-between; gap:0 }
   .jam .compact-tools .iu-toolbar-group { gap:1px }
+}
+/* One row leaves phones about 22 px per tool. Two rows of seven keep every tool, in order. */
+@media(max-width:560px) {
+  .jam { --dock-extra:42px }
+  .jam .compact-tools .iu-toolbar-start {
+    display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); justify-items:center; row-gap:2px;
+  }
+  .jam .compact-tools .iu-toolbar-group { display:contents }
+  .jam .compact-tools .iu-toolbar-separator { display:none }
 }
 @media(max-width:450px) {
   .jam[data-layout="compact"] .undo { left:8px }
