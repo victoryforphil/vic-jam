@@ -37,6 +37,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H26 | Add a resizable, scrollable code editor panel to the canvas that is comfortable to type in. | [#170](https://github.com/victoryforphil/vic-jam/issues/170) |
 | H27 | Add independent opacity, background and outline options for shapes in the selection toolbar. | [#171](https://github.com/victoryforphil/vic-jam/issues/171) |
 | H28 | Add standalone canvas text. A normal multiline text box using the existing rich formatting is sufficient; Markdown rendering is not required. | [#172](https://github.com/victoryforphil/vic-jam/issues/172) |
+| H29 | Add a native canvas table tool and panel, like the code and text panels and independent of the BlockNote tables in section notes: movable, resizable, scrollable, with direct cell editing, obvious row and column actions, spreadsheet paste, natural keyboard handling, undo and persistence. No formulas. | [#175](https://github.com/victoryforphil/vic-jam/issues/175) |
 
 ## Under consideration
 

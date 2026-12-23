@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useSyncExternalStore } from "react";
 import type { CloudSync } from "./cloud-sync";
 import { codeLimitMessage, maxCloudBoardBytes, utf8Bytes } from "./code.ts";
 import { boardFiles as files, DraftConflict } from "./files.ts";
+import { tableLimitMessage, withCell } from "./table.ts";
 import { applyBatch, createBoard, keepDocuments, omitSectionNotes, type Board, type BoardEdge, type BoardNode, type Edit } from "./model.ts";
 
 const noSubscription = () => () => {};
@@ -47,6 +48,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   // Typing reaches the board in short bursts, so each keystroke doesn't validate and store it.
   const typing = useRef<{ id: string; notes: string; timer: number }>(undefined);
   const [writing, setWriting] = useState(false);
+  // The cell being typed in. Every flush, including undo, save and leaving, commits it as one undo step.
+  const cell = useRef<{ id: string; row: number; column: number; text: string }>(undefined);
 
   useEffect(() => {
     if (review || cloud) return;
@@ -85,7 +88,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   useEffect(() => {
     if (review) return;
     function leave(event: BeforeUnloadEvent) {
-      const unfinished = cloud ? cloud.snapshot().unsafe : !!typing.current || status === "Unsaved" || status === "Saving…";
+      const unfinished = cloud ? cloud.snapshot().unsafe : !!typing.current || !!cell.current || status === "Unsaved" || status === "Saving…";
       flush();
       if (unfinished) event.preventDefault();
     }
@@ -121,6 +124,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
 
   // Notes stay out of canvas history. The sidebar keeps its own undo for each section.
   function flush() {
+    flushCell();
     if (!typing.current) return;
     clearTimeout(typing.current.timer);
     try {
@@ -162,6 +166,34 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     // The cloud journal is written by replace. A local draft doesn't wait for the next render.
     // The save that follows the render reports any failure.
     if (!cloud) files.save(current.current).catch(() => {});
+  }
+
+  // Typing in a table cell is held here until the cell is done or anything else asks to flush.
+  // It is committed against the board as it is now, so another person's change to a different cell stays.
+  function writeCell(id: string, row: number, column: number, text: string) {
+    if (review) return;
+    if (cell.current && cell.current.id !== id) flushCell();
+    cell.current = { id, row, column, text };
+  }
+
+  function discardCell() {
+    cell.current = undefined;
+  }
+
+  function flushCell() {
+    const pending = cell.current;
+    if (!pending) return;
+    cell.current = undefined;
+    const board = current.current;
+    const node = board.nodes.find(item => item.id === pending.id && item.type === "table");
+    const cells = node?.cells && withCell(node.cells, pending, pending.text);
+    if (!node?.cells || (cells && node.cells[pending.row][pending.column] === pending.text)) return;
+    if (!cells) {
+      setError("A cell you were typing in was removed. Its text: " + pending.text.slice(0, 200));
+      return;
+    }
+    // Like code, a local draft doesn't wait for the next render, so closing right away keeps the text.
+    if (apply([{ type: "updateNode", id: pending.id, patch: { cells } }]) && !cloud) files.save(current.current).catch(() => {});
   }
 
   // Keep both sides of a conflict. The other tab's version stays under its original draft.
@@ -225,6 +257,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
       // A pasted or new code panel must still fit the hosted document.
       if (cloud && edits.some(edit => edit.type === "create" && edit.node.source !== undefined) &&
           utf8Bytes(JSON.stringify(next)) > maxCloudBoardBytes) throw new Error(codeLimitMessage);
+      if (cloud && edits.some(edit => edit.type === "create" ? edit.node.cells : edit.type === "updateNode" && edit.patch.cells) &&
+          utf8Bytes(JSON.stringify(next)) > maxCloudBoardBytes) throw new Error(tableLimitMessage);
       if (!amend) past.current = [...past.current.slice(-99), previous];
       future.current = [];
       extension.current = undefined;
@@ -365,6 +399,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     openDraft,
     write,
     writeSource,
+    writeCell,
+    discardCell,
     switchNotes,
     attachNotionCard,
     flush,

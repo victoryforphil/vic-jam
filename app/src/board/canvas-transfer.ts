@@ -5,7 +5,7 @@ import { sectionBounds } from "./sections.ts";
 const maxObjects = 256;
 const maxBytes = 1024 * 1024;
 const worldLimit = 1e7;
-const portableTypes: ReadonlySet<BoardNode["type"]> = new Set(["box", "diamond", "ellipse", "section", "symbol", "path", "code", "text"]);
+const portableTypes: ReadonlySet<BoardNode["type"]> = new Set(["box", "diamond", "ellipse", "section", "symbol", "path", "code", "text", "table"]);
 const hex = /^#[\da-f]{6}$/i;
 // Visible labels can contain pasted URLs or raw Vic Jam grants. Inspect the whole label, not individual runs.
 const referenceText = /(?:\/\/|\b(?:data|file|mailto):|\bwww\.|\bnotion\.(?:so|site|com)\b|\/b\/[\da-f]{8}-|#view=|\bn1\.eyJ|\b[\da-f]{64}\b)/i;
@@ -44,7 +44,7 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
   const nodes: BoardNode[] = [], edges: BoardEdge[] = [];
   try {
     for (const node of source.nodes) {
-      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, appearance, source: code, language } = node;
+      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, appearance, source: code, language, cells, header } = node;
       if (!portableTypes.has(type)) {
         skipped.add(type === "image" ? "images" : type === "drawing" ? "custom drawings" : node.notion ? "Notion cards" : "link cards");
         continue;
@@ -52,6 +52,11 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
       // Source is copied exactly or not at all. Access links never travel between drawings.
       if (code !== undefined && /#view=[\w-]{1,128}\.[\da-f]{64}/i.test(code)) {
         skipped.add("code containing review links");
+        continue;
+      }
+      // Cells are copied exactly or not at all, and access links never travel between drawings.
+      if (cells?.some(row => row.some(cell => /#view=[\w-]{1,128}\.[\da-f]{64}/i.test(cell)))) {
+        skipped.add("tables containing review links");
         continue;
       }
       if (node.notes) skipped.add("section notes");
@@ -66,7 +71,7 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
       const label = labelStyle(node);
       if (type === "text" && !label.label) continue;
       const eligible = { id, type, x, y, width, height, parentId, groupId, fill: color, path, stroke, symbol, appearance,
-        source: code, language, ...label };
+        source: code, language, cells, header, ...label };
       if (!include(eligible)) return oversized;
       nodes.push(eligible);
     }

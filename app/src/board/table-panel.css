@@ -1,0 +1,84 @@
+.jam .shape.table { display:block; text-align:left; font-weight:400; border-radius:8px }
+.jam .table-panel {
+  --table-surface:var(--iu-surface-raised); --table-chrome:var(--iu-surface-chrome); --table-line:var(--iu-line-hairline);
+  --table-tint:color-mix(in srgb, var(--accent) 16%, transparent);
+  position:absolute; inset:0; display:flex; flex-direction:column; overflow:hidden; outline:none;
+  container-type:inline-size; border:1px solid var(--iu-line-edge); border-radius:8px;
+  background:var(--table-surface); color:var(--iu-text-1); box-shadow:0 1px 3px #0002;
+}
+:root[data-appearance=dark] .jam .table-panel { --table-surface:var(--iu-surface-panel); --table-chrome:var(--iu-surface-chrome) }
+.jam .table-panel[data-editing] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+
+.jam .table-head {
+  flex:none; display:flex; align-items:center; gap:4px; height:34px; padding:0 4px 0 10px; cursor:move;
+  background:var(--iu-surface-chrome); border-bottom:1px solid var(--iu-line-hairline);
+}
+.jam .table-head > svg { flex:none; width:14px; height:14px; color:var(--iu-text-3) }
+.jam .table-title {
+  flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font:500 var(--iu-label-size) var(--iu-font-label); letter-spacing:var(--iu-label-tracking); text-transform:uppercase; color:var(--iu-text-2);
+}
+.jam .table-group { flex:none; display:flex; align-items:center; gap:1px; padding:0 3px 0 5px; margin-left:2px; border-left:1px solid var(--iu-line-hairline) }
+.jam .table-group-label { margin-right:2px; font:500 10px var(--iu-font-label); letter-spacing:var(--iu-label-tracking); text-transform:uppercase; color:var(--iu-text-3) }
+.jam .table-head .iu-button { flex:none; width:26px; height:26px; min-width:0; padding:0 }
+.jam .table-head .iu-button svg { width:14px; height:14px }
+.jam .table-head .iu-button:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-1px }
+@container (max-width:450px) { .jam .table-group-label { display:none } .jam .table-group { padding-left:3px } }
+@container (max-width:380px) { .jam .table-title { display:none } .jam .table-head { padding-left:8px; justify-content:flex-end } .jam .table-head > svg { margin-right:auto } }
+
+.jam .table-scroll { position:relative; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; cursor:default; scrollbar-color:var(--iu-line-edge) transparent }
+.jam .table-sheet { position:relative; isolation:isolate }
+.jam .table-sheet table {
+  display:table; table-layout:fixed; border-collapse:separate; border-spacing:0; outline:none;
+  font:13px/18px var(--iu-font-ui); user-select:none; -webkit-user-select:none;
+}
+.jam .table-sheet th, .jam .table-sheet td {
+  height:32px; padding:0; box-sizing:border-box; overflow:hidden; background:var(--table-surface);
+  border-right:1px solid var(--table-line); border-bottom:1px solid var(--table-line);
+}
+.jam .table-sheet td { cursor:cell }
+.jam .table-text { padding:0 8px; height:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:31px }
+
+/* Row numbers and column letters stay in view and say where the selection is. */
+.jam .table-sheet :is(.table-corner, .table-heading, .table-gutter) {
+  position:sticky; background:var(--iu-surface-chrome); color:var(--iu-text-3); text-align:center; cursor:pointer;
+  font:500 11px/23px var(--iu-font-data); font-variant-numeric:tabular-nums;
+}
+.jam .table-sheet .table-heading, .jam .table-sheet .table-corner { top:0; height:24px; z-index:4 }
+.jam .table-sheet .table-corner, .jam .table-sheet .table-gutter { left:0; width:40px }
+.jam .table-sheet .table-corner { z-index:5 }
+.jam .table-sheet .table-gutter { z-index:3; line-height:31px }
+.jam .table-sheet .table-gutter[data-head] { top:24px; z-index:4 }
+.jam .table-sheet :is(.table-heading, .table-gutter)[data-in-range] { background:var(--iu-surface-selected); color:var(--iu-text-1) }
+.jam .table-sheet :is(.table-heading, .table-gutter):hover { color:var(--iu-text-1) }
+
+/* The header row stays under the column letters while the rest scrolls. */
+.jam .table-sheet td[data-header] {
+  position:sticky; top:24px; z-index:2; background:color-mix(in srgb, var(--iu-text-1) 6%, var(--iu-surface-chrome)); font-weight:600;
+  border-bottom-color:var(--iu-line-edge);
+}
+.jam .table-sheet td[data-selected] { background-image:linear-gradient(var(--table-tint), var(--table-tint)) }
+.jam .table-sheet td[data-active] { outline:2px solid var(--accent); outline-offset:-2px; background-image:none }
+.jam .table-panel:not([data-editing]) .table-sheet td[data-active] { outline-color:var(--iu-line-control) }
+.jam .table-sheet table:focus-visible td[data-active] { outline-color:var(--jam-focus) }
+
+.jam .table-editor {
+  position:absolute; z-index:6; box-sizing:border-box; min-height:32px; margin:0; padding:6px 8px; resize:none; overflow:auto;
+  font:13px/18px var(--iu-font-ui); color:var(--iu-text-1); background:var(--table-surface);
+  border:2px solid var(--accent); border-radius:0; outline:none; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text;
+  box-shadow:0 4px 14px #0003; caret-color:var(--iu-text-1);
+}
+.jam .table-editor[data-header] { font-weight:600; background:var(--iu-surface-chrome) }
+.jam .table-editor[aria-invalid=true] { border-color:var(--iu-state-warning) }
+
+.jam .table-foot {
+  flex:none; display:flex; align-items:center; gap:10px; height:24px; padding:0 10px; font:11px var(--iu-font-ui); color:var(--iu-text-3);
+  background:var(--iu-surface-chrome); border-top:1px solid var(--iu-line-hairline); cursor:move;
+}
+.jam .table-ref, .jam .table-size { font-family:var(--iu-font-data); color:var(--iu-text-2) }
+.jam .table-hint { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right }
+.jam .table-hint kbd { background:var(--iu-surface-selected); padding:0 4px; font:10px/15px var(--iu-font-data); color:var(--iu-text-2) }
+@container (max-width:380px) { .jam .table-size { display:none } }
+
+/* Viewers scroll, select and copy. */
+.jam .world[data-review] .table-panel :is(.table-head button, .table-scroll, .table-scroll *) { pointer-events:auto }
