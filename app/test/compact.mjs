@@ -23,12 +23,23 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
   for (const width of [1440, 390]) for (const colorScheme of ["light", "dark"]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 740 : 1000 }, colorScheme });
     page.setDefaultTimeout(4000);
+    // Preview has no Worker. Failing every API request keeps the web build offline, with drafts in this profile.
+    await page.route("**/api/**", route => route.abort());
     await page.goto(server.resolvedUrls.local[0]);
     const button = name => page.getByRole("button", { name, exact: true });
     const press = key => page.keyboard.press(key);
     const options = page.locator(".compact-tools :popover-open");
     const board = () => page.evaluate(() => JSON.parse(localStorage.getItem("vic-jam:board:" + localStorage.getItem("vic-jam:last-board"))));
     const focused = locator => locator.evaluate(el => el === document.activeElement);
+    // The status can still read "Saved locally" just after an edit, so wait for the stored labels themselves.
+    const stored = async (...labels) => {
+      await page.waitForFunction(expected => {
+        const id = localStorage.getItem("vic-jam:last-board");
+        const nodes = JSON.parse(localStorage.getItem("vic-jam:board:" + id))?.nodes;
+        return JSON.stringify(nodes?.map(node => node.label)) === expected;
+      }, JSON.stringify(labels));
+      await page.getByText("Saved locally", { exact: true }).waitFor();
+    };
     const menu = button("File menu");
     const item = name => page.getByRole("menuitem", { name, exact: true });
     await page.locator('[data-layout="compact"]').waitFor();
@@ -50,10 +61,12 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
       assert.equal(panel.width, header.width);
       assert.equal(panel.y - header.y - header.height, 8);
     }
-    for (const name of ["New board", "Open JSON", "Save JSON", "Local drafts", "Share", "Settings"]) {
+    for (const name of ["New board", "Open JSON", "My documents", "Save JSON", "Share", "Settings"]) {
       assert.ok(await item(name).isVisible(), name);
     }
     await press("End");
+    assert.ok(await focused(page.getByRole("menuitem", { name: /^About this build/ })));
+    await press("ArrowUp");
     assert.ok(await focused(page.getByRole("menuitemradio", { name: "Dark" })));
     await press("Escape");
     assert.ok(await focused(menu));
@@ -62,6 +75,13 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await page.getByRole("dialog", { name: "Settings" }).waitFor();
     assert.equal(await page.getByLabel("Board name").inputValue(), "Release review");
     await press("Escape");
+    assert.ok(await focused(menu));
+    await menu.click();
+    await item("My documents").click();
+    const documents = page.getByRole("dialog", { name: "My documents" });
+    await documents.waitFor();
+    await press("Escape");
+    await documents.waitFor({ state: "hidden" });
     assert.ok(await focused(menu));
     await menu.click();
     await item("Share").click();
@@ -79,6 +99,25 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await page.mouse.click(50, 520);
     assert.equal(await page.getByRole("menu", { name: "File menu" }).count(), 0);
     for (const name of ["Undo", "Redo", "Fit board", "Keyboard shortcuts"]) assert.ok(await button(name).isVisible(), name);
+    // Phones wrap the dock into two rows of seven. Arrow keys read it as one list, across the wrap.
+    const order = ["Select", "Pan", "Box", "Ellipse", "Decision", "More shapes", "Text", "Sheet", "Floating note",
+      "Bent connector", "Straight connector", "Yarn connector", "Section", "Pen"];
+    const keys = await page.locator(".compact-tools .iu-toolbar-group > button").evaluateAll(buttons =>
+      buttons.map(el => ({ name: el.getAttribute("aria-label"), y: Math.round(el.getBoundingClientRect().y) })));
+    assert.deepEqual(keys.map(key => key.name), order);
+    const rows = [...Map.groupBy(keys, key => key.y).values()].map(row => row.length);
+    assert.deepEqual(rows, width === 390 ? [7, 7] : [14]);
+    await button("Select").focus();
+    for (const name of [...order.slice(1), "Select"]) {
+      await press("ArrowRight");
+      assert.ok(await focused(button(name)), `ArrowRight reaches ${name}`);
+    }
+    await press("ArrowLeft");
+    assert.ok(await focused(button("Pen")));
+    await press("Home");
+    assert.ok(await focused(button("Select")));
+    await press("End");
+    assert.ok(await focused(button("Pen")));
     await page.mouse.click(100, 200, { button: "right" });
     await page.getByRole("menu", { name: "Canvas actions" }).waitFor();
     await press("Escape");
@@ -88,14 +127,26 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     assert.ok(await focused(button("Box")));
     await press("Enter");
     const white = button("Use fill #ffffff");
+    const themeFill = button("Use theme default fill");
     await page.locator(".tool-fills > button:focus").waitFor();
-    assert.ok(await focused(white));
+    assert.ok(await focused(themeFill));
+    await press("ArrowRight");
+    assert.ok(await focused(button("Custom fill")));
+    await press("ArrowLeft");
+    assert.ok(await focused(themeFill));
+    // Up moves one row: one column on wide screens, two on phones.
     await press("ArrowUp");
-    assert.ok(await focused(button(width === 390 ? "Use fill #fdd2c0" : "Use fill #ffefac")));
+    assert.ok(await focused(width === 390 ? button("Use fill #ffefac") : white));
     await press("Home");
     assert.ok(await focused(button("Close tool options")));
+    // The closed custom color popover holds a screen picker button. End and Down must skip what is not on screen.
     await press("End");
-    assert.ok(await focused(white));
+    assert.ok(await focused(button("Custom fill")));
+    await press("ArrowDown");
+    await options.waitFor({ state: "hidden" });
+    assert.ok(await focused(button("Box")));
+    await press("Enter");
+    await page.locator(".tool-fills > button:focus").waitFor();
     await press("Escape");
     await options.waitFor({ state: "hidden" });
     assert.ok(await focused(button("Box")));
@@ -114,7 +165,7 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     assert.ok(controls.height > controls.width && size.y + size.height < swatch.y);
     if (width === 390) {
       assert.ok(swatch.width >= 40 && swatch.height >= 40 && size.height >= 40);
-      assert.equal((await white.boundingBox()).y, (await button("Use fill #ffefac").boundingBox()).y);
+      assert.equal((await white.boundingBox()).y, (await themeFill.boundingBox()).y);
     } else {
       assert.equal((await white.boundingBox()).x, swatch.x);
     }
@@ -124,12 +175,13 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await button("Box").click();
     await button("Use fill #c9e5ff").click();
     await button("Large").click();
-    await page.mouse.click(width / 2, 220);
+    // Press the board beside the open panel. On phones the panel reaches the middle of the window.
+    await page.mouse.click(controls.x + controls.width + 48, 220);
     await page.keyboard.type("Route");
     await press("Enter");
     assert.equal(await options.count(), 0);
     assert.equal(await page.locator(".shape .caption").textContent(), "Route");
-    await page.getByText("Saved locally", { exact: true }).waitFor();
+    await stored("Route");
     const snapshot = await board();
     const [{ label, width: w, height: h, fill }] = snapshot.nodes;
     assert.deepEqual([label, w, h, fill], ["Route", 224, 128, "#c9e5ff"]);
@@ -167,12 +219,12 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
     await press("Enter");
     await page.keyboard.type("Keyboard");
     await press("Enter");
-    await page.getByText("Saved locally", { exact: true }).waitFor();
+    await stored("Route", "Keyboard");
     const placed = (await board()).nodes.at(-1);
     assert.deepEqual([placed.label, placed.width, placed.height, placed.fill], ["Keyboard", w, h, fill]);
     await press("Control+z");
     await press("Control+z");
-    await page.getByText("Saved locally", { exact: true }).waitFor();
+    await stored("Route");
     const restored = await board();
     assert.deepEqual(restored.nodes, snapshot.nodes);
     await page.reload();
@@ -221,11 +273,38 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
       assert.equal(saved.nodes.at(-2).label, `Route ${layout}`);
       assert.equal(saved.nodes.at(-1).typeface, face);
 
-      page.once("dialog", dialog => dialog.accept());
+      // The web build opens a fresh board at once. The full layout asks before it replaces this one.
+      if (layout === "full") page.once("dialog", dialog => dialog.accept());
       await fileAction("New board");
       await page.locator(".shape").first().waitFor({ state: "hidden" });
-      await fileAction("Local drafts");
-      await page.getByRole("button", { name: new RegExp(title) }).click();
+      const draft = page.getByRole("button", { name: new RegExp(`^${title}`) });
+      if (layout === "compact") {
+        // The shipping layout lists this draft in My documents, under On this device. Reach it by keyboard.
+        await menu.focus();
+        await press("ArrowDown");
+        await page.locator(".file-actions button:focus").waitFor();
+        await press("ArrowDown");
+        await press("ArrowDown");
+        assert.ok(await focused(item("My documents")));
+        await press("Enter");
+        const documents = page.getByRole("dialog", { name: "My documents" });
+        await documents.waitFor();
+        await press("Tab");
+        assert.ok(await focused(page.getByRole("tab", { name: /^Cloud documents/ })));
+        await press(width === 390 ? "ArrowRight" : "ArrowDown");
+        const device = page.getByRole("tab", { name: /^On this device/ });
+        assert.ok(await focused(device));
+        assert.equal(await device.getAttribute("aria-selected"), "true");
+        await draft.waitFor();
+        for (let i = 0; i < 12 && !await focused(draft); i++) await press("Tab");
+        assert.ok(await focused(draft), "Tab reaches the saved draft");
+        await press("Enter");
+        await documents.waitFor({ state: "hidden" });
+      } else {
+        // Only the test entry renders the full layout, which still has the Local drafts dialog.
+        await button("Local drafts").click();
+        await draft.click();
+      }
       await page.locator(`.caption[data-typeface="${face}"]`).waitFor();
       assert.equal(await page.locator(".jam").getAttribute("data-layout"), layout);
       assert.deepEqual(await board(), saved);
@@ -235,6 +314,6 @@ test("compact tools preserve the board, keyboard flow and single-click drawing",
 
   const desktop = await browser.newPage();
   await desktop.goto(new URL("/desktop", server.resolvedUrls.local[0]).href);
-  await desktop.getByText("Vic Jam · Desktop sharing").waitFor({ timeout: 4000 });
+  await desktop.getByText("Vic Jam · Connect desktop").waitFor({ timeout: 4000 });
   assert.equal(await desktop.locator(".canvas").count(), 0);
 });
