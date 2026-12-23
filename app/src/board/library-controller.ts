@@ -5,7 +5,14 @@ import {
   type LibraryEntry, type LibrarySort,
 } from "./library-model.ts";
 
-export type Row = LibraryEntry & { unavailable?: boolean; busy?: "remove" | "rename" };
+export type Row = LibraryEntry & {
+  unavailable?: boolean;
+  /** Someone deleted this drawing for everyone. The row can only be removed from this list. */
+  deleted?: boolean;
+  /** What the Worker says about this person: true only for the verified creator. Unknown until a refresh answers. */
+  canDelete?: boolean;
+  busy?: "remove" | "rename" | "delete";
+};
 export type Phase = "loading" | "ready" | "signin" | "offline" | "error";
 export type RecentsState = "none" | "unclaimed" | "other";
 export type LibraryState = {
@@ -35,6 +42,10 @@ type Deps = {
   /** Visible cloud recents saved by this browser before My documents. */
   browserRecents: () => Recent[];
   clearBrowserRecents: () => void;
+  /** Permanent deletion of a cloud drawing, for its creator. Resolves once the Worker has confirmed it. */
+  deleteCloud?: (id: string) => Promise<void>;
+  /** Tells the rest of this profile (Recents, resume marker) that the drawing is gone. */
+  onDeleted?: (id: string) => void;
   now?: () => number;
   requestId?: () => string;
   /** What this page load has verified. Defaults to the shared page session; tests pass their own. */
@@ -54,6 +65,8 @@ export function libraryController(deps: Deps) {
   const listeners = new Set<() => void>();
   let state: LibraryState = initial;
   let turn = 0;
+  // Drawings deleted from this page. A list that was already on its way must not bring their rows back.
+  const deletedHere = new Set<string>();
   let offset = 0;
 
   function set(patch: Partial<LibraryState>) {
@@ -98,12 +111,13 @@ export function libraryController(deps: Deps) {
       if (mine !== turn) return;
       const next = state.rows.map(row => {
         const seen = rows.find(item => item.id === row.id);
-        if (seen?.state === "ok") return { ...row, title: seen.title, revision: seen.revision, editedAt: seen.editedAt ?? row.editedAt, unavailable: false };
+        if (seen?.state === "ok") return { ...row, title: seen.title, revision: seen.revision, editedAt: seen.editedAt ?? row.editedAt, unavailable: false, deleted: false, canDelete: seen.canDelete === true };
+        if (seen?.state === "deleted") return { ...row, deleted: true, unavailable: false, canDelete: false };
         return seen?.state === "unavailable" ? { ...row, unavailable: true } : row;
       });
       set({ rows: next });
       // Keep the saved offline list as fresh as the screen.
-      if (state.libraryId) cache.merge(state.libraryId, next.map(({ unavailable: _, busy: __, ...entry }) => entry), state.syncedAt ?? now(), false);
+      if (state.libraryId) cache.merge(state.libraryId, next.map(({ unavailable: _, busy: __, deleted: ___, canDelete: ____, ...entry }) => entry), state.syncedAt ?? now(), false);
     } catch {
       // Cached titles are already on screen; a refresh is a bonus, never a blocker.
     }
@@ -118,16 +132,18 @@ export function libraryController(deps: Deps) {
     try {
       const page = await deps.service.list({ sort, query, offset });
       if (mine !== turn) return;
+      const late = page.entries.filter(entry => deletedHere.has(entry.id)).length;
+      const listed = page.entries.filter(entry => !deletedHere.has(entry.id));
       const savedAt = now();
       session.verify(page.libraryId);
-      cache.merge(page.libraryId, page.entries, savedAt, !query && !page.nextOffset && !append);
-      const rows: Row[] = append ? [...state.rows, ...page.entries.filter(entry => !state.rows.some(row => row.id === entry.id))] : page.entries;
+      cache.merge(page.libraryId, listed, savedAt, !query && !page.nextOffset && !append);
+      const rows: Row[] = append ? [...state.rows, ...listed.filter(entry => !state.rows.some(row => row.id === entry.id))] : listed;
       offset = page.nextOffset ?? offset + page.entries.length;
       set({
-        phase: "ready", rows, total: page.total, hasMore: page.nextOffset !== undefined, loadingMore: false, fromCache: false,
+        phase: "ready", rows, total: page.total - late, hasMore: page.nextOffset !== undefined, loadingMore: false, fromCache: false,
         libraryId: page.libraryId, syncedAt: savedAt, message: undefined, recents: recents(page.libraryId),
       });
-      void refreshVisible(mine, page.entries.map(entry => entry.id));
+      void refreshVisible(mine, listed.map(entry => entry.id));
     } catch (error) {
       if (mine !== turn) return;
       const reason = error instanceof LibraryError ? error : new LibraryError("offline", 0, "Can’t reach My documents.");
@@ -149,11 +165,36 @@ export function libraryController(deps: Deps) {
       await deps.service.remove(id);
       cache.drop(id);
       set({ rows: state.rows.filter(item => item.id !== id), total: Math.max(0, state.total - 1),
-        notice: { text: `“${row.title}” removed from My documents. The drawing, its links and other people’s lists are unchanged.`, undo: { id, title: row.title } } });
+        notice: row.deleted ? { text: `“${row.title}” removed from My documents. Its creator had already deleted it.` } : { text: `“${row.title}” removed from My documents. The drawing, its links and other people’s lists are unchanged.`, undo: { id, title: row.title } } });
     } catch (error) {
       setRow(id, { busy: undefined });
       fail(id, error instanceof LibraryError && error.kind === "signin" ? error.message : "Couldn’t remove this document. Nothing changed. Try again.");
     }
+  }
+
+  // Permanent and for everyone. The row stays until the Worker answers, so nothing disappears on a failed request.
+  // Returns the reason on failure so the confirmation can keep its place and say what happened.
+  async function deleteDrawing(id: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    const row = state.rows.find(item => item.id === id);
+    if (!row || row.busy || !deps.deleteCloud) return { ok: false, message: "This drawing can’t be deleted right now." };
+    fail(id);
+    setRow(id, { busy: "delete" });
+    try {
+      await deps.deleteCloud(id);
+    } catch (error) {
+      setRow(id, { busy: undefined });
+      const status = (error as { status?: number }).status;
+      // The Worker refused, so nothing changed. Without an answer the deletion may have gone through.
+      const message = status === 403 || status === 404 ? `${(error as Error).message} Nothing was deleted.`
+        : "The board service didn’t confirm the deletion, so this drawing may or may not be gone. Check your connection and try again. Trying again is safe.";
+      return { ok: false, message };
+    }
+    deletedHere.add(id);
+    cache.drop(id);
+    deps.onDeleted?.(id);
+    set({ rows: state.rows.filter(item => item.id !== id), total: Math.max(0, state.total - 1),
+      notice: { text: `“${row.title}” was deleted for everyone. It can’t be restored.` } });
+    return { ok: true };
   }
 
   async function undo() {
@@ -196,6 +237,9 @@ export function libraryController(deps: Deps) {
           setRow(id, { title: error.detail.title, revision: error.detail.revision });
         }
         fail(id, `This document changed${error.detail.title ? ` and is now “${error.detail.title}”` : ""}. Review it, then rename again to replace that title.`);
+      } else if (error instanceof LibraryError && error.kind === "deleted") {
+        setRow(id, { deleted: true, canDelete: false });
+        fail(id, "This drawing was deleted by its creator, so it can’t be renamed.");
       } else if (error instanceof LibraryError && error.kind === "missing") {
         setRow(id, { unavailable: true });
         fail(id, "This document is unavailable, so it can’t be renamed.");
@@ -220,8 +264,8 @@ export function libraryController(deps: Deps) {
       await load();
       return { ok: true as const, id };
     } catch (error) {
-      const message = error instanceof LibraryError ? (error.kind === "missing"
-        ? "No editable board was found at that address for your account."
+      const message = error instanceof LibraryError ? (error.kind === "deleted" ? "That drawing was deleted by its creator."
+        : error.kind === "missing" ? "No editable board was found at that address for your account."
         : error.message) : "Couldn’t add that board.";
       return { ok: false as const, message };
     }
@@ -267,7 +311,7 @@ export function libraryController(deps: Deps) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    load, remove, undo, rename, addLink, importRecents, clearOldRecents,
+    load, remove, undo, rename, addLink, importRecents, clearOldRecents, deleteDrawing,
     more: () => state.hasMore && !state.loadingMore ? load({ append: true }) : Promise.resolve(),
     dismiss: () => set({ notice: undefined }),
     // Rows that exist while the library is unreachable: this browser's own recents, offered read-only.

@@ -1,0 +1,9 @@
+.delete-drawing { width:min(460px,calc(100vw - 28px)) }
+.delete-drawing h2 { margin:0 0 var(--iu-space-3); font-size:17px; font-weight:600; overflow-wrap:anywhere }
+.delete-drawing p strong { color:var(--iu-text-1) }
+.delete-drawing #delete-impact ul { max-height:none; list-style:disc; margin:0 0 12px; padding-left:20px; color:var(--iu-text-2); line-height:1.45 }
+.delete-drawing #delete-impact li { display:list-item; border:0; padding:2px 0 }
+.delete-copy { display:flex; flex-wrap:wrap; align-items:center; gap:var(--iu-space-2) var(--iu-space-3); font-size:12px; color:var(--iu-text-2) }
+.delete-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--iu-space-2); margin-top:var(--iu-space-4) }
+.delete-drawing .iu-button { min-height:44px }
+.delete-drawing .iu-button-label { line-height:1.35 }

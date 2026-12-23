@@ -16,6 +16,8 @@ const ownsPrivate = (owner: string, grant: string) => !isLink(owner) && matchesG
 const canEdit = (owner: string, access: EditorAccess) =>
   typeof access === "string" ? ownsPrivate(owner, access) : isLink(owner);
 const denied = { status: 403, error: "Board access denied." };
+// A deleted drawing stays deleted. Every route answers with this, never 403 or 404, so clients can stop retrying.
+const gone = { status: 410 as const, error: "This drawing was deleted.", deleted: true as const };
 const missing = { status: 409, error: "Upload missing images before publishing." };
 const conflict = { status: 409, error: "The saved board changed. Reopen it before saving again." };
 
@@ -27,15 +29,54 @@ export class BoardRoom extends DurableObject {
     sql.exec("INSERT OR REPLACE INTO stamp VALUES (1, ?)", Date.now());
   }
 
+  // One row, no title or document: a deleted room remembers only that it is deleted.
+  private deleted() {
+    const sql = this.ctx.storage.sql;
+    return sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'tombstone'").toArray().length > 0;
+  }
+
+  isDeleted() {
+    return this.deleted();
+  }
+
+  // Only the verified creator of a link board may delete it. Editing is not ownership: any signed-in user can
+  // edit a link board, but the stored owner is the digest of whoever created it. Private owner-token boards and
+  // rooms created before creators were recorded have no verified creator, so identity can never delete them.
+  private isCreator(owner: string, access: EditorAccess) {
+    return typeof access !== "string" && isLink(owner) && matchesGrant(owner, linkMode + access.identity);
+  }
+
+  // Drops the board, its receipts, images and review or agent state, and writes the tombstone, in one turn.
+  // Retrying after a lost response lands on the tombstone and reports 410, which callers treat as done.
+  deleteBoard(access: EditorAccess) {
+    if (this.deleted()) return gone;
+    const current = this.snapshot();
+    if (!current) return { status: 404 as const, error: "Board not found." };
+    if (!this.isCreator(current.owner, access)) {
+      return { status: 403 as const, error: "Only the person who created this drawing can delete it." };
+    }
+    this.ctx.storage.transactionSync(() => {
+      const sql = this.ctx.storage.sql;
+      const tables = sql.exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+      ).toArray();
+      for (const { name } of tables) sql.exec(`DROP TABLE "${name.replaceAll('"', '""')}"`);
+      sql.exec("CREATE TABLE tombstone (id INTEGER PRIMARY KEY CHECK (id = 1), deleted_at INTEGER NOT NULL)");
+      sql.exec("INSERT INTO tombstone VALUES (1, ?)", Date.now());
+    });
+    return { status: 200 as const, deleted: true as const };
+  }
+
   // A pointer's view of a link board: enough to list it, never the document or any grant.
   summary(access: EditorAccess) {
+    if (this.deleted()) return { status: 410 as const };
     const current = this.snapshot();
     if (!current || typeof access === "string" || !isLink(current.owner)) return { status: 404 as const };
     const sql = this.ctx.storage.sql;
     const stamp = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'stamp'").toArray().length
       ? sql.exec<{ updated: number }>("SELECT updated FROM stamp WHERE id = 1").toArray()[0] : undefined;
     return { status: 200 as const, title: (JSON.parse(current.document) as Board).title, revision: current.revision,
-      updatedAt: stamp?.updated ?? null };
+      updatedAt: stamp?.updated ?? null, canDelete: this.isCreator(current.owner, access) };
   }
 
   private snapshot(): Snapshot | undefined {
@@ -45,6 +86,7 @@ export class BoardRoom extends DurableObject {
   }
 
   create(access: EditorAccess, board: Board): Result {
+    if (this.deleted()) return gone;
     const owner = typeof access === "string" ? access : linkMode + access.identity;
     const current = this.snapshot();
     if (current) {
@@ -68,6 +110,7 @@ export class BoardRoom extends DurableObject {
   }
 
   read(access: EditorAccess): Result {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current) return typeof access === "string" ? denied : { status: 404, error: "Board not found." };
     if (!canEdit(current.owner, access)) return denied;
@@ -76,6 +119,7 @@ export class BoardRoom extends DurableObject {
 
   // A separate table works for rooms created before review links existed.
   setViewer(owner: string, viewer: string | null): Result {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || !ownsPrivate(current.owner, owner)) return denied;
 
@@ -94,6 +138,7 @@ export class BoardRoom extends DurableObject {
   }
 
   view(grant: string): Result {
+    if (this.deleted()) return gone;
     const current = this.hasViewerGrant(grant) && this.snapshot();
     return current ? { status: 200, board: storedBoard(current) } : denied;
   }
@@ -106,6 +151,7 @@ export class BoardRoom extends DurableObject {
   }
 
   graph(grant: string, section?: string) {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || (!ownsPrivate(current.owner, grant) && !this.hasViewerGrant(grant))) return denied;
     const board: Board = JSON.parse(current.document);
@@ -122,6 +168,7 @@ export class BoardRoom extends DurableObject {
   }
 
   audit(grant: string) {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || !ownsPrivate(current.owner, grant)) return denied;
     const records = this.agentReceipts().exec<{ response: string }>(
@@ -134,6 +181,7 @@ export class BoardRoom extends DurableObject {
   }
 
   agent(grant: string, reviewGrant: string, batch: AgentBatch, fingerprint: string) {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || !ownsPrivate(current.owner, grant)) return denied;
     if (reviewGrant === grant || !this.hasViewerGrant(reviewGrant)) {
@@ -183,6 +231,7 @@ export class BoardRoom extends DurableObject {
   }
 
   putImage(access: EditorAccess, id: string, bytes: ArrayBuffer) {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || !canEdit(current.owner, access)) return denied;
     if (this.hasImage(id)) return { status: 200 };
@@ -199,6 +248,7 @@ export class BoardRoom extends DurableObject {
   }
 
   image(access: EditorAccess, id: string) {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current) return denied;
     if (!canEdit(current.owner, access)) {
@@ -214,6 +264,7 @@ export class BoardRoom extends DurableObject {
   }
 
   save(access: EditorAccess, board: Board, baseRevision: number, requestId: string, fingerprint: string): Result {
+    if (this.deleted()) return gone;
     const current = this.snapshot();
     if (!current || !canEdit(current.owner, access)) return denied;
 

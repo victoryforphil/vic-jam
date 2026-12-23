@@ -1,0 +1,19 @@
+.action-menu {
+  position:fixed; inset:auto; margin:0; padding:4px; min-width:220px; max-width:min(320px,calc(100vw - 16px));
+  background:var(--iu-surface-chrome); color:var(--iu-text-1);
+  border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1); box-shadow:0 8px 24px #0004;
+}
+.action-menu:not(:popover-open) { display:none }
+.action-item { display:flex; flex-direction:column }
+.action-item button {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:8px 10px; text-align:left;
+  background:none; border:0; border-radius:var(--iu-radius-1); color:inherit; font:13px var(--iu-font-ui); cursor:pointer;
+}
+.action-item button:hover, .action-item button:focus-visible { background:var(--iu-surface-hover) }
+.action-item button:focus-visible { outline:var(--iu-focus-ring); outline-offset:calc(-1 * var(--iu-focus-width)) }
+.action-item button[aria-disabled=true] { color:var(--iu-text-2); cursor:not-allowed }
+.action-item button[aria-disabled=true]:hover { background:none }
+.action-icon { display:inline-flex; flex:none }
+.action-icon svg { width:16px; height:16px }
+.action-item[data-danger] button:not([aria-disabled=true]) { color:var(--iu-state-warning) }
+.action-reason { padding:0 10px 6px 34px; font-size:11px; color:var(--iu-text-2) }

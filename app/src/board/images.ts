@@ -1,4 +1,5 @@
 import { dimensions, imageId, maxImageBytes, pngSize } from "./image-data.ts";
+import { locked } from "./files.ts";
 import type { BoardNode, Point } from "./model.ts";
 
 // History, recovered drafts and same-profile JSON copies share immutable image bytes.
@@ -18,6 +19,23 @@ export function localImage(id: string, blob?: Blob): Promise<Blob> {
         if (value instanceof Blob) resolve(value);
         else reject(new Error("Image unavailable in this profile."));
       };
+      db.close();
+    };
+  });
+}
+
+// Only for an image no draft, previous copy or recovery journal references. See deleteDraft.
+export function removeLocalImage(id: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("vic-jam:images", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("images");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("images", "readwrite");
+      tx.objectStore("images").delete(id);
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve();
       db.close();
     };
   });
@@ -58,7 +76,8 @@ export async function pasteImage(file: Blob, center: Point, zoom: number): Promi
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
   if (!blob || blob.size > maxImageBytes) throw new Error("Converted PNG exceeds 8 MiB.");
   const assetId = await imageId(await blob.arrayBuffer());
-  await localImage(assetId, blob);
+  // Image cleanup holds this lock, so it either sees this open editor or finishes before these bytes land.
+  await locked(() => localImage(assetId, blob));
   const scale = Math.min(1, innerWidth * 0.6 / (width * zoom), innerHeight * 0.6 / (height * zoom));
   return {
     type: "image", assetId, id: crypto.randomUUID(), label: "Pasted image",
