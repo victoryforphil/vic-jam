@@ -312,6 +312,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const codeEntry = useRef<Point>(undefined);
   const [drag, setDrag] = useState<Drag>();
   const captured = useRef<number | undefined>(undefined);
+  const middlePan = useRef(false);
   const didDrag = useRef(false);
   const [pos, setPos] = useState(zero);
   // Control or Command held while a connector end moves, so it slides without the stops.
@@ -1760,6 +1761,25 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   commandsRef.current = commandList;
 
   useEffect(() => {
+    // WebKit's mouseup default and Chromium's pointer release can paste PRIMARY even
+    // after pointerdown was canceled. Keep ownership through release, even if the pan was canceled.
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    window.addEventListener("pointerdown", event => {
+      if (event.pointerType === "mouse") middlePan.current = false;
+    }, options);
+    function cancelMiddleRelease(event: MouseEvent) {
+      if (event.button !== 1 || !middlePan.current) return;
+      event.preventDefault();
+      if (event.type === "auxclick") middlePan.current = false;
+    }
+    window.addEventListener("pointerup", cancelMiddleRelease, options);
+    window.addEventListener("mouseup", cancelMiddleRelease, options);
+    window.addEventListener("auxclick", cancelMiddleRelease, options);
+    return () => listeners.abort();
+  }, []);
+
+  useEffect(() => {
     if (review) return;
     const el = canvas.current!;
     function copy(event: ClipboardEvent) {
@@ -2108,6 +2128,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     // A connector drawn from a movable label starts on its shape.
     if (connecting && item && "labelFor" in item && item.labelFor) item = hostOf(nodes, item);
     if (review || space || tool === "hand" || e.button === 1) {
+      if (e.button === 1 && e.pointerType === "mouse") middlePan.current = true;
       setDrag({ kind: "pan", start: point(e), origin: cam });
     } else if (armed) {
       select();
