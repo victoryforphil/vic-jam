@@ -172,22 +172,18 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
       {mnemonicLabel(entry.label, mnemonic)}{!category.browse && entry === remembered(category) && <span aria-hidden="true">•</span>}
     </Button>
   ));
-  const footer = <p className="create-footer" aria-hidden="true" data-idle={active ? undefined : ""}>
-    <span>{active?.action}</span><span>↵</span>
-  </p>;
 
   if (drilled && current) return (
     <div ref={root} className="create-section" role="group" aria-label={current.label} onKeyDown={event => back(event, current)}>
       <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<ChevronLeft />}
         aria-label={`Back from ${current.label}`} onFocus={() => show()} onClick={() => leave(current)}>{current.label}</Button>
       {entries(current)}
-      {footer}
     </div>
   );
 
   return (
     <div ref={root} className="create-section" role="group" aria-label="Create">
-      <p className="create-title" aria-hidden="true">Create</p>
+      <p className="create-title" aria-hidden="true">Create<span>{active?.action}</span></p>
       {menuMnemonics(create.items).map(({ item, mnemonic }) => {
         const category = "entries" in item ? item : undefined;
         const entry = "entries" in item ? remembered(item) : item;
@@ -218,7 +214,6 @@ export function CreateMenu({ create, drilled, setDrilled, close, keyDown }: {
           </div>
         );
       })}
-      {footer}
       {current && (
         <div ref={flyout} className="surface context-menu create-flyout" role="menu" aria-label={current.label}
           onPointerEnter={cancel} onKeyDown={event => { if (!back(event, current)) keyDown(event); }}>

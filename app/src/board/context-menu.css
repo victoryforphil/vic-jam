@@ -42,21 +42,21 @@
 .create-arrow { display: grid; place-items: center; width: 30px; border: 0; border-radius: 4px; background: none; color: var(--iu-text-2); cursor: pointer }
 @media (pointer: coarse) { .create-arrow { min-width: 44px; min-height: 44px } }
 .create-label u { text-underline-offset: .18em }
-.create-title, .create-footer { margin: 0; padding: 3px 9px; font: 11px var(--iu-font-data); color: var(--iu-text-2) }
-.create-footer {
+/* The header names what a click on the active row does. Its text never sets the menu width. */
+.create-title {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   contain: inline-size;
-  margin-top: 2px;
-  border-top: 1px solid var(--iu-line-hairline);
-  padding-top: 6px;
+  margin: 0;
+  padding: 3px 9px;
+  font: 11px var(--iu-font-data);
+  color: var(--iu-text-2);
 }
-.create-footer span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.create-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--iu-text-1) }
 .create-ghost { position: absolute; z-index: 5; pointer-events: none; opacity: .5 }
 .create-ghost svg { width: 100%; height: 100%; overflow: visible; stroke: currentColor; stroke-width: 2; stroke-dasharray: 5 4 }
 .create-ghost.section-ghost { border: 2px dashed currentColor; border-radius: 8px }
 /* Library art is filled by default. Menu icons and ghosts are outlines. */
 .create-section .iu-button svg, .create-ghost svg { fill: none; stroke: currentColor }
 .create-section .iu-button svg { stroke-width: 1.75 }
-.create-footer[data-idle] { visibility: hidden }
