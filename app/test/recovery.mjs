@@ -83,6 +83,24 @@ test("left by a closed tab load and sync in the next visit", async t => {
   assert.deepEqual(await journals(next.page), []);
 });
 
+test("include text that was still being typed when the tab closed", async t => {
+  const { open, saved } = await setup(t);
+  const tab = await open(), other = await open();
+  await other.status("Saved to cloud");
+  await tab.page.getByRole("button", { name: "Add a box" }).click();
+  await tab.page.getByLabel("Edit label").waitFor();
+  await assertEventually(async () => (await saved()).nodes.length === 1);
+  await tab.page.keyboard.type("Half typed");
+  await tab.status("Editing…");
+  await other.status("Unsynced edits in another tab");
+  await tab.page.close();
+  const next = await open();
+  await next.page.locator(".shape").getByText("Half typed").waitFor();
+  await next.status("Saved to cloud");
+  assert.equal((await saved()).nodes[0].label, "Half typed");
+  await other.status("Saved to cloud");
+});
+
 test("stay with the account that made them", async t => {
   const { context, open, saved, leaveOffline, journals } = await setup(t);
   await leaveOffline(await open(), "Edited offline");

@@ -133,3 +133,23 @@ test("a conflict in a duplicated tab doesn't stop the first tab, and a taken jou
   one.stop();
   two.stop();
 });
+
+test("unfinished text is journaled for the next visit, and typing in a set-aside draft makes it current again", async () => {
+  const { store, claims } = profile();
+  const first = await claims.open(store, id), outbox = store.journal(first.key);
+  const service = { save: async () => { throw new BoardServiceError(409, "changed"); } };
+  const sync = cloudSync({ board: base, service: service as never, online: () => true, loadImage: async () => new Blob(),
+    persist: entry => outbox.write(entry && { ...entry, account }) });
+  sync.start();
+  sync.keep(edit("Half typed", 1));
+  assert.deepEqual(store.pendingDrafts(id, account), [first.key]);
+  sync.stage(edit("Mine", 1));
+  await sync.retry();
+  assert.equal(sync.snapshot().status, "Conflict");
+  sync.setAside();
+  assert.deepEqual(store.pendingDrafts(id, account), []);
+  sync.keep(edit("Mine, half typed", 2));
+  assert.deepEqual(store.pendingDrafts(id, account), [first.key]);
+  assert.equal(store.recoveries()[0].board.title, "Mine, half typed");
+  sync.stop();
+});

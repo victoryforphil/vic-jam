@@ -44,6 +44,8 @@ export function cloudSync(options: {
   let deleted = false;
   // Another session's newer save, read but not on screen yet.
   let incoming: Board | undefined;
+  // The board with text from an open edit. Only the journal gets it, so a reload or a crash keeps the text.
+  let held: Board | undefined;
   let reading = false;
   let busy = () => false;
   let commented = (_version: number) => {};
@@ -55,7 +57,7 @@ export function cloudSync(options: {
 
   function store() {
     try {
-      persist(pending);
+      persist(held ? { ...pending, baseRevision, board: held } : pending);
       return true;
     } catch (error) {
       show("Sync error", error instanceof JournalTaken
@@ -82,7 +84,7 @@ export function cloudSync(options: {
     saving = false;
     showDeleted(store());
   }
-  const showDeleted = (stored = true) => show("Deleted", deletedMessage(!!pending), !stored);
+  const showDeleted = (stored = true) => show("Deleted", deletedMessage(!!(pending || held)), !stored);
 
   function conflict() {
     pending!.conflict = true;
@@ -223,7 +225,7 @@ export function cloudSync(options: {
 
   function stage(board: Board) {
     // An edit made over a waiting version is based on the old one. The save finds that out and keeps both.
-    incoming = undefined;
+    incoming = held = undefined;
     state = { ...state, board, waiting: undefined };
     pending = { ...pending, baseRevision, board, setAside: undefined };
     const stored = store();
@@ -253,6 +255,14 @@ export function cloudSync(options: {
 
   return {
     start, stop, stage, retry: sync,
+    /** Journals an unfinished edit without showing or sending it. Undefined goes back to the board as it stands. */
+    keep(board?: Board) {
+      held = board;
+      // New typing in a draft that was set aside makes it current again, as a finished edit does.
+      if (board && pending?.setAside) pending = { ...pending, setAside: undefined };
+      const stored = store();
+      if (deleted) showDeleted(stored);
+    },
     /** This profile just deleted the board, so there is no need to wait for the next save to find out. */
     markDeleted: gone,
     discard() { stop(); persist(undefined); },

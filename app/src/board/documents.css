@@ -1,5 +1,5 @@
 /* The rail, header, tabs and controls come from settings.css. This file adds the drawings. */
-.my-documents { --docs-rail: 216px; width: min(1120px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 48px)) }
+.my-documents { --docs-rail: 240px; width: min(1120px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 48px)) }
 .my-documents:is([open], .docs-page) {
   display: grid;
   grid: "title head" 60px "tabs pane" minmax(0, 1fr) "place pane" auto / var(--docs-rail) minmax(0, 1fr);
@@ -16,8 +16,10 @@
 .my-documents > .settings-pane { padding-top: 6px }
 
 .my-documents .settings-tabs .iu-button-label { display: flex; flex: 1; align-items: center; gap: 8px; text-align: left }
-.docs-count { margin-left: auto; font: 12px var(--iu-font-data) }
-.docs-unsynced { display: inline-flex; margin-left: auto; color: var(--iu-state-caution) }
+/* The name wraps before the count loses a digit. */
+.my-documents .settings-tabs .iu-button-label > span:first-child { min-width: 0; white-space: normal }
+.docs-count { flex: none; margin-left: auto; font: 12px var(--iu-font-data) }
+.docs-unsynced { display: inline-flex; flex: none; margin-left: auto; color: var(--iu-state-caution) }
 .docs-unsynced + .docs-count { margin-left: 0 }
 [aria-selected=true] .docs-unsynced { color: inherit }
 .docs-unsynced svg { width: 15px; height: 15px }

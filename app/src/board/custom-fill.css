@@ -22,5 +22,3 @@
 
 .custom-fill > .iu-toolbar-popover { width: min(248px, calc(100vw - 24px)); padding: 6px; overflow: auto;
   border-color: var(--jam-divider); border-radius: 12px; box-shadow: 0 12px 44px #0003; overscroll-behavior: contain }
-/* The Instrument input frame already supplies a single focus ring. */
-.jam .custom-fill .iu-input-control:focus-visible { outline: none }
