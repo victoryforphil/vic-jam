@@ -98,7 +98,26 @@ An optional `appearance` record contains only authored overrides. Older files ke
 
 ## Standalone text
 
-A `text` node uses `label` and the existing canvas typography and rich runs, not Markdown or HTML. It needs a nonblank label of at most 16,384 UTF-16 code units and positive geometry. `width` controls wrapping and `height` stores the measured layout. New placements without committed text are never saved. Text has no background or frame by default and uses `appearance` for paint rather than the legacy `fill` field. Eligible cross-board clipboard copies retain the text, geometry and safe formatting; the existing policy removes link destinations and omits standalone text boxes containing raw references or access codes.
+A `text` node uses `label`, the existing canvas typography and rich runs, and optional line `blocks`. It never stores or interprets HTML. It needs a nonblank label of at most 16,384 UTF-16 code units and positive geometry. `width` controls wrapping and `height` stores the measured layout. New placements without committed text are never saved. Text has no background or frame by default and uses `appearance` for paint rather than the legacy `fill` field. Eligible cross-board clipboard copies retain the text, geometry, structure and safe formatting; the existing policy removes link destinations and omits standalone text boxes containing raw references or access codes.
+
+### Text structure
+
+The editor is a rich editor with Markdown typing shortcuts, not a Markdown document. `label` stays the exact visible text, one line per `\n`, with no `#`, `-` or `>` markers in it, so agents, the CLI, MCP and the graph read ordinary text. A line is a paragraph unless the optional `blocks` array names it:
+
+```json
+{ "label": "Plan\nfirst\nnested", "blocks": [
+  { "line": 0, "type": "heading", "level": 1 },
+  { "line": 1, "type": "bullet", "level": 0 },
+  { "line": 2, "type": "bullet", "level": 1 } ] }
+```
+
+`type` is `heading` (`level` 1–3), `bullet` or `number` (`level` is the nesting depth, 0–3, and numbers are counted on display) or `quote` (no `level`). Entries have unique, increasing `line` values that exist in the label, and each text box takes at most 1,000 lines. Inline emphasis stays in `runs` (bold, italic, strikethrough, code and safe links). A heading scales default and explicit run sizes by 1.6, 1.3 and 1.12. Only standalone `text` nodes may have `blocks`; boxes, cards, connector labels and section titles stay compact and take inline formatting and the typeface only. Malformed records reject the whole file or edit batch.
+
+A plain `label` edit replaces text and clears `runs` and `blocks` together. To keep structure while changing text, send `updateNode` with `label`, `runs` and `blocks` in one patch. Old boards and boxes without `blocks` render exactly as before. Older strict readers reject a file containing `blocks`, as they do other new fields; keep the original file when moving between generations. Graph v1 nodes carry `blocks` for text boxes so an agent sees the same structure.
+
+Typing `# `, `## `, `### `, `- `, `* `, `1. ` or `> ` at the start of a line converts it. `Tab` and `Shift+Tab` nest list items and `Enter` continues a list; an empty item ends it. Typing the closing mark of `**bold**`, `*italic*`, `_italic_`, `~~strike~~`, `` `code` `` or `[text](https://url)` formats the text, and undo restores the characters. Pasted Markdown with the same syntax converts; **Ctrl/⌘+Shift+V** pastes it literally. A backslash keeps a marker literal. Copying a selection inside the box writes Markdown when it has structure or formatting, and plain text otherwise. Copying whole text boxes on the canvas keeps the opaque editable canvas payload as `text/plain` and adds the words as `text/markdown`. Raw HTML, images, tables, fenced code and reference links are not interpreted. They stay as literal text.
+
+Shading uses `appearance`: `background` `solid` with `backgroundColor` and a low `backgroundAlpha` is the subtle shade, `hatch` is available, and `none` removes it while keeping the authored color. The **Shade** button applies a slate tint at 18 % that reads on both papers. The tint is authored, never rewritten when the theme changes.
 
 Both additions keep `formatVersion: 1`. Strict older clients reject documents with an `appearance` field or a `text` node instead of silently dropping the content. Use a current app and Worker to read and edit those documents. Existing files without the new fields still open unchanged.
 
@@ -131,7 +150,7 @@ Sag comes from the two end positions alone. See `hang` in [yarn.ts](../../app/sr
 
 ### Canvas typography
 
-Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) and `Scribbled` (Caveat). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. Other renderers should map these names explicitly and keep the stored values unchanged. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
+Node and edge labels accept optional `typeface` and `fontSize` values. Families are `Simple` (IBM Plex Sans), `Bookish` (IBM Plex Serif), `Technical` (IBM Plex Mono) `Scribbled` (Caveat) and `Handwritten` (Patrick Hand). The app bundles Latin fonts under the SIL Open Font License. Unsupported glyphs use system fallback. The font menu includes license text. `Handwritten` is a new additive value for the larger glyphs and clearer digits and `Il1` of Patrick Hand; `Scribbled` keeps its name and metrics, so existing boards render exactly as before. Older strict readers (an older app, Worker, CLI or MCP) reject the unknown `Handwritten` value, like other new fields, and the board needs a current app and Worker. Other renderers should map these names explicitly and keep the stored values unchanged. Patrick Hand has a regular weight only, so bold is synthesized by the renderer. SVG and PNG exports name the family without embedding it, as for the other faces, so a machine without Patrick Hand shows the system cursive face; lines, structure and shading are drawn the same. Use whole pixels from 8 through 256. Absent fields retain the original appearance, 16 px on shapes and 14 px on connectors. Older strict readers reject new optional fields. Keep the original file when moving between generations.
 
 Larger labels can grow a shape around its center in the same edit. Endpoints remain attached. The editor leaves neighbor placement alone, so inspect spacing when using display sizes. Section titles support the same runs but wrap within the frame instead of resizing it or moving its contents.
 

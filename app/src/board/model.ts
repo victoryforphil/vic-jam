@@ -7,6 +7,7 @@ import { previewText, storedImage, website, type LinkPreview } from "./links.ts"
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
 import { libraryAsset, shapeId } from "./shapes.ts";
 import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
+import { readBlocks, type TextBlock } from "./text-blocks.ts";
 import { backgrounds, canStyle, frames, hexColor, maxFrameWidth, type ShapeAppearance } from "./shape-appearance.ts";
 
 const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] as const;
@@ -21,7 +22,7 @@ export type LabelMark = typeof labelMarks[number];
 
 export type Side = typeof sides[number];
 
-export const typefaces = ["Simple", "Bookish", "Technical", "Scribbled"] as const;
+export const typefaces = ["Simple", "Bookish", "Technical", "Scribbled", "Handwritten"] as const;
 export interface Typography {
   typeface?: typeof typefaces[number];
   fontSize?: number;
@@ -67,6 +68,8 @@ export interface BoardNode extends Label {
   header?: true;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
+  /** Standalone text only: headings, lists and quotes for lines of `label`. A line without an entry is a paragraph. */
+  blocks?: TextBlock[];
   /** Pen geometry in fractions of the box. */
   path?: VectorPath;
   stroke?: string;
@@ -270,7 +273,7 @@ function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], pa
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", "blocks", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -329,6 +332,11 @@ function readNode(value: unknown, index: number): BoardNode {
   if (node.type === "text" && (!node.label.trim() || node.label.length > maxTextLength ||
       /[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]/u.test(node.label))) {
     throw new Error(`${path} needs text of at most ${maxTextLength} characters`);
+  }
+  if (raw.blocks !== undefined) {
+    if (node.type !== "text") throw new Error(`${path}.blocks only structure standalone text`);
+    const blocks = readBlocks(raw.blocks, node.label, path + ".blocks");
+    if (blocks) node.blocks = blocks;
   }
   if (raw.fill !== undefined) {
     if (node.type === "text") throw new Error(`${path} sets text background through appearance`);
@@ -603,7 +611,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
         break;
       }
       case "label":
-        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined });
+        // Plain text replaces the structure too, as it replaces runs. Update label and blocks together to keep it.
+        if (nodes.has(edit.id)) nodes.set(edit.id, { ...required(nodes, edit.id), label: edit.label, runs: undefined, blocks: undefined });
         else edges.set(edit.id, { ...required(edges, edit.id), label: edit.label, runs: undefined });
         break;
       case "updateNode":

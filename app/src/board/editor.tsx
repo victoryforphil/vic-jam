@@ -39,6 +39,7 @@ import {
   Redo2,
   Scan,
   Search,
+  PaintBucket,
   SendToBack,
   SquareSquare,
   Trash2,
@@ -68,7 +69,8 @@ import {
 } from "./geometry";
 import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label, labelMarks } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
-import { RichLabel } from "./rich-label";
+import { BlockLabel, RichLabel } from "./rich-label";
+import { toMarkdown } from "./text-blocks";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
@@ -117,7 +119,7 @@ import { appearanceOptions, chooseAppearance, useAppearance } from "./appearance
 import { readableInk } from "./theme";
 import { AppearanceTools } from "./appearance-tools";
 import { ShapeVisual } from "./shape-visual";
-import { appearanceEdits, appearanceFor, appearanceInk, canStyle, previewAppearance, type AppearanceKey, type ShapeAppearance } from "./shape-appearance";
+import { appearanceEdits, appearanceFor, appearanceInk, canStyle, previewAppearance, shadeChanges, type AppearanceKey, type ShapeAppearance } from "./shape-appearance";
 import { creationYarn, styledShape } from "./creation-style";
 import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
@@ -402,7 +404,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (!formatTarget) return;
     const runs = labelRuns(formatTarget);
     const next = packLabel(runs.map(formatter(runs, change)));
-    if (active?.type === "text") finishText(active, next);
+    // Whole-box formatting changes styles, never the structure of the lines.
+    if (active?.type === "text") finishText(active, { ...next, blocks: active.blocks });
     else applyLabel(formatTarget, next);
   }
 
@@ -518,7 +521,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     reveal(node);
   }
 
-  function finishText(node: BoardNode, label: Label | undefined) {
+  function finishText(node: BoardNode, label: (Label & { blocks?: BoardNode["blocks"] }) | undefined) {
     const draft = textDraft?.id === node.id;
     const current = doc.current;
     const item = draft ? node : current.nodes.find(item => item.id === node.id && item.type === "text");
@@ -580,13 +583,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   function label(item: BoardNode | BoardEdge) {
-    if (editing !== item.id) return item.runs ? <RichLabel runs={item.runs} /> : item.label;
+    if (editing !== item.id) {
+      if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={item.runs} blocks={item.blocks} />;
+      return item.runs ? <RichLabel runs={item.runs} /> : item.label;
+    }
     return (
       <LabelEditor
         key={item.id}
         value={item}
         defaultSize={labelSize(item)}
         multiline={"type" in item && item.type === "text"}
+        onRefuse={() => doc.setError("That edit would make this text box too long. It wasn’t applied.")}
         onFinish={(patch, reason) => {
           if ("type" in item && item.type === "text") {
             if (!finishText(item, patch)) return false;
@@ -1387,6 +1394,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (event.defaultPrevented || !data || drag || !canvasShortcuts(event.target)) return;
       copyCanvas(text => {
         data.setData("text/plain", text);
+        // Copied text boxes also offer their words as Markdown to anything that asks for it.
+        const boxes = doc.current.nodes.filter(node => selection.has(node.id));
+        if (boxes.length && boxes.every(node => node.type === "text")) {
+          data.setData("text/markdown", boxes.map(toMarkdown).join("\n\n"));
+        }
         event.preventDefault();
       });
     }
@@ -2428,6 +2440,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               apply={applyNodeColor} />
             </>}
             {selectionAppearance}
+            {active.type === "text" && committedNode && <Button variant="ghost" iconOnly icon={<PaintBucket />}
+              pressed={appearanceFor(committedNode).background !== "none"}
+              title={appearanceFor(committedNode).background !== "none" ? "Remove shading" : "Shade text box"}
+              aria-label="Shade" onClick={event => {
+                applyAppearance(shadeChanges(committedNode));
+                if (event.detail) canvas.current?.focus({ preventScroll: true });
+              }} />}
             {active.type === "text" && <Button variant="ghost" iconOnly icon={<Pencil />} title="Edit text (Enter)"
               aria-label="Edit text" onClick={() => edit(active.id)} />}
             <span className="change-shape">{active.path ? (
