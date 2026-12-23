@@ -1,5 +1,6 @@
 import {
-  BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Check, Copy, PanelTop, Table2, Trash2,
+  BetweenHorizontalEnd, BetweenHorizontalStart, BetweenVerticalEnd, BetweenVerticalStart, Check, ChevronsDownUp, ChevronsUpDown, Copy,
+  PanelTop, Sheet, Trash2,
 } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
@@ -7,9 +8,11 @@ import { Button } from "../components/instrument/button";
 import type { BoardNode } from "./model";
 import {
   cellName, columnName, formatTsv, maxCellLength, parseTsv, rangeOf, selectionText, spansCells, tableMetrics,
-  type Cell, type Selection, type TableAction,
+  type Cell, type Selection, type TableAction, type TableAlign,
 } from "./table";
+import { fitTable, isBand } from "./table-layout";
 import { tableKey, tableSelection, useTableSelection } from "./table-view";
+import { ShowControls } from "./panel-float";
 import "./table-panel.css";
 
 const { column: columnWidth, row: rowHeight, gutter, heading } = tableMetrics;
@@ -32,6 +35,10 @@ type Props = {
   onHistory: (redo: boolean) => void;
   onSave: () => void;
   onError: (message: string) => void;
+  /** Bring back the editing controls of a clean panel. */
+  onClean: () => void;
+  /** Fold the Sheet to its title bar, or restore it. */
+  onCollapse: () => void;
 };
 
 const shown = (text: string) => {
@@ -43,16 +50,18 @@ type RowProps = {
   id: string; row: number; cells: string[]; header: boolean;
   /** The selected columns of this row, or -1. */
   left: number; right: number; activeColumn: number;
+  /** Row numbers show in the Sheet. A clean Sheet leaves them out. */
+  gutter: boolean;
 };
 
 // Rows that selection doesn't touch keep their props, so moving the caret redraws only a row or two.
-const Row = memo(function Row({ id, row, cells, header, left, right, activeColumn }: RowProps) {
+const Row = memo(function Row({ id, row, cells, header, left, right, activeColumn, gutter: numbered }: RowProps) {
   const head = header && row === 0;
   const inRow = left >= 0;
-  return <tr aria-rowindex={row + 2}>
-    <th scope="row" role="rowheader" className="table-gutter" data-gutter={row} data-head={head || undefined} data-in-range={inRow || undefined}>{row + 1}</th>
+  return <tr aria-rowindex={row + (numbered ? 2 : 1)}>
+    {numbered && <th scope="row" role="rowheader" className="table-gutter" data-gutter={row} data-head={head || undefined} data-in-range={inRow || undefined}>{row + 1}</th>}
     {cells.map((text, column) => <td key={column} id={`${id}-${row}-${column}`} data-cell="" data-row={row} data-column={column}
-      role={head ? "columnheader" : "gridcell"} aria-colindex={column + 2} aria-selected={column >= left && column <= right}
+      role={head ? "columnheader" : "gridcell"} aria-colindex={column + (numbered ? 2 : 1)} aria-selected={column >= left && column <= right}
       data-header={head || undefined} data-selected={column >= left && column <= right ? "" : undefined}
       data-active={column === activeColumn ? "" : undefined}>
       <div className="table-text">{shown(text)}</div>
@@ -60,11 +69,38 @@ const Row = memo(function Row({ id, row, cells, header, left, right, activeColum
   </tr>;
 });
 
+type ViewRowProps = {
+  id: string; row: number; lines: string[][]; header: boolean; height: number;
+  left: number; right: number; activeColumn: number; align?: TableAlign[]; band: boolean;
+};
+
+// The Table view's row. Its text arrives already broken into lines, exactly as the exports draw it.
+const ViewRow = memo(function ViewRow({ id, row, lines, header, height, left, right, activeColumn, align, band }: ViewRowProps) {
+  const head = header && row === 0;
+  return <tr aria-rowindex={row + 1} data-band={band || undefined} style={{ height }}>
+    {lines.map((text, column) => <td key={column} id={`${id}-${row}-${column}`} data-cell="" data-row={row} data-column={column}
+      role={head ? "columnheader" : "gridcell"} aria-colindex={column + 1} aria-selected={column >= left && column <= right}
+      data-header={head || undefined} data-selected={column >= left && column <= right ? "" : undefined}
+      data-active={column === activeColumn ? "" : undefined} style={{ height, textAlign: align?.[column] }}>
+      <div className="table-text">{text.join("\n")}</div>
+    </td>)}
+  </tr>;
+});
+
 export function TablePanel({
   node, boardId, selected, active, readOnly, onActivate, onLeave, onFlush, onDraft, onDiscard, onAction, onHistory, onSave, onError,
+  onClean, onCollapse,
 }: Props) {
   const cells = node.cells!;
   const header = !!node.header;
+  const tableView = node.view === "table", clean = !!node.clean, collapsed = node.collapsed !== undefined;
+  // The Table view's size is the layout of its text. The Sheet is a fixed grid of 128 by 32.
+  const layout = tableView ? fitTable({ cells, header, width: node.width, tableStyle: node.tableStyle }) : undefined;
+  const numbered = !tableView && !clean;
+  const gut = numbered ? gutter : 0, top = numbered ? heading : 0;
+  const boxOf = (row: number, column: number) => layout
+    ? { left: layout.lefts[column], top: layout.tops[row], width: layout.columns[column], height: layout.rows[row] }
+    : { left: gut + column * columnWidth, top: top + row * rowHeight, width: columnWidth, height: rowHeight };
   const key = tableKey(boardId, node.id);
   const selection = useTableSelection(key, cells);
   const range = rangeOf(selection);
@@ -79,7 +115,7 @@ export function TablePanel({
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
   const drag = useRef<"cell" | "column" | "row" | undefined>(undefined);
-  const name = node.label || "Table";
+  const name = node.label || (tableView ? "Table" : "Sheet");
 
   const move = (next: Selection) => tableSelection.set(key, next);
   const setEdit = (value: typeof editing) => { editor.current = value; setEditing(value); };
@@ -98,7 +134,7 @@ export function TablePanel({
 
   // Entering the table puts the keyboard on its cells, ready to type.
   useEffect(() => {
-    if (active && !root.current!.contains(document.activeElement)) grid.current!.focus({ preventScroll: true });
+    if (active && !root.current!.contains(document.activeElement)) grid.current?.focus({ preventScroll: true });
   }, [active]);
 
   // Keep the active cell in view by scrolling only the table, never the board around it.
@@ -106,21 +142,23 @@ export function TablePanel({
     const box = scroller.current;
     if (!box) return;
     const { row, column } = selection.focus;
-    const left = gutter + column * columnWidth, top = heading + row * rowHeight;
-    const pinned = heading + (header ? rowHeight : 0);
-    if (left < box.scrollLeft + gutter) box.scrollLeft = left - gutter;
-    else if (left + columnWidth > box.scrollLeft + box.clientWidth) box.scrollLeft = left + columnWidth - box.clientWidth;
-    if (header && row === 0) return;
-    if (top < box.scrollTop + pinned) box.scrollTop = top - pinned;
-    else if (top + rowHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + rowHeight - box.clientHeight;
-  }, [selection.focus.row, selection.focus.column, header]);
+    const at = boxOf(row, column);
+    // Only the Sheet pins its header under the column letters.
+    const pinned = top + (header && numbered ? rowHeight : 0);
+    if (at.left < box.scrollLeft + gut) box.scrollLeft = at.left - gut;
+    else if (at.left + at.width > box.scrollLeft + box.clientWidth) box.scrollLeft = at.left + at.width - box.clientWidth;
+    if (header && row === 0 && numbered) return;
+    if (at.top < box.scrollTop + pinned) box.scrollTop = at.top - pinned;
+    else if (at.top + at.height > box.scrollTop + box.clientHeight) box.scrollTop = at.top + at.height - box.clientHeight;
+  }, [selection.focus.row, selection.focus.column, header, tableView, clean]);
 
   // The cell editor grows with its text.
   useLayoutEffect(() => {
     const area = field.current;
     if (!area) return;
     area.style.height = "0";
-    area.style.height = `${Math.min(Math.max(area.scrollHeight, rowHeight), rowHeight * 6)}px`;
+    const least = editing ? boxOf(editing.row, editing.column).height : rowHeight;
+    area.style.height = `${Math.min(Math.max(area.scrollHeight, least), Math.max(least, rowHeight * 6))}px`;
   }, [editing?.draft, editing?.row, editing?.column]);
 
   // A table that lost the keyboard while a cell was open keeps what was typed.
@@ -137,7 +175,7 @@ export function TablePanel({
       setEdit({ ...cell, draft });
       move({ anchor: cell, focus: cell });
     });
-    if (header && cell.row === 0 && scroller.current) scroller.current.scrollTop = 0;
+    if (header && numbered && cell.row === 0 && scroller.current) scroller.current.scrollTop = 0;
     const area = field.current;
     if (area) {
       area.focus({ preventScroll: true });
@@ -180,6 +218,8 @@ export function TablePanel({
   }
 
   function run(action: TableAction) {
+    // Rows and columns can move under an open cell, so its text is saved first.
+    if (!finishEdit(true)) return;
     onAction(action);
   }
 
@@ -265,7 +305,7 @@ export function TablePanel({
       move({ anchor: event.shiftKey ? anchor : to, focus: to });
     } else if (key === "PageUp" || key === "PageDown") {
       event.preventDefault();
-      const page = Math.max(1, Math.floor(((scroller.current?.clientHeight ?? 200) - heading) / rowHeight) - 1);
+      const page = Math.max(1, Math.floor(((scroller.current?.clientHeight ?? 200) - top) / rowHeight) - 1);
       const to = { row: Math.max(0, Math.min(rows - 1, focus.row + (key === "PageUp" ? -page : page))), column: focus.column };
       move({ anchor: event.shiftKey ? anchor : to, focus: to });
     } else if (key === " " && (event.ctrlKey || event.shiftKey)) {
@@ -391,7 +431,7 @@ export function TablePanel({
   }
 
   function copyAll() {
-    copyRange(formatTsv(cells), `Copied ${rows} × ${columns} table`);
+    copyRange(formatTsv(cells), `Copied ${rows} × ${columns} cells`);
   }
 
   // A press on a header control must neither move the panel nor take the caret from the cells.
@@ -403,11 +443,49 @@ export function TablePanel({
     run(action);
     if (event.detail) { focusGrid(); if (!active) onActivate(); }
   };
-  const total = columns * columnWidth + gutter;
+  const total = columns * columnWidth + gut;
   const activeId = `${uid}-${selection.focus.row}-${selection.focus.column}`;
   const rowRange = (r: number) => r >= range.top && r <= range.bottom;
+  const keyboardOnly = (event: React.MouseEvent) => event.detail === 0;
+  const look = node.tableStyle?.look ?? "grid", compact = node.tableStyle?.density === "compact";
 
-  return <div ref={root} className="table-panel" data-editing={active || undefined} tabIndex={-1}
+  const rowTools = !readOnly && <>
+    <div className="table-group" role="group" aria-label="Row">
+      <span className="table-group-label" aria-hidden="true">Row</span>
+      <Button variant="ghost" iconOnly icon={<BetweenHorizontalStart />} title="Insert row above (Alt+Shift+↑)" aria-label="Insert row above"
+        {...control} onClick={act({ type: "insertRow", where: "above" })} />
+      <Button variant="ghost" iconOnly icon={<BetweenHorizontalEnd />} title="Insert row below (Alt+Shift+↓)" aria-label="Insert row below"
+        {...control} onClick={act({ type: "insertRow", where: "below" })} />
+      <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete row (Alt+Shift+Backspace)" aria-label="Delete row"
+        {...control} onClick={act({ type: "deleteRows" })} />
+    </div>
+    <div className="table-group" role="group" aria-label="Column">
+      <span className="table-group-label" aria-hidden="true">Col</span>
+      <Button variant="ghost" iconOnly icon={<BetweenVerticalStart />} title="Insert column left (Alt+Shift+←)" aria-label="Insert column left"
+        {...control} onClick={act({ type: "insertColumn", where: "left" })} />
+      <Button variant="ghost" iconOnly icon={<BetweenVerticalEnd />} title="Insert column right (Alt+Shift+→)" aria-label="Insert column right"
+        {...control} onClick={act({ type: "insertColumn", where: "right" })} />
+      <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete column (Ctrl+Alt+Shift+Backspace)" aria-label="Delete column"
+        {...control} onClick={act({ type: "deleteColumns" })} />
+    </div>
+    <Button variant="ghost" iconOnly icon={<PanelTop />} pressed={header} title="Header row" aria-label="Header row"
+      {...control} onClick={act({ type: "header", on: !header })} />
+  </>;
+  const copyButton = <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy as spreadsheet text"
+    aria-label={copied ? "Sheet copied" : "Copy sheet"} {...control} onClick={event => { copyAll(); if (event.detail) focusGrid(); }} />;
+
+  const rowList = layout
+    ? cells.map((_, r) => <ViewRow key={r} id={uid} row={r} lines={layout.lines[r]} header={header} height={layout.rows[r]}
+      left={rowRange(r) ? range.left : -1} right={rowRange(r) ? range.right : -1}
+      activeColumn={r === selection.focus.row ? selection.focus.column : -1} align={node.tableStyle?.align}
+      band={isBand(r, header)} />)
+    : cells.map((line, r) => <Row key={r} id={uid} row={r} cells={line} header={header} gutter={numbered}
+      left={rowRange(r) ? range.left : -1} right={rowRange(r) ? range.right : -1}
+      activeColumn={r === selection.focus.row ? selection.focus.column : -1} />);
+  const editorBox = editing && boxOf(editing.row, editing.column);
+
+  return <div ref={root} className="table-panel" data-view={tableView ? "table" : "sheet"} data-clean={clean || undefined}
+    data-collapsed={collapsed || undefined} data-selected={selected || undefined} data-editing={active || undefined} tabIndex={-1}
     onKeyDown={onKeyDown} onCopy={event => copyEvent(event, false)} onCut={event => copyEvent(event, true)} onPaste={pasteEvent}
     onBlur={event => {
       const panel = event.currentTarget;
@@ -417,64 +495,55 @@ export function TablePanel({
       // Switching windows blurs without moving focus. Stay in the table for the way back.
       setTimeout(() => { if (!panel.contains(document.activeElement)) onLeave(false); });
     }}>
-    <div className="table-head">
-      <Table2 aria-hidden="true" />
-      <span className="table-title">{name}</span>
-      {!readOnly && <>
-        <div className="table-group" role="group" aria-label="Row">
-          <span className="table-group-label" aria-hidden="true">Row</span>
-          <Button variant="ghost" iconOnly icon={<BetweenHorizontalStart />} title="Insert row above (Alt+Shift+↑)" aria-label="Insert row above"
-            {...control} onClick={act({ type: "insertRow", where: "above" })} />
-          <Button variant="ghost" iconOnly icon={<BetweenHorizontalEnd />} title="Insert row below (Alt+Shift+↓)" aria-label="Insert row below"
-            {...control} onClick={act({ type: "insertRow", where: "below" })} />
-          <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete row (Alt+Shift+Backspace)" aria-label="Delete row"
-            {...control} onClick={act({ type: "deleteRows" })} />
+    <div className="table-card" data-look={tableView ? look : undefined} data-density={tableView && compact ? "compact" : undefined}
+      style={layout ? { "--pad-x": `${layout.padX}px`, "--pad-y": `${layout.padY}px` } as React.CSSProperties : undefined}>
+      {numbered || collapsed ? <div className="table-head">
+        <Sheet aria-hidden="true" />
+        <span className="table-title">{name}</span>
+        {!collapsed && rowTools}
+        {!collapsed && copyButton}
+        {!readOnly && <Button variant="ghost" iconOnly icon={collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+          title={collapsed ? "Expand" : "Collapse to title bar"} aria-label={collapsed ? "Expand" : "Collapse"} aria-expanded={!collapsed}
+          {...control} onClick={event => { onCollapse(); if (!keyboardOnly(event)) onLeave(true); }} />}
+      </div> : null}
+      {!collapsed && <>
+        <div ref={scroller} className="table-scroll" data-table-scroll={active ? "editing" : selected ? "selected" : undefined}>
+          <div className="table-sheet" style={{ width: layout ? layout.width - 2 : total, height: layout ? layout.height - 2 : top + rows * rowHeight }}
+            onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
+            <table ref={grid} role="grid" tabIndex={0} aria-label={`${name}. ${rows} rows, ${columns} columns. ${readOnly ? "Read only." : "Enter edits, Escape leaves."}`}
+              aria-rowcount={rows + (numbered ? 1 : 0)} aria-colcount={columns + (numbered ? 1 : 0)} aria-activedescendant={activeId} aria-multiselectable="true"
+              aria-readonly={readOnly || undefined} data-header={header || undefined}
+              onFocus={() => {
+                // The keyboard is back on the cells, so an open cell is done.
+                if (editor.current) finishEdit(true);
+                if (!active) onActivate();
+              }}
+              style={{ width: layout ? layout.width - 2 : total, ["--sheet-head" as string]: `${top}px` }}>
+              <colgroup>{numbered && <col style={{ width: gutter }} />}{cells[0].map((_, c) =>
+                <col key={c} style={{ width: layout ? layout.columns[c] : columnWidth }} />)}</colgroup>
+              {numbered && <thead><tr aria-rowindex={1}>
+                <th className="table-corner" data-heading="all" aria-label="Select all cells" />
+                {cells[0].map((_, c) => <th key={c} scope="col" className="table-heading" data-heading={c} aria-colindex={c + 2}
+                  data-in-range={c >= range.left && c <= range.right || undefined}>{columnName(c)}</th>)}
+              </tr></thead>}
+              <tbody>{rowList}</tbody>
+            </table>
+            {editing && editorBox && <textarea ref={field} className="table-editor" aria-label={`Cell ${cellName(editing)}`} value={editing.draft} rows={1}
+              spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-invalid={editing.draft.length > maxCellLength || undefined}
+              data-header={header && editing.row === 0 || undefined}
+              style={{ left: editorBox.left, top: editorBox.top, width: editorBox.width, textAlign: node.tableStyle?.align?.[editing.column],
+                ...(layout && { padding: `${layout.padY - 2}px ${layout.padX - 2}px` }) }}
+              onChange={event => changeDraft(event.target.value)} />}
+          </div>
         </div>
-        <div className="table-group" role="group" aria-label="Column">
-          <span className="table-group-label" aria-hidden="true">Col</span>
-          <Button variant="ghost" iconOnly icon={<BetweenVerticalStart />} title="Insert column left (Alt+Shift+←)" aria-label="Insert column left"
-            {...control} onClick={act({ type: "insertColumn", where: "left" })} />
-          <Button variant="ghost" iconOnly icon={<BetweenVerticalEnd />} title="Insert column right (Alt+Shift+→)" aria-label="Insert column right"
-            {...control} onClick={act({ type: "insertColumn", where: "right" })} />
-          <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete column (Ctrl+Alt+Shift+Backspace)" aria-label="Delete column"
-            {...control} onClick={act({ type: "deleteColumns" })} />
-        </div>
-        <Button variant="ghost" iconOnly icon={<PanelTop />} pressed={header} title="Header row" aria-label="Header row"
-          {...control} onClick={act({ type: "header", on: !header })} />
+        {numbered ? <div className="table-foot">
+          <span className="table-ref" aria-hidden="true">{cellName(selection.focus)}</span>
+          <span className="table-size" aria-hidden="true">{rows} × {columns}</span>
+          <span className="table-hint" role="status">{notice || (readOnly ? "View only" : editing ? <><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</>
+            : active ? <><kbd>Enter</kbd> edit · <kbd>Esc</kbd> leave</> : <><kbd>Enter</kbd> to edit</>)}</span>
+        </div> : <span className="table-live" role="status">{notice}</span>}
       </>}
-      <Button variant="ghost" iconOnly icon={copied ? <Check /> : <Copy />} title="Copy table as spreadsheet text"
-        aria-label={copied ? "Table copied" : "Copy table"} {...control} onClick={event => { copyAll(); if (event.detail) focusGrid(); }} />
     </div>
-    <div ref={scroller} className="table-scroll" data-table-scroll={active ? "editing" : selected ? "selected" : undefined}>
-      <div className="table-sheet" style={{ width: total, height: heading + rows * rowHeight }}
-        onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
-        <table ref={grid} role="grid" tabIndex={0} aria-label={`${name}. ${rows} rows, ${columns} columns. ${readOnly ? "Read only." : "Enter edits, Escape leaves."}`}
-          aria-rowcount={rows + 1} aria-colcount={columns + 1} aria-activedescendant={activeId} aria-multiselectable="true"
-          aria-readonly={readOnly || undefined} data-header={header || undefined}
-          onFocus={() => { if (!active) onActivate(); }}
-          style={{ width: total }}>
-          <colgroup><col style={{ width: gutter }} />{cells[0].map((_, c) => <col key={c} style={{ width: columnWidth }} />)}</colgroup>
-          <thead><tr aria-rowindex={1}>
-            <th className="table-corner" data-heading="all" aria-label="Select all cells" />
-            {cells[0].map((_, c) => <th key={c} scope="col" className="table-heading" data-heading={c} aria-colindex={c + 2}
-              data-in-range={c >= range.left && c <= range.right || undefined}>{columnName(c)}</th>)}
-          </tr></thead>
-          <tbody>{cells.map((line, r) => <Row key={r} id={uid} row={r} cells={line} header={header}
-            left={rowRange(r) ? range.left : -1} right={rowRange(r) ? range.right : -1}
-            activeColumn={r === selection.focus.row ? selection.focus.column : -1} />)}</tbody>
-        </table>
-        {editing && <textarea ref={field} className="table-editor" aria-label={`Cell ${cellName(editing)}`} value={editing.draft} rows={1}
-          spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-invalid={editing.draft.length > maxCellLength || undefined}
-          data-header={header && editing.row === 0 || undefined}
-          style={{ left: gutter + editing.column * columnWidth, top: heading + editing.row * rowHeight, width: columnWidth }}
-          onChange={event => changeDraft(event.target.value)} />}
-      </div>
-    </div>
-    <div className="table-foot">
-      <span className="table-ref" aria-hidden="true">{cellName(selection.focus)}</span>
-      <span className="table-size" aria-hidden="true">{rows} × {columns}</span>
-      <span className="table-hint" role="status">{notice || (readOnly ? "View only" : editing ? <><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</>
-        : active ? <><kbd>Enter</kbd> edit · <kbd>Esc</kbd> leave table</> : <><kbd>Enter</kbd> to edit</>)}</span>
-    </div>
+    {!readOnly && !collapsed && clean && <ShowControls name={name} onShow={() => { onClean(); if (active) focusGrid(); else onLeave(true); }} />}
   </div>;
 }

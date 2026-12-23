@@ -1,5 +1,6 @@
 import { codeBytes, codeLanguages, maxBoardCodeBytes, maxCodeBytes, type CodeLanguage } from "./code.ts";
-import { checkCells, cellBytes, maxBoardTableBytes, type Cells } from "./table.ts";
+import { checkCells, cellBytes, maxBoardTableBytes, tableAligns, tableLooks, type Cells, type TableAlign, type TableStyle } from "./table.ts";
+import { fitTable } from "./table-layout.ts";
 import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
@@ -67,6 +68,16 @@ export interface BoardNode extends Label {
   cells?: Cells;
   /** The first row of a table is a header. */
   header?: true;
+  /** A table drawn as a compact document table. Absent means the Sheet. Cells and header are the same either way. */
+  view?: "table";
+  /** Presentation of the Table view. Kept while the Sheet is showing. */
+  tableStyle?: TableStyle;
+  /** The Sheet's size, kept while the Table view shows so switching back restores it. */
+  sheet?: { width: number; height: number };
+  /** A code panel or table shows only its content. The controls come back with Show controls. */
+  clean?: true;
+  /** A code panel or Sheet folded to its title bar. The value is the height that Expand restores. */
+  collapsed?: number;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
   /** Standalone text only: headings, lists and quotes for lines of `label`. A line without an entry is a paragraph. */
@@ -283,9 +294,35 @@ function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], pa
   return Object.keys(a).length ? a : undefined;
 }
 
+/** A folded panel is its 34 px title bar and the 1 px border around it. */
+export const collapsedHeight = 36;
+
+function readTableStyle(value: unknown, cells: Cells, path: string): TableStyle | undefined {
+  if (value === undefined) return undefined;
+  const raw = record(value, path, ["look", "density", "align"]);
+  const style: TableStyle = {};
+  if (raw.look !== undefined) {
+    const look = choice(raw.look, path + ".look", tableLooks);
+    if (look !== "grid") style.look = look;
+  }
+  if (raw.density !== undefined) {
+    if (raw.density !== "compact" && raw.density !== "comfortable") throw new Error(`${path}.density must be "compact" or "comfortable"`);
+    if (raw.density === "compact") style.density = "compact";
+  }
+  if (raw.align !== undefined) {
+    const given = raw.align;
+    if (!Array.isArray(given)) throw new Error(`${path}.align must list an alignment for each column`);
+    // One entry per column. Columns added without one read as left aligned, and extra entries drop.
+    const align: TableAlign[] = Array.from({ length: cells[0].length }, (_, c) => given[c] === undefined ? "left"
+      : choice(given[c], `${path}.align[${c}]`, tableAligns));
+    if (align.some(item => item !== "left")) style.align = align;
+  }
+  return Object.keys(style).length ? style : undefined;
+}
+
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", "blocks", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "view", "tableStyle", "sheet", "clean", "collapsed", "appearance", "blocks", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -334,7 +371,34 @@ function readNode(value: unknown, index: number): BoardNode {
       if (typeof raw.header !== "boolean") throw new Error(`${path}.header must be true or false`);
       if (raw.header) node.header = true;
     }
-  } else if (raw.cells !== undefined || raw.header !== undefined) throw new Error(`${path} is not a table`);
+    if (raw.view !== undefined) node.view = choice(raw.view, path + ".view", ["table"] as const);
+    const style = readTableStyle(raw.tableStyle, node.cells!, path + ".tableStyle");
+    if (style) node.tableStyle = style;
+    if (raw.sheet !== undefined) {
+      if (node.view !== "table") throw new Error(`${path}.sheet only belongs to a table in the Table view`);
+      const sheet = record(raw.sheet, path + ".sheet", ["width", "height"]);
+      node.sheet = { width: coordinate(sheet.width, path + ".sheet.width"), height: coordinate(sheet.height, path + ".sheet.height") };
+      if (node.sheet.width <= 0 || node.sheet.height <= 0) throw new Error(`${path}.sheet needs positive width and height`);
+    }
+  } else if (["cells", "header", "view", "tableStyle", "sheet"].some(key => raw[key] !== undefined)) throw new Error(`${path} is not a table`);
+  if (raw.clean !== undefined) {
+    if (node.type !== "code" && node.type !== "table") throw new Error(`${path}.clean only applies to code panels and tables`);
+    if (typeof raw.clean !== "boolean") throw new Error(`${path}.clean must be true or false`);
+    if (raw.clean) node.clean = true;
+  }
+  if (raw.collapsed !== undefined) {
+    if (node.type !== "code" && !(node.type === "table" && node.view !== "table")) throw new Error(`${path}.collapsed only applies to code panels and sheets`);
+    const restore = coordinate(raw.collapsed, path + ".collapsed");
+    if (restore < collapsedHeight) throw new Error(`${path}.collapsed must be the height to restore, at least ${collapsedHeight}`);
+    node.collapsed = restore;
+    node.height = collapsedHeight;
+  }
+  if (node.type === "table" && node.view === "table") {
+    // The size is the layout of the cells in the width, so every client and output agrees without a DOM.
+    const layout = fitTable({ cells: node.cells!, header: node.header, width: node.width, tableStyle: node.tableStyle });
+    node.width = layout.width;
+    node.height = layout.height;
+  }
   if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
