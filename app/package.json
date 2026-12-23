@@ -18,6 +18,7 @@
     "test:clipboard": "node test/clipboard.mjs",
     "test:settings": "node test/settings.mjs",
     "test:documents": "node test/documents.mjs",
+    "test:desktop": "node test/desktop.mjs",
     "test:notes": "node test/notes.mjs",
     "test:presence": "node test/presence.mjs",
     "test:tasks": "node test/tasks.mjs"

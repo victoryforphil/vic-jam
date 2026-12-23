@@ -1,6 +1,7 @@
 import { useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { CodeXml, FileText, Frame, Info, Settings, SunMoon, X } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { Cloud, CodeXml, FileText, Frame, Info, Settings, SunMoon, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
@@ -12,6 +13,7 @@ import { setLabelMode, useLabelMode, type LabelMode } from "./label-preference";
 import { setToolPlacement, useToolPlacement, type ToolPlacement } from "./tool-placement";
 import type { Board } from "./model";
 import { BuildSection } from "./build-section";
+import { DesktopAccountPane } from "./desktop-account";
 import "./settings.css";
 
 const themes = appearanceOptions.map(({ value, label, icon: Icon }) => ({
@@ -23,14 +25,17 @@ const labelModes: { value: LabelMode; label: string }[] = [{ value: "fixed", lab
 const toolPlacements: { value: ToolPlacement; label: string }[] =
   [{ value: "near", label: "Near selection" }, { value: "dock", label: "Above tool dock" }];
 
-const sections = [
+const allSections = [
   { id: "document", label: "Document", icon: FileText },
   { id: "appearance", label: "Appearance", icon: SunMoon },
   { id: "canvas", label: "Canvas", icon: Frame },
   { id: "code", label: "Code editor", icon: CodeXml },
+  { id: "account", label: "Cloud", title: "Cloud account", icon: Cloud },
   { id: "about", label: "About", title: "About this build", icon: Info },
 ] as const;
-export type SettingsSection = typeof sections[number]["id"];
+export type SettingsSection = typeof allSections[number]["id"];
+// A browser is already signed in to the site it loaded from.
+const sections: readonly (typeof allSections[number])[] = isTauri() ? allSections : allSections.filter(item => item.id !== "account");
 
 /** Shared by the Settings dialog and the magnet beside the zoom controls. */
 export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLInputElement> }) {
@@ -167,6 +172,8 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
       {createPortal(
         <dialog className="board-settings" ref={dialog} aria-labelledby={id + "-title"}
           onClose={() => {
+            // Leaving the Cloud pane cancels a sign-in that it started.
+            setSection("document");
             // The browser returns focus to the opener. WebKit doesn't focus a clicked button, so nothing may be left.
             if (document.activeElement === document.body) trigger.current?.focus();
           }}
@@ -207,6 +214,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
             {section === "appearance" && <AppearancePane {...appearance} />}
             {section === "canvas" && <CanvasPane />}
             {section === "code" && <CodePane />}
+            {section === "account" && <DesktopAccountPane />}
             {section === "about" && <BuildSection />}
           </div>
         </dialog>,

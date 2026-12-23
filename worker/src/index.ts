@@ -1,8 +1,9 @@
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
 import { validateBoard, type Board } from "../../app/src/board/model.ts";
+import { accountHeader } from "../../app/src/board/account.ts";
 import { maxBeatBytes, readBeat } from "../../app/src/board/presence.ts";
 import { webBoardId } from "../../app/src/board/web-board-path.ts";
-import { bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
+import { accountId, bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
 import { httpAgentBatch, submitAgentBatch } from "./agent.ts";
 import { maxBytes, payload, safeBoardId } from "./http.ts";
@@ -162,11 +163,18 @@ export default {
       headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE");
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    // Checked before any route reads or writes, so a request pinned to one account never runs as another.
+    const pinned = request.headers.get(accountHeader);
+    if (pinned !== null && pinned !== await accountId(request, env)) {
+      return Response.json({ error: "Signed in as another account, or signed out." }, { status: 401, headers });
+    }
     if (url.pathname.startsWith("/api/notion/")) return handleNotion(request, env, url, headers);
     if (url.pathname === "/api/library" || url.pathname.startsWith("/api/library/")) return handleLibrary(request, env, url, headers);
     try {
       if (url.pathname === "/api/desktop-session" && request.method === "GET") {
-        return new Response(null, { status: await hasSiteAccess(request, env) ? 204 : 403, headers });
+        const account = await accountId(request, env);
+        if (account) headers.set(accountHeader, account);
+        return new Response(null, { status: account ? 204 : 403, headers });
       }
       const result = await route(request, env);
       if ("bytes" in result && result.bytes instanceof Blob) {

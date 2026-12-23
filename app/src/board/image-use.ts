@@ -1,6 +1,6 @@
 import { boardFiles } from "./files.ts";
 import { removeLocalImage } from "./images.ts";
-import { webBoardStore } from "./web-board-store.ts";
+import { journaledBoards } from "./cloud-access.ts";
 
 const NAME = "vic-jam:image-use";
 let own = 0;
@@ -31,7 +31,7 @@ async function otherEditorsOpen() {
 }
 
 const cleanup = (keep?: () => Iterable<string>) => ({
-  keep, othersOpen: otherEditorsOpen, removeImage: removeLocalImage, journals: () => webBoardStore().journaled(),
+  keep, othersOpen: otherEditorsOpen, removeImage: removeLocalImage, journals: journaledBoards,
 });
 
 /** Permanently deletes one local draft, and its images when nothing else can show them. */
@@ -39,3 +39,9 @@ export const deleteLocalDraft = (id: string, keep?: () => Iterable<string>) => b
 
 /** Finishes image cleanup that an earlier deletion had to postpone. */
 export const finishImageCleanup = (keep?: () => Iterable<string>) => boardFiles.cleanImages(cleanup(keep));
+
+/**
+ * Pictures of a cloud drawing that the desktop shows. The local copy is only a cache: the next cleanup removes it
+ * unless a local draft or an unsynced edit uses the same picture.
+ */
+export const noteCloudImage = (asset: string) => boardFiles.noteUnusedImage(asset);

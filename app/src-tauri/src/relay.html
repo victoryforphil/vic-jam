@@ -1,12 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vic Jam · Desktop sharing</title>
+<title>Vic Jam · Desktop connection</title>
 <style>
   body { color-scheme: dark; background: #202020; color: #eee; font: 16px/1.5 system-ui; margin: 2rem }
   h1 { font-size: 20px }
 </style>
-<h1>Vic Jam · Desktop sharing</h1>
+<h1>Vic Jam · Desktop connection</h1>
 <p role="status">Connecting…</p>
 <script>
   const site = "SERVICE_ORIGIN";
@@ -29,7 +29,7 @@
   socket.onclose = end;
   socket.onmessage = event => {
     if (event.data === "connected") {
-      statusLine.textContent = "Connected. Return to Vic Jam to publish. Keep both browser windows open while sharing.";
+      statusLine.textContent = "Connected. Return to Vic Jam. Keep both browser windows open while you work.";
     }
     peer?.postMessage(event.data, site);
   };

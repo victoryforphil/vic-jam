@@ -1,7 +1,10 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Button } from "../components/instrument/button";
-import { boardService, BoardServiceError } from "./cloud";
+import { BoardServiceError } from "./cloud";
+import { cloudAccess } from "./cloud-access";
 import { cloudSync, type CloudSync } from "./cloud-sync";
+import { desktopSession } from "./desktop-session";
 import { Editor } from "./editor";
 import { localImage } from "./images";
 import { sharedRegistration } from "./library-registration";
@@ -29,7 +32,7 @@ export function resumeWebBoard(navigate: Navigate) {
 
 export function webNavigation(navigate: Navigate, id?: string, key?: string) {
   function local() {
-    try { webBoardStore().useLocal(); } catch { /* The legacy local editor still works with portable files. */ }
+    try { cloudAccess().store.useLocal(); } catch { /* The legacy local editor still works with portable files. */ }
     navigate("/?local");
   }
   return {
@@ -40,12 +43,17 @@ export function webNavigation(navigate: Navigate, id?: string, key?: string) {
     newBoard() {
       const board = createBoard();
       const draft = crypto.randomUUID();
-      webBoardStore().journal(draft).write({ board, baseRevision: null, createTitle: board.title });
+      cloudAccess().store.journal(draft).write({ board, baseRevision: null, createTitle: board.title });
       navigate(boardPath(board.id), draft);
+    },
+    /** Desktop only: a new board that stays on this computer. */
+    async newDraft() {
+      await boardFiles.save(createBoard());
+      local();
     },
     async list(): Promise<BoardChoice[]> {
       const drafts = await boardFiles.drafts();
-      const store = webBoardStore();
+      const { store } = cloudAccess();
       return [
         ...store.recents().map(row => ({ ...row, kind: "cloud" as const })),
         ...store.recoveries().map(({ key, board, deleted }) => ({ key, id: board.id, title: board.title, revision: board.revision, kind: "recovery" as const, deleted })),
@@ -73,17 +81,33 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
   const [sync, setSync] = useState<CloudSync>();
   const [error, setError] = useState(id ? "" : "This board address is invalid.");
   const [deleted, setDeleted] = useState(false);
+  // Fixed for as long as this drawing is open. If another account signs in, this one can no longer send.
+  const [access] = useState(cloudAccess);
   const web = webNavigation(navigate, id, key);
+
+  // The desktop connection can drop while a drawing is open. Edits wait on this computer and go out on reconnecting.
+  useEffect(() => {
+    if (!sync || !isTauri()) return;
+    const session = desktopSession();
+    let connected = session.connected(access.account);
+    const release = session.guard(() => !!sync.snapshot().unsafe);
+    const unsubscribe = session.subscribe(() => {
+      const before = connected;
+      connected = session.connected(access.account);
+      if (connected && !before) void sync.retry();
+    });
+    return () => { release(); unsubscribe(); };
+  }, [sync, access]);
 
   useEffect(() => {
     if (!id) return;
     let active = true;
     async function open(id: string) {
       try {
-        const store = webBoardStore();
+        const { store } = access;
         const outbox = store.journal(key);
         const entry = outbox.read(id);
-        const edit = boardService(location.origin).edit;
+        const { edit } = access.boards;
         // New boards join My documents once the Worker has acknowledged them. Failures never block editing.
         const service = { ...edit, async create(boardId: string, title: string) {
           const created = await edit.create(boardId, title);
@@ -94,10 +118,12 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         if (!active) return;
         // Only an explicit open adds or restores. Resume, reload and autosave never do.
         if (explicitOpen) void sharedRegistration().register(id, board.title);
-        history.replaceState({ ...history.state, webJournal: key }, "");
-        try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
+        if (!isTauri()) {
+          history.replaceState({ ...history.state, webJournal: key }, "");
+          try { sessionStorage.setItem(TAB_JOURNAL, JSON.stringify({ id, key })); } catch { /* Recents still work. */ }
+        }
         store.remember(board, explicitOpen ? "explicit" : "resume");
-        setSync(() => cloudSync({ board, journal: entry, service, loadImage: localImage, online: () => navigator.onLine,
+        setSync(() => cloudSync({ board, journal: entry, service, loadImage: localImage, online: access.online,
           onDeleted: gone => store.markDeleted(gone),
           persist(next) {
             outbox.write(next);
@@ -108,7 +134,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
         if (!active) return;
         if (reason instanceof BoardServiceError && reason.status === 410) {
           // A distinct page, not "doesn't exist", and the profile stops offering it.
-          try { webBoardStore().markDeleted(id); } catch { /* Recents are optional. */ }
+          try { access.store.markDeleted(id); } catch { /* Recents are optional. */ }
           setDeleted(true);
           return;
         }
@@ -119,7 +145,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
     }
     void open(id);
     return () => { active = false; };
-  }, [id, key, explicitOpen]);
+  }, [id, key, explicitOpen, access]);
 
   if (sync) return <><Editor compact cloud={sync} web={web} /><RegistrationNotice floating /></>;
   return <main className="jam">
@@ -132,7 +158,7 @@ export function WebBoard({ id, journalKey, explicitOpen, navigate }: {
       </>}
       {error && !deleted && <>
         <p>{error}</p>
-        {id && <Button variant="primary" onClick={() => location.reload()}>Try again</Button>}
+        {id && <Button variant="primary" onClick={() => isTauri() ? navigate(boardPath(id), journalKey) : location.reload()}>Try again</Button>}
         <Button variant="ghost" onClick={web.local}>Return to local drafts</Button>
       </>}
     </section>

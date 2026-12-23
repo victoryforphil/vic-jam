@@ -1,31 +1,32 @@
 import {
-  AlertTriangle, Cloud, CloudOff, EyeOff, FolderClock, HardDrive, KeyRound, LayoutGrid, List, ListX, Pencil, Plus, RefreshCw, Trash2, X,
+  AlertTriangle, CircleCheck, Cloud, CloudOff, ExternalLink, EyeOff, FolderClock, HardDrive, KeyRound, LayoutGrid, List, ListX, Pencil, Plus, RefreshCw, Trash2, X,
 } from "lucide-react";
 import {
   useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type FormEvent, type KeyboardEvent, type ReactNode, type Ref,
 } from "react";
 import { createPortal } from "react-dom";
+import { isTauri } from "@tauri-apps/api/core";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { EmptyState } from "../components/instrument/empty-state";
 import { Select, TextInput } from "../components/instrument/fields";
 import { Notice } from "../components/instrument/notice";
 import { ActionMenu, type MenuAction } from "./action-menu";
-import { boardService } from "./cloud";
+import { cloudAccess } from "./cloud-access";
 import { DeleteDrawing, type Deletion } from "./delete-drawing";
+import { DesktopSignIn, DesktopSignOut, HeldForOthers, siteName, useDesktopSession } from "./desktop-account";
 import { DocumentPreview } from "./document-preview";
+import type { Hosted } from "./hosted-documents";
 import { documentsView, type DocumentsView } from "./documents-view";
 import { deleteLocalDraft, finishImageCleanup } from "./image-use";
 import { libraryController, type Row } from "./library-controller";
-import { libraryService } from "./library-client";
 import { RegistrationNotice } from "./registration-notice";
 import { libraryLimits, type LibrarySort } from "./library-model";
 import { fullTime, whenText } from "./library-time";
 import { boardChoiceKey, type BoardChoice, type DraftControls, type RecentBoard } from "./local-drafts";
 import type { Board } from "./model";
 import { thumbnailCache, thumbnailKey } from "./thumbnail-cache";
-import { webBoardStore } from "./web-board-store";
 import "./local-drafts.css";
 // Documents wears the Settings shell: its rail, header and controls.
 import "./settings.css";
@@ -37,7 +38,9 @@ type Props = {
   list: () => Promise<BoardChoice[]>;
   open: (choice: BoardChoice) => Promise<void>;
   setRemoved: (choice: RecentBoard, removed: boolean) => void;
-  onNew: () => void;
+  onNew: (place: Place) => void;
+  /** Desktop only: opens the web library in the system browser. */
+  hosted?: Hosted;
   controls?: Ref<DraftControls>;
   compact: boolean;
   /** Only on the /documents route: the same library as a page, loaded on arrival, with no board behind it. */
@@ -54,7 +57,7 @@ const sortLabels: { value: LibrarySort; label: string }[] = [
 
 const places = [
   { id: "cloud", label: "Cloud documents", icon: Cloud, note: "Saved to your account, on all your devices." },
-  { id: "device", label: "On this device", icon: HardDrive, note: "Stored in this browser only. Works without signing in." },
+  { id: "device", label: "On this device", icon: HardDrive, note: isTauri() ? "Stored on this computer only. Works without signing in." : "Stored in this browser only. Works without signing in." },
 ] as const;
 type Place = typeof places[number]["id"];
 
@@ -65,7 +68,7 @@ const layouts: { value: DocumentsView; label: ReactNode }[] = [
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, brand, editor }: Props) {
+export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, brand, editor, hosted }: Props) {
   const page = brand !== undefined;
   const dialog = useRef<HTMLDialogElement>(null);
   const pageRoot = useRef<HTMLElement>(null);
@@ -91,16 +94,26 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   const [previews] = useState(() => thumbnailCache());
   const gallery = layout === "gallery";
 
+  // A browser is signed in by the site itself. The desktop is signed in only while it is paired.
+  const desktop = isTauri();
+  const session = useDesktopSession();
+  const connected = !desktop || session.phase === "connected";
+  const [shown, setShown] = useState(page);
+
+  // One controller per account, so nothing listed for one person can show for another.
+  const access = useMemo(cloudAccess, [session.account, session.origin]); // eslint-disable-line react-hooks/exhaustive-deps
   const library = useMemo(() => {
-    const store = () => webBoardStore();
+    const { store } = access;
     return libraryController({
-      service: libraryService(), storage: localStorage, origin: location.origin,
-      browserRecents: () => { try { return store().recents(); } catch { return []; } },
-      clearBrowserRecents: () => store().clearRecents(),
-      deleteCloud: id => boardService(location.origin).edit.delete(id),
-      onDeleted: id => store().markDeleted(id),
+      service: access.library, storage: access.storage, origin: access.origin, session: access.proof,
+      // Recents from before accounts exist only in browsers.
+      browserRecents: () => { try { return desktop ? [] : store.recents(); } catch { return []; } },
+      clearBrowserRecents: () => store.clearRecents(),
+      // Deleting for everyone stays on the site. The desktop connection doesn't allow it.
+      deleteCloud: desktop ? undefined : id => access.boards.edit.delete(id),
+      onDeleted: id => store.markDeleted(id),
     });
-  }, []);
+  }, [access, desktop]);
   const view = useSyncExternalStore(library.subscribe, library.state);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -123,8 +136,9 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     setNow(Date.now());
     library.dismiss();
     dialog.current?.showModal();
+    setShown(true);
     heading.current?.focus();
-    const loaded = library.load({ query: "" });
+    const loaded = connected ? library.load({ query: "" }) : undefined;
     await loadDevice();
     void finishImageCleanup(editor?.imagesInUse).catch(() => {});
     await loaded;
@@ -138,6 +152,16 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   useEffect(() => () => { if (scope) previews.forget(scope); }, [previews, scope]);
   useEffect(() => () => previews.clear(), [previews]);
   useEffect(() => { if (page) void show(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Signing in while this is open loads the library. Losing the session clears it: a load without one shows no rows.
+  const linked = useRef(connected);
+  useEffect(() => {
+    if (!desktop || linked.current === connected) return;
+    linked.current = connected;
+    if (!shown) return;
+    if (!connected) setEditing(undefined);
+    void library.load({ query: "" });
+    void loadDevice();
+  }, [desktop, connected, shown, library]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (view.notice?.undo) undoButton.current?.focus();
   }, [view.notice]);
@@ -226,7 +250,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     } else {
       try {
         if (document.kind === "local") await deleteLocalDraft(document.id, editor?.imagesInUse);
-        else webBoardStore().deleteRecovery(document.key);
+        else access.store.deleteRecovery(document.key);
       } catch (reason) {
         return { ok: false, message: document.kind === "recovery" && reason instanceof Error ? reason.message
           : "Couldn’t finish deleting this drawing from this browser. Try again." };
@@ -272,7 +296,8 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     actions.push({ label: "Remove from my documents", icon: <ListX />, disabled: blocked || view.fromCache, reason: view.fromCache ? "Reconnect to remove." : undefined,
       run: () => void removeRow(row.id, row.title) });
     if (!row.deleted) {
-      const reason = offline ? "Reconnect to delete."
+      const reason = desktop ? "Delete it in your browser. The desktop app can’t delete cloud drawings."
+        : offline ? "Reconnect to delete."
         : row.unavailable ? "Not found, or your account can’t open it."
         : row.canDelete === false ? "Only the person who created it can delete it."
         : row.canDelete === undefined ? "Couldn’t confirm who created it. Refresh to check." : undefined;
@@ -366,10 +391,21 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     );
   }
 
-  const newDocument = () => { onNew(); closeDialog(); };
+  const newDocument = () => { onNew(place); closeDialog(); };
   const retry = <Button variant="secondary" loading={refreshing ? true : undefined} onClick={() => void refresh()}>Retry</Button>;
 
-  const cloudPane = (
+  const signIn = (
+    <section className="docs-sign-in" aria-label="Sign in">
+      <h4>{session.account ? "Disconnected" : "Your cloud drawings, in this app"}</h4>
+      {shown && <DesktopSignIn
+        intro={`Sign in to ${siteName()} through your browser to see your cloud documents here, open them and keep editing. Changes save as you draw.`}
+        ended="The connection to your browser ended. Unsynced edits are kept on this computer. Sign in again to see your cloud documents." />}
+      <p>This is optional. Local drafts stay on this computer, and signing in never uploads them.</p>
+      {hosted && <Button variant="ghost" icon={<ExternalLink />} onClick={hosted.open}>Open My documents on the web</Button>}
+    </section>
+  );
+
+  const cloudPane = !connected ? signIn : (
     <>
       {view.phase === "signin" && (
         <Notice tone="caution" title="Sign in again to see My documents" icon={<KeyRound />}
@@ -437,7 +473,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
         <details className="docs-more-section">
           <summary>Add documents</summary>
           <form onSubmit={submitLink} className="docs-link">
-            <TextInput label="Board address" placeholder={`${location.origin}/b/…`} value={link} onChange={setLink}
+            <TextInput label="Board address" placeholder={`${access.origin}/b/…`} value={link} onChange={setLink}
               error={linkError || undefined} help="Paste the address of a board you can edit. Review links aren’t saved." />
             <Button type="submit" variant="secondary" disabled={!link.trim()}>Add</Button>
           </form>
@@ -465,7 +501,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
       <div className="docs-announce" role="status">{deviceNotice && <span>{deviceNotice}</span>}</div>
       {deviceError && <p role="alert" className="doc-error">{deviceError}</p>}
       {!deviceError && !recovery.length && !local.length && (
-        <EmptyState title="Nothing on this device" icon={<HardDrive />} detail="Local drafts and unsynced recovery drafts appear here." />
+        <EmptyState title={desktop ? "Nothing on this computer" : "Nothing on this device"} icon={<HardDrive />} detail="Local drafts and unsynced recovery drafts appear here." />
       )}
       {(recovery.length > 0 || local.length > 0) && <ul className="docs-list" data-view={layout} aria-label="On this device">{[...recovery, ...local].map(deviceRow)}</ul>}
       {removedLocal.length > 0 && (
@@ -475,6 +511,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
           <ul className="docs-list" data-view={layout} aria-label="Hidden local drafts">{removedLocal.map(deviceRow)}</ul>
         </details>
       )}
+      {desktop && shown && <HeldForOthers />}
     </>
   );
 
@@ -499,11 +536,18 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
           </Button>
         ))}
       </div>
-      <p className="docs-place">{here.note}</p>
+      <div className="docs-place">
+        <p>{here.note}</p>
+        {desktop && connected && <div className="docs-connection">
+          <p className="desktop-connected" role="status"><CircleCheck aria-hidden="true" /> {siteName(session.origin)}</p>
+          {shown && <DesktopSignOut />}
+        </div>}
+      </div>
       <header>
         <h3>{here.label}</h3>
         <SegmentedControl label="View" choices={layouts} value={layout} onChange={changeLayout} />
-        <Button variant="primary" className="docs-new" icon={<Plus />} aria-label="New document" disabled={busy} onClick={newDocument}>New document</Button>
+        <Button variant="primary" className="docs-new" icon={<Plus />} aria-label="New document" disabled={busy || (place === "cloud" && !connected)} title={place === "cloud" && !connected ? "Sign in to start a cloud document" : undefined}
+          onClick={newDocument}>New document</Button>
         {!page && <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={closeDialog} />}
       </header>
       <div key={place} className="settings-pane" role="tabpanel" id="docs-pane" aria-labelledby={`docs-tab-${place}`}>
@@ -532,10 +576,10 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     <>
       <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label="My documents" title="My documents"
         aria-haspopup="dialog" onClick={() => void show()}>
-        <FolderClock /> <span>My documents…</span>
+        {desktop ? <Cloud /> : <FolderClock />} <span>My documents…</span>
       </Button>
       {createPortal(
-        <dialog className="board-settings my-documents" aria-labelledby="docs-heading" ref={dialog} onClose={() => previews.clear()}
+        <dialog className="board-settings my-documents" aria-labelledby="docs-heading" ref={dialog} onClose={() => { previews.clear(); setShown(false); }}
           onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
           {content}
         </dialog>,

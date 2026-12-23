@@ -32,7 +32,7 @@ async function encodeImage(blob: Blob) {
 // The origin is deployment configuration. Never take it from a board document or shared link.
 export function boardService(
   origin = import.meta.env?.VITE_BOARD_SERVICE_ORIGIN || location.origin,
-  relay?: (message: string) => Promise<Response>,
+  relay?: (message: string, signal?: AbortSignal) => Promise<Response>,
 ) {
   const url = new URL(origin);
   const loopback = url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
@@ -48,9 +48,9 @@ export function boardService(
     const route = "/api/boards/" + id + path;
     const body = data instanceof Blob ? data : JSON.stringify(data);
     try {
-      if (relay && token) {
+      if (relay) {
         const payload = body instanceof Blob ? await encodeImage(body) : body;
-        return await relay(JSON.stringify({ method, path: route, token, body: payload }));
+        return await relay(JSON.stringify({ method, path: route, token, body: payload }), signal);
       }
       const headers = new Headers();
       if (token) headers.set("Authorization", "Bearer " + token);

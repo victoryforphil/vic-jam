@@ -80,12 +80,12 @@ Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-
 - **`sub` assumption:** Cloudflare documents `sub` as a stable user identifier per Access account. The deployment owner confirms after release that two browsers or machines show the same library (pass/fail only).
 - **Storage:** one SQLite Durable Object (`UserLibrary`, binding `LIBRARIES`) per principal, added by Wrangler migration `v3`. It has no fetch handler. Entries are pointers (board ID, cached title, times, tombstone) and never tokens, links or documents.
 - **Deployment:** the existing main Worker deploy (`--keep-vars`) applies the additive migration. There are no new variables, secrets or Access policy changes. Production reuses `ACCESS_TEAM` and `ACCESS_AUDIENCE`.
-- **Non-goals:** no folders, sharing roles, avatars, presence, organization-wide index or library inside the packaged Tauri WebView. The desktop browser link in H32 does not require in-app sign-in or hosted editing ([#57](https://github.com/victoryforphil/vic-jam/issues/57)).
+- **Non-goals:** no folders, sharing roles, avatars, presence or organization-wide index. The desktop browser link in H32 does not require in-app sign-in. The packaged app can show the library after an optional sign-in through the paired browser ([#238](https://github.com/victoryforphil/vic-jam/issues/238)). It adds no second login.
 
 ## Deletion decision (#178)
 
 - **Two actions.** Remove hides a listing for one person and has Undo. Delete is permanent, needs its own confirmation and has no Undo.
 - **Creator only.** The room deletes a cloud drawing only for the verified identity that created it. Anyone who can sign in can still edit a link board, but cannot delete it. Older and private boards without a verified creator cannot be deleted this way.
 - **For everyone, for good.** A deleted cloud drawing answers `410` on every route and its ID cannot be reused. People with unsaved edits keep them as a recovery copy on their own device.
-- **Not included.** No trash, restore, bulk delete or automatic cleanup of drawings. Deleting a local draft does not delete a review copy that was published from it. Cloud deletion inside the packaged app waits for [#57](https://github.com/victoryforphil/vic-jam/issues/57).
+- **Not included.** No trash, restore, bulk delete or automatic cleanup of drawings. Deleting a local draft does not delete a review copy that was published from it. The packaged app does not delete cloud drawings. Use the browser.
 - **Sign-off.** The lead confirms these semantics in the review of the pull request for #178.
