@@ -27,3 +27,5 @@
 .section-ports .port.top { top: var(--offset); left: var(--middle) }
 .section-ports .port.bottom { bottom: var(--offset); left: var(--middle) }
 .jam .section.target .outline { stroke: var(--accent); stroke-width: 3 }
+/* The undo bar's fixed icon-button width must not reach the labeled button in this menu. */
+.jam .undo .iu-toolbar-popover .snap-options .iu-button { width: auto; padding: 0 8px }
