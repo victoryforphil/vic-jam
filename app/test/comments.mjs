@@ -334,6 +334,29 @@ test("a comment failure keeps the words and never touches saving, and a lost ans
   assert.deepEqual([threads.length, comments.map(comment => comment.body)], [1, ["Keep me"]]);
 });
 
+test("a finger places a comment when it lifts, and a pinch places none", async t => {
+  const { open } = await setup(t);
+  const { page, context, canvas, card, field, point } = await open("alice", { hasTouch: true });
+  const cdp = await context.newCDPSession(page);
+  const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const zoom = () => page.locator(".world").evaluate(el => new DOMMatrix(el.style.transform).a);
+  await page.keyboard.press("c");
+  await page.locator(".canvas[data-commenting]").waitFor();
+  const [x, y] = await point("radio"), from = await zoom();
+  await touch("touchStart", [x, y]);
+  await touch("touchStart", [x, y], [x + 100, y]);
+  await touch("touchMove", [x, y], [x + 150, y]);
+  await touch("touchEnd");
+  await page.waitForFunction(old => new DOMMatrix(document.querySelector(".world").style.transform).a > old * 1.4, from);
+  assert.equal(await card.count(), 0);
+  assert.equal(await canvas.getAttribute("data-commenting"), "");
+  await page.touchscreen.tap(...await point("radio"));
+  await field.fill("By touch");
+  await page.keyboard.press("Enter");
+  await card.locator("li", { hasText: "By touch" }).waitFor();
+  assert.equal(await card.locator(".comment-place").innerText(), "On Radio");
+});
+
 test("a paired desktop joins through the allowed route, and dark and narrow windows stay readable", async t => {
   const { id, open } = await setup(t);
   const bob = await open("bob", { name: "Mount Diablo" });
