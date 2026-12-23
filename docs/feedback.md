@@ -138,3 +138,7 @@ The numbered list in About left out merges and hashes. The user asked for a comp
 ### 2026-12-22 · F31 gallery previews
 
 The hosted gallery showed Preview unavailable, and the user asked for Gallery by default. Documents now opens as a gallery unless the browser profile chose List. The preview renderer was a separate file that a deploy removed, so an open tab lost every preview. It now ships with the app. [#213 Gallery default and previews](https://github.com/victoryforphil/vic-jam/issues/213)
+
+### 2026-12-22 · F32 connector ends along a side
+
+A connector could attach only to the middle of a side. The user asked for quarter anchors around boxes and shapes, and for fine-tuning of the place where a line meets a box, a section or another shape. The stops appear only while a connector is aimed, and the middle stays the strongest stop. [#214 Quarter anchors](https://github.com/victoryforphil/vic-jam/issues/214). Evidence: [stops while drawing](verification/quarter-anchors.png) and [a free place in Dark](verification/quarter-anchors-dark.png).

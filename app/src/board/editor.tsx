@@ -62,7 +62,6 @@ import { AppMark } from "../components/app-mark";
 import {
   adjacentCenter,
   adjustRoute,
-  anchor,
   bounds,
   edgeEnd,
   edgeEnds,
@@ -73,6 +72,7 @@ import {
   makeNode,
   opposite,
   routeHandle,
+  pinnedSpots,
   sides,
   vectors,
   type EdgeEnd,
@@ -88,7 +88,8 @@ import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
 import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
-import { connectorPreview, endpointAt, snapTarget } from "./connectors";
+import { attach, connectorPreview, endpointAt, keptRoute, onStop, snapTarget } from "./connectors";
+import { SideStops, SpotMark } from "./side-stops";
 import { ConnectorInspector, routeActions, type LinePatch } from "./connector-inspector";
 import { useConnectorBar } from "./use-connector-bar";
 import { arrowMarker, dashArray, isStyled, normalizeLine, resolveLine, type ArrowMarker } from "./line-style";
@@ -178,7 +179,7 @@ type Connection = {
   route: BoardEdge["route"];
   quick?: true;
   reconnect?: { edge: BoardEdge; end: EdgeEnd };
-  /** From the pointer to the center of the pin it grabbed. */
+  /** From the pointer to the center of the end it grabbed. */
   grip: Point;
   /** Runs once a new connector is saved. */
   done?: () => void;
@@ -300,12 +301,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const captured = useRef<number | undefined>(undefined);
   const didDrag = useRef(false);
   const [pos, setPos] = useState(zero);
+  // Control or Command held while a connector end moves, so it slides without the stops.
+  const [sliding, setSliding] = useState(false);
+  // What a connector tool would start from under the pointer, before any press.
+  const [aim, setAim] = useState<Extract<Endpoint, { node: BoardNode }>>();
   // Where a move would land and what it lines up with. The matches also outlive renders, so a drop repeats its preview.
   const [snap, setSnapped] = useState<Snap>();
   const snapMatches = useRef<SnapMatches>(undefined);
   const [picker, setPicker] = useState<{
     source: BoardNode;
     side: Side;
+    at?: number;
     pin?: Pin;
     end: Point;
     route: BoardEdge["route"];
@@ -675,7 +681,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     end?: Point,
     type = "box",
     route: BoardEdge["route"] = "bent",
-    fromPin?: Pin,
+    from?: Pick<BoardEdge, "fromAt" | "fromPin">,
   ) {
     const { width, height } = shapeSize(type, source);
     const v = vectors[side];
@@ -684,7 +690,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       : adjacentCenter(nodes, source, side, { width, height });
     const authored = doc.current.nodes.find(node => node.id === source.id) ?? source;
     const node = draftShape(type, destination, { width, height }, authored);
-    add(node, { ...newEdge(source.id, side, node.id, opposite[side], route), fromPin });
+    add(node, { ...newEdge(source.id, side, node.id, opposite[side], route), ...from });
   }
 
   function newEdge(...args: Parameters<typeof makeEdge>) {
@@ -922,7 +928,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function pickShape(id: string) {
     if (library === "connect" && picker) {
-      extend(picker.source, picker.side, picker.end, id, picker.route, picker.pin);
+      extend(picker.source, picker.side, picker.end, id, picker.route, { fromAt: picker.at, fromPin: picker.pin });
       return;
     }
     canvas.current?.focus({ preventScroll: true });
@@ -1001,6 +1007,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   // Each free pin keeps its nearest side, so ordinary routes dock there once the pin goes.
+  // The other way, a place along a side becomes a pin at the same spot.
   function setRoute(route: BoardEdge["route"]) {
     if (edge) commit({
       type: "updateEdge",
@@ -1008,7 +1015,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       // Yarn keeps only its color, so line style goes. A route adjustment fits one route and never the next.
       patch: route === "yarn"
         ? { route, color: yarnDefault, lineWidth: undefined, lineStyle: undefined, startMarker: undefined, endMarker: undefined,
-          bend: undefined, bendAt: undefined }
+          bend: undefined, bendAt: undefined, fromAt: undefined, toAt: undefined, ...pinnedSpots(edge, byId) }
         : { route, color: edge?.route === "yarn" ? undefined : edge?.color, fromPin: undefined, toPin: undefined,
           bend: undefined, bendAt: undefined },
     });
@@ -1908,6 +1915,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function endDrag() {
     captured.current = undefined;
+    setAim(undefined);
     snapMatches.current = undefined;
     setSnapped(undefined);
     setDrag(undefined);
@@ -1930,9 +1938,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   // Pressing or releasing the bypass takes effect without moving the pointer.
   useEffect(() => {
-    if (drag?.kind !== "move") return;
+    if (drag?.kind !== "move" && drag?.kind !== "connect") return;
     function modifier(event: KeyboardEvent) {
-      if (event.key === "Control" || event.key === "Meta") previewMove(pos, event.ctrlKey || event.metaKey);
+      if (event.key !== "Control" && event.key !== "Meta") return;
+      const free = event.ctrlKey || event.metaKey;
+      if (drag?.kind === "connect") setSliding(free);
+      else previewMove(pos, free);
     }
     window.addEventListener("keydown", modifier);
     window.addEventListener("keyup", modifier);
@@ -1968,7 +1979,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     setShare(undefined);
     if (tool === "symbol" ? !armed : library) choose();
     const start = local(point(e), cam);
+    const free = e.ctrlKey || e.metaKey;
     setPos(start);
+    setSliding(free);
+    setAim(undefined);
     // Only a section's title takes the pointer. Its border still starts any connector, and its open surface holds a pin.
     if (connecting && !item) item = snapTarget(nodes, "", start, cam.zoom, tool === "yarn");
     // A connector drawn from a movable label starts on its shape.
@@ -1990,14 +2004,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const held = endpointPoint(edgeEnd(edge, end, byId));
       select(edge.id);
       setDrag({ kind: "connect", fixed, start, route: edge.route, reconnect,
-        grip: edge.route === "yarn" ? difference(held, start) : zero });
+        grip: difference(held, start) });
     } else if (connecting && !item) {
       // From empty canvas the line starts on a free point, and a drop on empty canvas ends on one.
       select();
       setDrag({ kind: "connect", fixed: { point: start }, start, route: tool, grip: zero });
     } else if (item && "width" in item && (connecting || (handle && "side" in handle))) {
       const route = connecting ? tool : "bent";
-      const fixed = handle && "side" in handle ? { node: item, side: handle.side } : endpointAt(item, start, cam.zoom, route);
+      const fixed = handle && "side" in handle ? { node: item, side: handle.side } : endpointAt(item, start, cam.zoom, route, free);
       select(item.id);
       setDrag({ kind: "connect", fixed, start, route, grip: zero });
     } else if (item && "width" in item && handle && "corner" in handle) {
@@ -2029,8 +2043,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     pointer.current = point(e);
     if (connection?.quick && (captured.current === undefined || e.pointerId === captured.current)) {
       setPos(point(e));
+      setSliding(e.ctrlKey || e.metaKey);
       return;
     }
+    if (!drag && connecting && !review && !space) aimAt(local(point(e), cam), e.ctrlKey || e.metaKey);
     if (!drag || e.pointerId !== captured.current) return;
     if (drag.kind === "pan") {
       const d = difference(point(e), drag.start);
@@ -2038,8 +2054,15 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     } else {
       const at = local(point(e), cam);
       setPos(at);
+      setSliding(e.ctrlKey || e.metaKey);
       previewMove(at, e.ctrlKey || e.metaKey);
     }
+  }
+
+  function aimAt(at: Point, free: boolean) {
+    const node = snapTarget(nodes, undefined, at, cam.zoom, tool === "yarn");
+    const next = node && tool !== "yarn" ? { node, ...attach(node, at, cam.zoom, tool as BoardEdge["route"], free) } : undefined;
+    if (next?.node !== aim?.node || next?.side !== aim?.side || next?.at !== aim?.at) setAim(next);
   }
 
   function cancelPointer(e: Pointer) {
@@ -2076,7 +2099,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         });
       } else placeShape(drag.shape, end);
     }
-    if (drag.kind === "connect") finishConnection(drag, end, moved);
+    if (drag.kind === "connect") finishConnection(drag, end, moved, e.ctrlKey || e.metaKey);
     if (drag.kind === "bend" && moved) adjustEdge(drag.edge.id, end);
     if (drag.kind === "move") {
       if (drag.toggle) setSelection(moved ? new Set([...selection, drag.toggle]) : toggleGroup(nodes, selection, drag.toggle));
@@ -2109,10 +2132,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
   }
 
-  function finishConnection({ fixed, route, grip, quick, reconnect, done }: Connection, end: Point, moved: boolean) {
+  function finishConnection({ fixed, route, grip, quick, reconnect, done }: Connection, end: Point, moved: boolean, free: boolean) {
     if (quick) didDrag.current = true;
     else if (!moved) {
-      if (!reconnect && "node" in fixed) extend(fixed.node, fixed.side, undefined, "box", route, fixed.pin);
+      // A click asks for the next shape, so it connects from the middle of the side.
+      if (!reconnect && "node" in fixed) extend(fixed.node, fixed.side, undefined, "box", route, { fromPin: fixed.pin });
       return;
     }
     const drop = { x: end.x + grip.x, y: end.y + grip.y };
@@ -2122,38 +2146,36 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (source && snapTarget([source], undefined, drop, cam.zoom, route === "yarn")) return;
       if (reconnect && typeof reconnect.edge[reconnect.end] === "string") return;
       if (!quick && !reconnect && "node" in fixed) {
-        setPicker({ source: fixed.node, side: fixed.side, pin: fixed.pin, end, route });
+        setPicker({ source: fixed.node, side: fixed.side, at: fixed.at, pin: fixed.pin, end, route });
         return;
       }
     }
-    const placed = endpointAt(hit, drop, cam.zoom, route);
+    const placed = endpointAt(hit, drop, cam.zoom, route, free);
     const a = endpointPoint(fixed), b = endpointPoint(placed);
     if (quick && (!source || !hit) && a.x === b.x && a.y === b.y) return;
     const to = "node" in placed ? placed.node.id : placed.point;
     const toSide = "side" in placed ? placed.side : undefined;
     const toPin = "pin" in placed ? placed.pin : undefined;
+    const toAt = "at" in placed ? placed.at : undefined;
     if (reconnect) {
       const { edge, end } = reconnect;
       const previous = edgeEnd(edge, end, byId);
       if ("point" in previous && !hit && previous.point.x === b.x && previous.point.y === b.y) return;
-      if ("node" in previous && previous.node.id === to && previous.side === toSide &&
+      if ("node" in previous && previous.node.id === to && previous.side === toSide && previous.at === toAt &&
           previous.pin?.x === toPin?.x && previous.pin?.y === toPin?.y) return;
       const patch = end === "from"
-        ? { from: to, fromSide: toSide, fromPin: toPin } : { to, toSide, toPin };
-      // An adjustment survives while the route can still be adjusted the same way. Otherwise it resets with the ends.
-      const [p, q] = end === "from" ? [b, a] : [a, b];
-      const before = routeHandle(edge, ...edgeEnds(edge, byId)), after = routeHandle({ ...edge, ...patch }, p, q);
-      const fits = before?.kind === after?.kind && before?.axis === after?.axis;
-      commit({ type: "updateEdge", id: edge.id,
-        patch: fits || (edge.bend === undefined && edge.bendAt === undefined) ? patch : { ...patch, bend: undefined, bendAt: undefined } });
+        ? { from: to, fromSide: toSide, fromAt: toAt, fromPin: toPin } : { to, toSide, toAt, toPin };
+      const kept = keptRoute(edge, edgeEnds(edge, byId), { ...edge, ...patch }, end === "from" ? [b, a] : [a, b]);
+      commit({ type: "updateEdge", id: edge.id, patch: { ...patch, bend: kept.bend, bendAt: kept.bendAt } });
     } else {
       const from = "node" in fixed ? fixed.node.id : fixed.point;
       const fromSide = "side" in fixed ? fixed.side : undefined;
       const fromPin = "pin" in fixed ? fixed.pin : undefined;
+      const fromAt = "at" in fixed ? fixed.at : undefined;
       const existing = source && hit && !fromPin && !toPin && board.edges.find(link =>
         link.from === from && link.fromSide === fromSide && link.to === to && link.toSide === toSide &&
-        link.route === route && !link.fromPin && !link.toPin);
-      const edge = existing || { ...newEdge(from, fromSide, to, toSide, route), fromPin, toPin };
+        link.route === route && link.fromAt === fromAt && link.toAt === toAt && !link.fromPin && !link.toPin);
+      const edge = existing || { ...newEdge(from, fromSide, to, toSide, route), fromAt, toAt, fromPin, toPin };
       if (!existing) commit({ type: "connect", edge });
       select(edge.id);
       done?.();
@@ -2162,8 +2184,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   }
 
   const preview = connection
-    ? connectorPreview(connection.fixed, endpointAt(target, tip, cam.zoom, connection.route), connection.route, connection.reconnect?.end)
-    : picker && connectorPreview({ node: picker.source, side: picker.side, pin: picker.pin }, { point: picker.end }, picker.route);
+    ? connectorPreview(connection.fixed, endpointAt(target, tip, cam.zoom, connection.route, sliding), connection.route, connection.reconnect?.end,
+      connection.reconnect && { edge: connection.reconnect.edge, ends: edgeEnds(connection.reconnect.edge, byId) })
+    : picker && connectorPreview({ node: picker.source, side: picker.side, at: picker.at, pin: picker.pin }, { point: picker.end }, picker.route);
   const bending = drag?.kind === "bend" && moved ? drag.edge.id : undefined;
   const paths = board.edges.map(saved => {
     // The color picker previews on the selected line before it commits.
@@ -2295,7 +2318,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
-        onPointerLeave={() => { pointer.current = null; }}
+        onPointerLeave={() => { pointer.current = null; setAim(undefined); }}
         onPointerUp={finish}
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
@@ -2596,13 +2619,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               )}
             </svg>
           )}
+          {aim && connecting && !drag && !picker && nodes.includes(aim.node) && (
+            <svg className="wires side-stops" width="1" height="1">
+              <SideStops node={aim.node} zoom={cam.zoom} route={tool as BoardEdge["route"]} />
+              <SpotMark {...endpointPoint(aim)} zoom={cam.zoom} held={onStop(aim)} />
+            </svg>
+          )}
           {target && preview && (
-            <svg className="wires" width="1" height="1">
-              {sides.map(side => {
-                const p = anchor(target, side);
-                return <circle key={side} className="end" cx={p.x} cy={p.y} r={4 / cam.zoom} />;
-              })}
-              <circle className="snap-halo" cx={preview.moving.x} cy={preview.moving.y} r={12 / cam.zoom} />
+            <svg className="wires side-stops" width="1" height="1">
+              <SideStops node={target} zoom={cam.zoom} route={connection!.route} />
+              {(connection!.route === "yarn" || onStop(endpointAt(target, tip, cam.zoom, connection!.route, sliding))) &&
+                <circle className="snap-halo" cx={preview.moving.x} cy={preview.moving.y} r={12 / cam.zoom} />}
               {connection?.route !== "yarn" && <circle className="snap" cx={preview.moving.x} cy={preview.moving.y} r={6 / cam.zoom} />}
             </svg>
           )}
@@ -2922,7 +2949,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               key={kind}
               title={name}
               aria-label={"Add " + name}
-              onClick={() => extend(picker.source, picker.side, picker.end, kind, picker.route, picker.pin)}
+              onClick={() => extend(picker.source, picker.side, picker.end, kind, picker.route, { fromAt: picker.at, fromPin: picker.pin })}
             >
               <Icon />
             </Button>

@@ -51,6 +51,7 @@ export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>):
       copy[end] = endpointPoint(edgeEnd(edge, end, byId));
       delete copy[`${end}Side`];
       delete copy[`${end}Pin`];
+      delete copy[`${end}At`];
     }
     return copy;
   });
