@@ -53,7 +53,8 @@ export function NoteCard({ node, selected, open, readOnly, onOpen, onLeave, onEr
       role="region" aria-label={`Text of ${name}`}
       onPointerDown={event => {
         // A press on the scroll bar scrolls. Anywhere else it selects or drags the note.
-        if (readOnly || event.target === event.currentTarget && event.nativeEvent.offsetX >= event.currentTarget.clientWidth) event.stopPropagation();
+        const { offsetX, offsetY } = event.nativeEvent, { clientWidth, clientHeight } = event.currentTarget;
+        if (readOnly || event.target === event.currentTarget && (offsetX >= clientWidth || offsetY >= clientHeight)) event.stopPropagation();
       }}
       onKeyDown={event => {
         if (event.target !== event.currentTarget || event.key !== "Escape" && event.key !== "Enter") return;

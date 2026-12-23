@@ -190,6 +190,24 @@ test("pictures draw each view as inert text and count what does not fit", async 
   assert.match(await svg({ notes: undefined }), /Empty note/);
 });
 
+test("an exported note keeps task state, list markers, indent levels and quotes", async () => {
+  const picture = (notes: string) => exportSvg(board(note({ notes, width: 360, height: 400 })));
+  const open = await picture("- [ ] Warm cache"), done = await picture("- [x] Warm cache");
+  // Both draw a box. Only the finished task draws a tick in it.
+  for (const svg of [open, done]) assert.match(svg, />Warm cache<\/text>/);
+  assert.equal(open.match(/<rect /g)!.length, done.match(/<rect /g)!.length);
+  assert.equal(done.match(/<path /g)!.length, open.match(/<path /g)!.length + 1);
+
+  const svg = await picture("## Steps\n\n3. Deploy\n3. Verify\n\n- bullet one\n  - nested\n\n> Quote line\n\n```\n- [x] code\n```");
+  for (const marker of ["3.", "4.", "•", "◦"]) assert.ok(svg.includes(`>${marker}</text>`), marker);
+  const left = (words: string) => Number(new RegExp(`<text[^>]* x="([\\d.]+)"[^>]*>${words}</text>`).exec(svg)![1]);
+  assert.ok(left("Steps") < left("bullet one") && left("bullet one") < left("nested"));
+  assert.ok(left("Steps") < left("Quote line"));
+  assert.match(svg, /<rect [^>]*width="3" height="20"/);
+  // Markers inside code are code.
+  assert.match(svg, /IBM Plex Mono[^>]*>- \[x\] code</);
+});
+
 test("section Markdown adds each floating note exactly as written", () => {
   assert.equal(withNotes("Intro", [note({ notes: "# A\r\n" }), note({ notes: " " }), note({ notes: "B" })]), "Intro\n\n---\n\n# A\r\n\n---\n\nB");
   assert.equal(withNotes("", [note({ notes: "B" })]), "B");

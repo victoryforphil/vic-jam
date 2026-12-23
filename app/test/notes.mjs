@@ -244,3 +244,85 @@ for (const [kind, first, second] of [
   await undo(4);
   assert.match(await stored("first"), /Restart the relay\.[^]*clock/);
 });
+
+// Issues #254, #270 and #271: tables keep words whole, the block menu names every block, and a short window
+// keeps the text inside the panel.
+test("note tables, block names and short windows stay readable", async t => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+  t.after(() => server.close());
+  const browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(server.resolvedUrls.local[0]);
+  const shot = name => process.env.NOTES_SHOTS ? page.screenshot({ path: `${process.env.NOTES_SHOTS}/${name}.png` }) : undefined;
+  const wide = "| Service | Owner | Status | Latency | Region | Updated |\n| - | - | - | - | - | - |\n| Gateway | Platform | Healthy | 120 ms | eu-west | Monday |\n\n" + "a".repeat(120);
+  const blocks = ["Plain words", "# Head", "- Bullet", "1. Number", "- [ ] Todo", "> Said", "```text\ncode\n```", "| Cell |\n| --- |\n| 1 |"];
+  const saved = { formatVersion: 1, id: "readable", title: "Synthetic readability", revision: 1, edges: [], nodes: [
+    { id: "part", type: "section", label: "Alpha", x: 0, y: 0, width: 340, height: 260, notes: blocks.join("\n\n") },
+    note("wide", 380, 0, 320, 260, "document", { notes: wide }),
+  ] };
+  const chooser = page.waitForEvent("filechooser");
+  await fileAction(page, "Open JSON");
+  await (await chooser).setFiles({ name: "readable.vicjam.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(saved)) });
+
+  // A wide table scrolls inside the note. Words stay whole and the board stays still.
+  const card = page.locator('.shape[data-item="wide"]');
+  await card.locator(".note-head > span").click();
+  const scroller = card.locator(".note-scroll");
+  await card.locator("table").waitFor();
+  // No part of a word is on two lines. A hyphen stays a normal place to break.
+  const split = await card.locator("th, td").evaluateAll(cells => cells.flatMap(cell => {
+    const text = cell.firstChild, range = document.createRange();
+    return [...text.textContent.matchAll(/[^\s-]+/g)].filter(word => {
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      return range.getClientRects().length > 1;
+    }).map(word => word[0]);
+  }));
+  assert.deepEqual(split, []);
+  assert.ok(await scroller.evaluate(el => el.scrollWidth > el.clientWidth));
+  assert.ok(await card.locator("p").evaluate(el => el.scrollWidth <= el.closest(".note-scroll").clientWidth && el.offsetHeight > 40), "long words wrap");
+  const camera = () => page.locator(".world").evaluate(el => el.style.transform), still = await camera();
+  await scroller.hover();
+  await page.mouse.wheel(60, 0);
+  await page.waitForFunction(() => document.querySelector('[data-item="wide"] .note-scroll').scrollLeft > 0);
+  assert.equal(await camera(), still);
+  await shot("table");
+
+  // Every block type has a readable name.
+  await page.keyboard.press("Escape");
+  await page.locator(".canvas").focus();
+  const part = await page.locator('.shape[data-item="part"]').boundingBox();
+  await page.mouse.click(part.x + 14, part.y + 12);
+  await page.keyboard.press("n");
+  const editor = page.locator(".notes-blocks [contenteditable=true]").first();
+  const menu = page.locator(".notes-inline-tools > .mantine-Button-root");
+  const names = [["Plain words", "Paragraph"], ["Head", "Heading 1"], ["Bullet", "Bulleted list"], ["Number", "Numbered list"],
+    ["Todo", "Task list"], ["Said", "Quote"], ["code", "Code block"], ["Cell", "Table"]];
+  for (const [words, name] of names) {
+    await editor.getByText(words, { exact: true }).click();
+    await page.waitForFunction(value => document.querySelector(".notes-inline-tools > .mantine-Button-root")?.textContent === value, name);
+  }
+  await editor.getByText("Todo", { exact: true }).click();
+  await menu.click();
+  await shot("block-menu");
+  await menu.click();
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+
+  // In a short window the text scrolls above the footer, with at least three lines in view.
+  for (const [width, height] of [[640, 400], [780, 360], [980, 500], [1280, 400], [414, 896]]) {
+    await page.setViewportSize({ width, height });
+    await editor.getByText("Plain words", { exact: true }).click();
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      return { text: box(".notes-blocks-scroll"), live: box(".notes-live"), footer: box(".notes footer"), panel: box(".notes") };
+    });
+    await shot(`short-${width}x${height}`);
+    const at = `${width}×${height} ${JSON.stringify(layout)}`;
+    assert.ok(layout.text.bottom <= layout.footer.top + 0.5, at);
+    assert.ok(layout.footer.bottom <= layout.panel.bottom + 0.5, at);
+    assert.ok(layout.text.height >= 66, at);
+    assert.ok(layout.text.bottom <= layout.live.bottom + 0.5 && layout.live.bottom <= layout.footer.top + 0.5, at);
+  }
+});

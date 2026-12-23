@@ -6,7 +6,7 @@ import {
   BlockNoteViewEditor, BlockTypeSelect, CreateLinkButton, PortalElementOverride, SuggestionMenuController,
   blockTypeSelectItems, getDefaultReactSlashMenuItems, useComponentsContext, useCreateBlockNote, useEditorState,
 } from "@blocknote/react";
-import { Bold, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough } from "lucide-react";
+import { Bold, Code, Ellipsis, Italic, Link, List, ListOrdered, ListTodo, Quote, SquareCode, Strikethrough, Table } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "../components/instrument/button";
 import { Toolbar } from "../components/instrument/toolbar";
@@ -32,6 +32,8 @@ const marks = [["bold", "Bold", Bold], ["italic", "Italic", Italic],
 const listTools = [["bulletListItem", "Bulleted list", List], ["numberedListItem", "Numbered list", ListOrdered],
   ["checkListItem", "Task list", ListTodo]] as const;
 type InlineType = typeof listTools[number][0] | "quote";
+// The menu names lists and quotes as their buttons do. BlockNote shows the internal type of a block it has no item for.
+const blockNames = new Map<string, string>([...listTools.map(([type, label]) => [type, label] as const), ["quote", "Quote"]]);
 const narrowNotes = matchMedia("(max-width: 379px)");
 const subscribeNarrow = (callback: () => void) => {
   narrowNotes.addEventListener("change", callback);
@@ -48,8 +50,19 @@ function NotesFormattingToolbar({ editor }: { editor: NotesBlockEditor }) {
     picked: editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block], active: editor.getActiveStyles(),
   }) });
   const inline = picked.filter(block => Array.isArray(block.content) && block.type !== "codeBlock");
-  const items = useMemo(() => blockTypeSelectItems(editor).filter(item =>
-    item.type === "paragraph" || (item.type === "heading" && !item.props?.isToggleable)), [editor]);
+  const current = picked[0].type;
+  // A code block or table is only named while the selection is in one. Choosing "Table" for other text would
+  // lose it, and so would turning a table into something else.
+  const onlyTables = picked.every(block => block.type === "table");
+  const items = useMemo(() => {
+    type Item = ReturnType<typeof blockTypeSelectItems>[number];
+    const own = (type: "codeBlock" | "table", name: string, icon: typeof Table): Item => ({ type, name, icon: icon as Item["icon"] });
+    if (onlyTables) return [own("table", "Table", Table)];
+    const named = blockTypeSelectItems(editor).filter(item =>
+      item.type === "paragraph" || (item.type === "heading" && !item.props?.isToggleable) || blockNames.has(item.type))
+      .map(item => ({ ...item, name: blockNames.get(item.type) ?? item.name }));
+    return current === "codeBlock" ? [...named, own("codeBlock", "Code block", SquareCode)] : named;
+  }, [editor, current, onlyTables]);
 
   function toggle(type: InlineType) {
     const next = inline.every(block => block.type === type) ? "paragraph" : type;
