@@ -16,6 +16,9 @@ export function website(text: string): URL | undefined {
   if (!url.username && !url.password) return url;
 }
 
+/** Text for outputs that never carry destinations, such as pictures. */
+export const hideUrls = (text: string) => text.replace(/(?:[a-z][\w+.-]*:\/\/|www\.)[^\s<>]+/gi, "[link]");
+
 export function previewText(value: unknown, limit: number) {
   if (typeof value !== "string") return;
   const clean = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();

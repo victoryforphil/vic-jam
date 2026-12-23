@@ -37,8 +37,11 @@ import {
   Minus,
   Move,
   NotebookPen,
+  NotebookText,
   PanelTopClose,
   Pencil,
+  Pin as PinIcon,
+  PinOff,
   Group,
   Spline,
   Ungroup,
@@ -53,6 +56,7 @@ import {
   TextSelect,
   Trash2,
   Sheet,
+  StickyNote,
   Table2,
   Type,
   Undo2,
@@ -96,7 +100,7 @@ import { arrowMarker, dashArray, isStyled, normalizeLine, resolveLine, type Arro
 import { YarnLayer, drawing, type Thread } from "./yarn-layer";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { threadColor, yarnColors } from "./yarn";
-import { moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
+import { carriedNodes, moveEdits, movingNodes, placementEdits, resizeEdits, sectionAt, sectionBounds, sectionDepths, subtree } from "./sections";
 import { crossedThreshold, dragRect, marqueeItems, selectionBounds } from "./selection";
 import { activeDrill, groupCandidates, groupEdits, groupScope, selectedGroup, toggleGroup, ungroupEdits, withGroups, type Drill } from "./groups";
 import { groupBox, scaleEdits, scaleMembers, type Rect } from "./group-resize";
@@ -137,6 +141,8 @@ import { LocalDrafts, boardChoiceKey, type BoardChoice, type DraftControls, type
 import { webBoardStore } from "./web-board-store";
 import { CustomFill } from "./custom-fill";
 import { NotesPanel, NoteTab, besideCanvas } from "./notes";
+import { fitNote, noteName, noteSize, noteViewPatch, noteViews, pinHost } from "./board-note";
+import { NoteCard, NoteTools } from "./note-card";
 import { FormatToolbar, markShortcut } from "./format-toolbar";
 import "./editor.css";
 import { appearanceOptions, chooseAppearance, useAppearance } from "./appearance";
@@ -150,7 +156,7 @@ import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy, rememberCanvasCopy, type CanvasCopy } from "./canvas-clipboard";
 import { corners, keepsProportions, type Corner } from "./resize";
-import { parseReview, type ImageUpload } from "./sharing";
+import { isLinkTarget, parseReview, type ImageUpload } from "./sharing";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
 import { DrawingArt, ShapeArt, ShapeLibrary, pickerEntries, symbolCaption, symbolName, type LibraryMode } from "./shape-library";
@@ -187,7 +193,7 @@ type Connection = {
 type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "marquee"; start: Point; add: boolean }
-  | { kind: "move"; start: Point; ids: Set<string>; scene?: SnapScene; toggle?: string; noteSection?: string }
+  | { kind: "move"; start: Point; ids: Set<string>; scene?: SnapScene; toggle?: string; noteId?: string }
   | { kind: "resize"; start: Point; node: BoardNode; corner: Corner; scene: ResizeScene }
   | { kind: "scale"; start: Point; ids: Set<string>; box: Rect; corner: Corner; scene: ResizeScene }
   | { kind: "create"; start: Point; shape: string }
@@ -212,13 +218,15 @@ const toolAliases: Partial<Record<Tool, string>> = {
   select: "pointer cursor move", hand: "drag navigate", box: "rectangle square", ellipse: "circle oval",
   diamond: "rhombus", symbol: "shape library picker icons", bent: "elbow line link", straight: "arrow line link",
   yarn: "pin string thread link", section: "frame area", pen: "draw path freehand", text: "writing textbox label typography",
-  table: "grid spreadsheet table rows columns cells data",
+  table: "grid spreadsheet table rows columns cells data", "floating-note": "sticky markdown document comment page",
 };
 // Words people search for that a context menu label leaves out.
 const actionAliases: Record<string, string> = {
   "Copy as PNG": "export image clipboard", "Save as PNG": "export image download",
   "Save as SVG": "export vector download", "Export graph JSON": "download data",
-  "Copy section review link": "share url", "Change shape…": "replace swap symbol",
+  "Copy section review link": "share url", "Copy note review link": "share url", "Edit note": "open markdown write",
+  "Show as icon": "note view button small", "Show as title": "note view first line", "Show as document": "note view embed scroll",
+  "Pin to…": "attach follow move with item", "Unpin": "detach release", "Change shape…": "replace swap symbol",
   "Connect right": "quick connect", "Hide controls": "clean content presentation", "Show controls": "clean editing toolbar",
   "Show as Table": "switch view document simple", "Show as Sheet": "switch view spreadsheet grid", "Edit label": "rename text", "Delete": "remove",
   "Make label movable": "drag detach text box", "Fix label": "attach lock merge text back into shape",
@@ -227,7 +235,9 @@ const actionAliases: Record<string, string> = {
 // Category of each context menu action. The rest are edits.
 const actionCategories: Record<string, string> = {
   "Copy as PNG": "Export", "Save as PNG": "Export", "Save as SVG": "Export", "Export graph JSON": "Export",
-  "Copy section review link": "File", "Fit section": "View", "Edit notes": "Notes", "Add notes": "Notes",
+  "Copy section review link": "File", "Copy note review link": "File", "Fit section": "View", "Edit notes": "Notes", "Add notes": "Notes",
+  "Edit note": "Notes", "Copy Markdown": "Notes", "Pin to…": "Notes", "Unpin": "Notes",
+  ...Object.fromEntries(noteViews.map(view => [`Show as ${view}`, "Notes"])),
   "Connect right": "Connect", "Start arrow here": "Connect", "Start yarn here": "Connect",
   ...Object.fromEntries(layerCommands.map(({ label }) => [label, "Arrange"])),
 };
@@ -236,6 +246,7 @@ const alignIcons = {
   left: AlignStartVertical, center: AlignCenterVertical, right: AlignEndVertical,
   top: AlignStartHorizontal, middle: AlignCenterHorizontal, bottom: AlignEndHorizontal,
 };
+const noteViewIcons = { icon: NotebookText, title: Type, document: StickyNote };
 const nudge: Record<string, Point> = { ArrowUp: vectors.top, ArrowDown: vectors.bottom, ArrowLeft: vectors.left, ArrowRight: vectors.right };
 
 export function Editor({ review, section, compact = false, cloud, web }: {
@@ -333,7 +344,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const createPointer = useRef<Point>(undefined);
   const clipboardCopy = useRef<CanvasCopy>(undefined);
   const lastCanvasPaste = useRef<{ text: string; boardId: string; at: Point; count: number }>(undefined);
-  const [notes, setNotes] = useState("");
+  // A link to a note that shows only its icon or title opens the text with it.
+  const [notes, setNotes] = useState(() => review?.nodes.some(node => node.id === section && node.type === "note" && node.view !== "document") ? section! : "");
+  // The note waiting for an item to be pinned to, and the item under the pointer.
+  const [pinning, setPinning] = useState<{ note: string; over?: string }>();
   const pendingNotes = useRef<number | undefined>(undefined);
   const focusNotes = useRef(false);
   const [, requestFocus] = useReducer((count: number) => count + 1, 0);
@@ -472,16 +486,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const step = (event.shiftKey ? 60 : 6) / cam.zoom;
     adjustEdge(link.id, { x: handle.x + key.x * step, y: handle.y + key.y * step });
   }
-  const noted = byId.get(notes)?.type === "section" ? byId.get(notes) : undefined;
+  const hasDocument = (node?: BoardNode) => node?.type === "section" || node?.type === "note";
+  const noted = hasDocument(byId.get(notes)) ? byId.get(notes) : undefined;
   const reviewToken = review ? parseReview(location.hash)?.token : undefined;
   const notionScope = (node: BoardNode) => cloud || reviewToken ? { board: board.id, node: node.id, viewer: reviewToken } : undefined;
   const notionWaiting = (node: BoardNode) => !!(node.notion?.ref && cloud && !cloud.hasNotionRef(node.id, node.notion.ref));
-  const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
+  const linked = review && section ? board.nodes.find(node => node.id === section && isLinkTarget(node)) : undefined;
   // The focused shape and the movable label that goes with it, whichever of the two is focused.
   const companion = active && companionOf(nodes, active.id);
   const labelNode = active?.labelFor ? active : companion;
   const labelHost = active?.labelFor ? hostOf(nodes, active) : companion && active;
-  const formatTarget = active?.assetId || active?.type === "code" || active?.type === "table" || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : companion ?? active ?? edge;
+  const formatTarget = active?.assetId || active?.type === "code" || active?.type === "table" || active?.type === "note" || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : companion ?? active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
       const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
@@ -523,6 +538,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     endDrag();
     setHelp(undefined);
     setShare(undefined);
+    setPinning(undefined);
     setFillPreview(undefined);
     edit("");
     setTextDraft(undefined);
@@ -557,8 +573,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     else setCam(home);
   }
 
+  function fitLinked() {
+    if (linked?.type === "note") fitBounds(bounds(linked));
+    else if (linked) fitSection(linked.id);
+  }
+
   useEffect(() => {
-    if (linked) fitSection(linked.id);
+    if (linked) fitLinked();
     else fit(board);
     const el = canvas.current!;
     if (!review && document.activeElement === document.body) el.focus({ preventScroll: true });
@@ -566,9 +587,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (e.target instanceof Element && e.target.closest("[data-notion-scroll]")) return;
       // A code panel or table being edited keeps its wheel. A selected one does while it has somewhere to scroll.
       // Pinch and Control-wheel still zoom the board.
-      const code = !e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest<HTMLElement>("[data-code-scroll], [data-table-scroll]");
+      const code = !e.ctrlKey && !e.metaKey && e.target instanceof Element && e.target.closest<HTMLElement>("[data-code-scroll], [data-table-scroll], [data-note-scroll]");
       if (code) {
-        const scroller = code.matches("[data-table-scroll]") ? code : code.querySelector(".cm-scroller, .code-fallback");
+        const scroller = code.matches("[data-table-scroll], [data-note-scroll]") ? code : code.querySelector(".cm-scroller, .code-fallback");
         if ((code.dataset.codeScroll ?? code.dataset.tableScroll) === "editing" || (scroller &&
           (scroller.scrollHeight > scroller.clientHeight || scroller.scrollWidth > scroller.clientWidth))) return;
       }
@@ -582,6 +603,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+
+  const centered = (at: Point, { width, height }: Pick<BoardNode, "width" | "height">) =>
+    ({ x: at.x - width / 2, y: at.y - height / 2, width, height });
 
   // Compact presets apply to shapes; sections keep their own size and translucent fill.
   function draftShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, source?: BoardNode) {
@@ -602,6 +626,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const cells = blankCells();
       const { width, height } = fitTable({ cells, header: true, width: tableSize.width });
       return { ...makeNode("table", at, width, height), fill: undefined, cells, header: true as const, view: "table" as const };
+    }
+    if (type === "floating-note") {
+      return { ...makeNode("note", at), ...centered(at, fitNote("document", size ?? noteSize)), fill: undefined, view: "document" as const };
     }
     if (type === "code") {
       // The theme colors a code panel.
@@ -869,12 +896,45 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (patch) commit({ type: "updateNode", id, patch });
   }
 
+  const pinnable = (id: string) => pinHost(doc.current.nodes, id);
+
+  /** The item a press would pin to: the topmost one under the pointer, or the section around it. */
+  function pinTarget(at: Point) {
+    const inside = ({ x, y, width, height }: Rect) => at.x >= x && at.y >= y && at.x <= x + width && at.y <= y + height;
+    const item = [...nodes].reverse().find(node => node.type !== "section" && inside(bounds(node)));
+    // Another note covers what is behind it, and takes no pin.
+    const id = item ? item.id : sectionAt(nodes, depths, at, cam.zoom);
+    return id === undefined ? undefined : pinnable(id)?.id;
+  }
+
+  /** The note keeps its place, group and section. Only what it moves with changes. */
+  function pinNote(id: string, to: string | undefined) {
+    setPinning(undefined);
+    present(id, node => node.type === "note" && node.pinnedTo !== to ? { pinnedTo: to } : undefined);
+  }
+
+  function togglePin(note: BoardNode) {
+    if (note.pinnedTo) pinNote(note.id, undefined);
+    else setPinning(pinning ? undefined : { note: note.id });
+  }
+
+  function itemName(id: string) {
+    const node = byId.get(id);
+    if (!node) return "item";
+    const kind = node.type === "table" ? tableName(node) : node.type === "code" ? "Code panel" : node.type === "section" ? "Section"
+      : node.type === "link" ? node.notion ? "Notion card" : new URL(node.label).host : node.type === "image" ? "Image" : node.type === "path" ? "Drawn path"
+      : node.type === "drawing" ? drawings.get(node.drawingId!)?.name ?? "Drawing" : node.symbol ? symbolName(node) : node.type;
+    const words = node.type === "link" ? "" : visibleLabel(nodes, node).replace(/\s+/g, " ").trim();
+    return words.length > 40 ? words.slice(0, 39) + "…" : words || kind;
+  }
+
   /** Text on most shapes, points on a path. A shape with a movable label edits that text box. */
   function openItem(id: string) {
     const current = doc.current.nodes;
     const node = current.find(node => node.id === id);
     // There is nothing to type in until a collapsed panel is open again.
     if (node?.collapsed !== undefined) present(id, collapsePatch);
+    if (node?.type === "note") return openNotes(id, true);
     if (node?.type === "path") return reshape(id);
     if (node?.type === "drawing") return;
     const companion = companionOf(current, id);
@@ -1100,18 +1160,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // An open panel follows the selected section once a drag ends. Anything else keeps the
   // current notes in place, so the author can still work on the diagram beside them.
   useEffect(() => {
-    if (!noted || drag || editing || pendingNotes.current !== undefined || notes === selected || active?.type !== "section") return;
+    if (!noted || drag || editing || pendingNotes.current !== undefined || notes === selected || !hasDocument(active)) return;
     doc.flush();
-    setNotes(active.id);
+    setNotes(active!.id);
   }, [selected, drag, editing, noted, active]);
 
-  // Bring the section out from under the panel when it opens.
+  // Bring the section out from under the panel when it opens, and all of a note that fits beside it.
   useLayoutEffect(() => {
     if (!noted) return;
     const x = cam.x + noted.x * cam.zoom, y = cam.y + noted.y * cam.zoom;
     let dx = 0, dy = 0;
     if (besideCanvas()) {
-      if (x < innerWidth) dx = Math.max(0, x - canvasWidth() + 180);
+      const across = canvasWidth(), width = noted.width * cam.zoom;
+      if (x < innerWidth) dx = Math.max(0, x - across + 180, noted.type === "note" ? Math.min(x - 24, x + width + 40 - across) : 0);
     } else if (y < innerHeight) dy = Math.max(0, Math.min(y - 64, y + noted.height * cam.zoom + 16 - innerHeight * 0.38));
     if (dx || dy) setCam(c => ({ ...c, x: c.x - dx, y: c.y - dy }));
   }, [noted?.id]);
@@ -1142,7 +1203,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const asset = libraryAsset(type === "box" && category ? "rectangle" : type);
       const art = drawing ? <DrawingArt drawing={drawing} /> : asset ? <ShapeArt asset={asset} /> : undefined;
       const label = name ?? asset!.name;
-      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Sheet : type === "document-table" ? Table2 : undefined;
+      const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Sheet : type === "document-table" ? Table2 : type === "floating-note" ? NotebookPen : undefined;
       return {
         id: type, label, action: `Place ${label}`,
         icon: Icon ? <Icon /> : art,
@@ -1151,7 +1212,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           {art}
         </div>,
         run: () => {
-          placeShape(type, origin, undefined, !category && type !== "section" && type !== "code" && type !== "table" && type !== "document-table");
+          placeShape(type, origin, undefined, !category && type !== "section" && type !== "code" && type !== "table" && type !== "document-table" && type !== "floating-note");
           if (category) rememberCreated(category, type);
         },
       };
@@ -1175,6 +1236,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       { ...group("shapes", "Shapes", ["diamond", "ellipse", "triangle"]), mnemonic: "s" },
       { id: "lines", label: "Lines", entries: [lineEntry("straight", "Arrow"), lineEntry("yarn", "Yarn")] },
       { id: "text", label: "Text", action: "Place Text", icon: <Type />, run: () => placeText(origin) },
+      shapeEntry("floating-note", "Floating note"),
       shapeEntry("section", "Section"),
       shapeEntry("code", "Code editor"),
       shapeEntry("table", "Sheet"),
@@ -1400,6 +1462,25 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ...layers,
       deleteItem,
     ] };
+    if (active?.type === "note") return { label: "Note actions", actions: [
+      copy,
+      { label: "Edit note", icon: Pencil, shortcut: "Enter", run: () => openNotes(active.id, true) },
+      ...noteViews.filter(view => view !== active.view).map((view, index) => ({ label: `Show as ${view}`, icon: noteViewIcons[view], separate: index === 0,
+        run: () => present(active.id, node => noteViewPatch(node, view)) })),
+      active.pinnedTo ? { label: "Unpin", icon: PinOff, title: `Pinned to ${itemName(active.pinnedTo)}`, run: () => togglePin(active) }
+        : { label: "Pin to…", icon: PinIcon, run: () => setPinning({ note: active.id }) },
+      { label: "Copy Markdown", icon: CodeXml, run: () => {
+        void navigator.clipboard.writeText(doc.snapshotForExport().nodes.find(node => node.id === active.id)?.notes ?? "")
+          .catch(() => doc.setError("Couldn’t copy the note. Open its Markdown source and copy from there."));
+      } },
+      ...(!cloud ? [{ label: "Copy note review link", icon: Link2, run: () => setShare({ sectionId: active.id, copyNow: true }) }] : []),
+      ...grouping,
+      { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
+        run: () => extend(active, "right") },
+      ...starts,
+      ...layers,
+      deleteItem,
+    ] };
     if (active?.labelFor) return { label: "Shape label actions", actions: [
       copy,
       editLabel,
@@ -1489,8 +1570,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       id: `${path}:${extra.id ?? name}`, label: `${path} / ${name}`, group: path.split(" / ")[0] });
     const click = (selector: string) => () => document.querySelector<HTMLButtonElement>(selector)?.click();
     const current = () => canvas.current?.focus({ preventScroll: true });
-    const sections = nodes.filter(node => node.type === "section");
-    const notesTarget = active?.type === "section" ? active : noted;
+    const documents = nodes.filter(hasDocument);
+    const notesTarget = active?.type === "section" ? active : noted?.type === "section" ? noted : undefined;
 
     if (!review) {
       const menu = contextActions(local(center(), cam));
@@ -1505,7 +1586,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (active && !active.assetId && active.type !== "section" && !active.labelFor) for (const side of sides) {
         if (side !== "right") add("Connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
       }
-      if (active && !active.assetId && active.type !== "drawing" && active.type !== "code" && active.type !== "table") {
+      if (active && !active.assetId && active.type !== "drawing" && active.type !== "code" && active.type !== "table" && active.type !== "note") {
         if (active.type === "link") {
           add("Link", "Open link", click(".shape.selected .link-source button"), { keywords: "visit website url" });
           document.querySelectorAll<HTMLButtonElement>(".link-actions button:not([aria-label=Delete])").forEach(button =>
@@ -1520,6 +1601,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           }
           if (!active.path) add("Color / Fill", "Custom…", click(".colors .custom-fill > button"), { keywords: "color picker hex" });
         }
+      }
+      if (active?.type === "note") for (const { id } of nodes) {
+        // The keyboard way to pin. A press on the board does the same.
+        if (pinnable(id)?.id === id && id !== active.pinnedTo) add("Notes / Pin to", itemName(id), () => pinNote(active.id, id),
+          { id, keywords: "attach follow move with item" });
       }
       if (alignable) for (const { align: to, label } of alignCommands) {
         const Icon = alignIcons[to];
@@ -1578,7 +1664,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           () => void (doc.sync?.unsafe ? doc.save() : keepLocal()), { keywords: "recovery offline" });
       }
       add("File", "Rename board", () => titleInput.current?.focus(), { keywords: "title name" });
-      add("File", "Share…", () => setShare({ sectionId: active?.type === "section" ? active.id : undefined }),
+      add("File", "Share…", () => setShare({ sectionId: active && isLinkTarget(active) ? active.id : undefined }),
         { keywords: "review link publish invite", icon: <Share2 /> });
       add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
       add("File", "Snapping settings…", () => settings.current?.open("canvas"), { keywords: "preferences options canvas magnet align yarn" });
@@ -1596,6 +1682,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const [, BoxIcon] = tools[2], [, SectionIcon] = tools[9];
       place("Basic", "box", "Box", "shape rectangle square", <BoxIcon />);
       place("Sections", "section", "Section", "frame area", <SectionIcon />);
+      place("Notes", "floating-note", "Floating note", "sticky markdown document comment page text", <NotebookPen />);
       place("Code", "code", "Code editor", "panel snippet source program script", <CodeXml />);
       place("Tables", "table", "Sheet", "table grid spreadsheet rows columns cells data", <Sheet />);
       place("Tables", "document-table", "Table", "document grid rows columns cells fitted", <Table2 />);
@@ -1634,9 +1721,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       exportNotes.current = true;
       openNotes(notesTarget.id, true);
     }, { disabled: !notesTarget, detail: notesTarget ? undefined : "Open a section’s notes", keywords: "notes md download" });
-    for (const node of sections) {
+    for (const node of documents) {
       if (review && !node.notes) continue;
-      add("Notes", node.label || "Section", () => openNotes(node.id, true), { id: node.id, keywords: "section open read edit" });
+      add("Notes", node.type === "note" ? noteName(node) : node.label || "Section", () => openNotes(node.id, true),
+        { id: node.id, keywords: node.type === "note" ? "floating note open read edit" : "section open read edit" });
     }
     if (noted) {
       add("Notes", "Close notes", () => leaveNotes(true), { keywords: "sidebar panel hide" });
@@ -1648,7 +1736,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
     add("View", "Fit board", () => fit(), { shortcut: ["Shift 1"], keywords: "zoom all whole diagram", icon: <Maximize /> });
     if (!review) add("View", "Fit selection", fitSelection, { disabled: !active && !groupBounds, shortcut: ["Shift 2"], keywords: "zoom" });
-    if (linked) add("View", "Fit linked section", () => fitSection(linked.id), { keywords: "zoom return" });
+    if (linked) add("View", `Fit linked ${linked.type}`, fitLinked, { keywords: "zoom return" });
     add("View", "Zoom in", () => zoom(1.25), { icon: <Plus /> });
     add("View", "Zoom out", () => zoom(0.8), { icon: <Minus /> });
     add("View", "Actual size", () => zoom(1 / cam.zoom), { keywords: "reset zoom 100%" });
@@ -1747,6 +1835,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         showContext(undefined, at, origin, true);
         return;
       }
+      if (e.key === "Escape" && pinning) {
+        e.preventDefault();
+        setPinning(undefined);
+        return;
+      }
       if (e.key === "Escape" && drag) {
         e.preventDefault();
         didDrag.current = true;
@@ -1815,7 +1908,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           document.querySelector<HTMLElement>(".notion-mode select"))?.focus();
         else if (!mod && selected) openItem(selected);
         else if (!mod && tool === "text") placeText(local(createPoint(el), cam));
-        else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section" || tool === "table"))
+        else if (!mod && (tool === "box" || tool === "ellipse" || tool === "diamond" || tool === "section" || tool === "table" || tool === "floating-note"))
           placeShape(tool, local(center(), cam));
         else if (!mod && armed) placeShape(armed, local(center(), cam));
         return;
@@ -1849,15 +1942,19 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           e.preventDefault();
           if (!e.repeat) switchTool("section");
         }
+        if (k === "n") {
+          e.preventDefault();
+          if (!e.repeat) switchTool("floating-note");
+        }
         if (k === "r" && edge && !mod && !drag) {
           e.preventDefault();
           if (!e.repeat) resetRoute();
         }
         return;
       }
-      if (k === "n" && (noted || active?.type === "section")) {
+      if (k === "n" && (noted || hasDocument(active))) {
         e.preventDefault();
-        if (!e.repeat) openNotes(active?.type === "section" ? active.id : notes, true);
+        if (!e.repeat) openNotes(hasDocument(active) ? active!.id : notes, true);
         return;
       }
       if (k === "f" && active?.assetId) {
@@ -2015,7 +2112,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     } else if (armed) {
       select();
       setDrag({ kind: "create", start, shape: armed });
-    } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse" || tool === "text" || tool === "table") {
+    } else if (tool === "section" || tool === "box" || tool === "diamond" || tool === "ellipse" || tool === "text" || tool === "table" || tool === "floating-note") {
       select();
       setDrag({ kind: "create", start, shape: tool });
     } else if (bender) {
@@ -2049,7 +2146,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const { corner } = handle;
       const members = board.nodes.filter(node => ids.has(node.id));
       if (box) setDrag({ kind: "scale", start, ids, box, corner, scene: {
-        box, still: leftBehind(board.nodes, ids), corner, fit: "group",
+        box, still: leftBehind(board.nodes, movingNodes(board, ids)), corner, fit: "group",
         place: by => {
           const placed = scaleMembers(members, ids, box, by, corner, textHeight);
           return groupBox(members.map(node => ({ ...node, ...placed.get(node.id) })), ids)!;
@@ -2068,15 +2165,22 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const next = sibling ? new Set([sibling.id])
         : withGroups(nodes, toggle ? new Set([...selection, item.id]) : selection.has(item.id) ? selection : new Set([item.id]));
       if (!toggle && !sibling) setSelection(next);
-      const noteSection = !toggle && next.size === 1 && "type" in item && item.type === "section" ? item.id : undefined;
+      // A press on a section's title, or on a note that shows no text of its own, opens its document.
+      const noteId = !toggle && next.size === 1 && "type" in item &&
+        (item.type === "section" || item.type === "note" && item.view !== "document") ? item.id : undefined;
       const ids = movingNodes(board, next);
-      setDrag({ kind: "move", start, ids, scene: snapScene(board.nodes, ids), toggle, noteSection });
+      setDrag({ kind: "move", start, ids, scene: snapScene(board.nodes, ids), toggle, noteId });
     } else if (tool === "select") setDrag({ kind: "marquee", start, add: e.shiftKey });
     else select();
   }
 
   function move(e: Pointer) {
     pointer.current = point(e);
+    if (pinning) {
+      const over = pinTarget(local(point(e), cam));
+      if (over !== pinning.over) setPinning({ ...pinning, over });
+      return;
+    }
     if (connection?.quick && (captured.current === undefined || e.pointerId === captured.current)) {
       setPos(point(e));
       setSliding(e.ctrlKey || e.metaKey);
@@ -2144,10 +2248,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         // A snap can hold an item exactly where it started.
         if (delta.x || delta.y) commit(...moveEdits(doc.current, drag.ids, delta));
       }
-      const noteSection = drag.noteSection;
-      if (!moved && noteSection && noteSection !== notes) {
+      const { noteId } = drag;
+      if (!moved && noteId && noteId !== notes) {
         // Opening the sidebar can move or cover the title before the second click lands.
-        pendingNotes.current = window.setTimeout(() => openNotes(noteSection), 500);
+        pendingNotes.current = window.setTimeout(() => openNotes(noteId), 500);
       }
     }
     if (drag.kind === "scale" && moved) {
@@ -2275,14 +2379,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     let selectedNodes = 0;
     for (const id of selection) {
       if (byId.has(id) && ++selectedNodes === 2) {
-        scaleSet = movingNodes(board, selection);
+        scaleSet = carriedNodes(board, selection);
         break;
       }
     }
   }
   const scaleBounds = scaleSet && groupBox(nodes, scaleSet);
   const outlineBounds = scaleBounds ?? groupBounds;
-  const resizeBox = active && !review && tool === "select" && !space &&
+  const pinnedHost = active?.type === "note" && !drag ? active.pinnedTo : undefined;
+  // The icon has one size.
+  const resizeBox = active && !review && tool === "select" && !space && !pinning && active.view !== "icon" &&
     (!editing || ((active.type === "code" || active.type === "table") && editing === active.id)) && !pathBeingEdited &&
     !marquee && !carrying && !connection && !picker && !library ? { ...bounds(active), node: active } : undefined;
   // Skip alternate grid lines as the view pulls back. Keep dots aligned to board coordinates.
@@ -2336,6 +2442,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         className="canvas"
         tabIndex={0}
         aria-label="Drawing canvas"
+        data-pinning={pinning ? "" : undefined}
         data-mode={review || space ? "hand" : connection?.quick ? connection.route : tool}
         style={{
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
@@ -2358,6 +2465,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           if (event.button === 2 || (event.button === 0 && event.ctrlKey && mac)) {
             event.preventDefault();
             event.stopPropagation();
+            return;
+          }
+          if (pinning && event.button === 0 && !space) {
+            // The press chooses an item. It never selects, drags or draws.
+            event.preventDefault();
+            event.stopPropagation();
+            didDrag.current = true;
+            const to = pinTarget(local(point(event), cam));
+            if (to) pinNote(pinning.note, to);
+            canvas.current?.focus({ preventScroll: true });
             return;
           }
           if (connection?.quick) begin(event);
@@ -2471,7 +2588,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             )}
           </svg>
           {(textDraft ? [...nodes, grown(textDraft)] : nodes).map((node) => {
-            const section = node.type === "section", code = node.type === "code", text = node.type === "text", table = node.type === "table";
+            const section = node.type === "section", code = node.type === "code", text = node.type === "text", table = node.type === "table", floating = node.type === "note";
             const draft = node.id === textDraft?.id;
             const customFrame = node.appearance && [node.appearance.frame, node.appearance.frameColor, node.appearance.frameWidth]
               .some(value => value !== undefined);
@@ -2503,10 +2620,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               data-item={node.id}
               data-custom-frame={customFrame || undefined}
               data-style-target={canStyle(node, "opacity") || table || undefined}
-              role={node.type === "link" || code || table || tasks || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
+              role={node.type === "link" || code || table || tasks || floating && (review || node.view === "document") || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
               tabIndex={draft || (review && !code && !table) ? undefined : riding ? -1 : 0}
-              aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !tasks && !(text && editing === node.id) ? selection.has(node.id) : undefined}
-              aria-label={node.labelFor ? `Label: ${node.label}` : table ? `${tableName(node)}${node.label ? ": " + node.label : ""}, ${node.cells!.length} by ${node.cells![0].length}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : code ? `Code panel: ${node.label || languageNames[node.language!]}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
+              aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !tasks && !(floating && node.view === "document") && !(text && editing === node.id) ? selection.has(node.id) : undefined}
+              aria-label={node.labelFor ? `Label: ${node.label}` : floating ? `Note: ${noteName(node)}.${node.pinnedTo ? ` Pinned to ${itemName(node.pinnedTo)}.` : ""}${review ? "" : " Enter edits."}` : table ? `${tableName(node)}${node.label ? ": " + node.label : ""}, ${node.cells!.length} by ${node.cells![0].length}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : code ? `Code panel: ${node.label || languageNames[node.language!]}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
                 : node.symbol ? symbolName(movable ? { ...node, label: words } : node) : node.path ? "Drawn path" : drawing ? drawing.name : words || "Empty " + node.type}
               className={
                 "shape " +
@@ -2516,6 +2633,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 (host ? isIcon(shapeAsset(host)) ? " companion below" : " companion" : "") +
                 (!riding && (draft || shown.has(node.id)) ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
+                (pinning ? pinning.over === node.id ? " pin-aim" : "" : pinnedHost === node.id ? " pin-host" : "") +
                 (linked?.id === node.id ? " linked" : "")
               }
               style={{
@@ -2561,7 +2679,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 <BoardImage asset={node.assetId} reviewId={review?.id} cloudId={cloud ? board.id : undefined}
                   upload={share ? upload : undefined} />
               </> : <>
-              {table ? <TablePanel node={node} boardId={board.id} selected={selected === node.id} active={editing === node.id}
+              {floating ? <NoteCard node={node} selected={selected === node.id} open={noted?.id === node.id} readOnly={!!review}
+                onOpen={() => openNotes(node.id, true)} onLeave={() => canvas.current?.focus({ preventScroll: true })} onError={doc.setError} />
+              : table ? <TablePanel node={node} boardId={board.id} selected={selected === node.id} active={editing === node.id}
                 readOnly={!!review}
                 onActivate={() => { if (!review) select(node.id); edit(node.id); }}
                 onLeave={focus => {
@@ -2731,7 +2851,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       {exportAction && active?.type === "section" && <SectionExport board={board} section={active}
         action={exportAction} close={() => setExportAction(undefined)} />}
       {review && section && <LinkTarget target={linked} revision={board.revision}
-        fitTarget={() => linked && fitSection(linked.id)} fitBoard={() => fit()} />}
+        fitTarget={fitLinked} fitBoard={() => fit()} />}
       {review ? <ReviewBar board={board} appearance={appearance} /> : (
       <header className="surface filebar" data-tauri-drag-region="">
         <span className="brand">
@@ -2779,7 +2899,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </Button>
           <Button ref={shareButton} role={actionRole} variant="ghost" aria-label="Share" aria-haspopup="dialog"
             title={cloud ? "Share edit link" : undefined} aria-expanded={!!share}
-            onClick={() => setShare({ sectionId: active?.type === "section" ? active.id : undefined })}>
+            onClick={() => setShare({ sectionId: active && isLinkTarget(active) ? active.id : undefined })}>
             <Share2 /> <span>Share</span>
           </Button>
           {compact && <div role="separator" />}
@@ -2841,6 +2961,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </StatusBarSegment>
         </StatusBar>
       )}
+      {pinning && <span className="text-hint" role="status">Click the item this note should move with · Esc to cancel</span>}
       {!review && (tool === "text" || editing && (textDraft || nodes.some(node => node.id === editing && node.type === "text"))) && (
         <span className="text-hint" role="status">{tool === "text" ? "Click to type · Enter to place with the keyboard"
           : `${mac ? "⌘" : "Ctrl"}+Enter to finish · Esc to cancel`}</span>
@@ -2894,6 +3015,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               onClean={() => present(active.id, cleanPatch)}
               onReturn={to => (to === "cells" ? canvas.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(active.id)}"] [role=grid]`)
                 : canvas.current)?.focus({ preventScroll: true })} />
+          ) : active.type === "note" ? (
+            <NoteTools node={active} host={active.pinnedTo && itemName(active.pinnedTo)} pinning={pinning?.note === active.id}
+              onView={view => present(active.id, node => noteViewPatch(node, view))}
+              onOpen={() => openNotes(active.id, true)} onPin={() => togglePin(active)} onDelete={remove} onHistory={doc.history}
+              onReturn={() => canvas.current?.focus({ preventScroll: true })} />
           ) : <>
             {active.type !== "drawing" && active.type !== "text" && <>
             {active.path?.closed && <Button variant="ghost" className="paint-target" title="Switch between line and fill color"

@@ -42,11 +42,14 @@ export function alignEdits(board: Board, selection: ReadonlySet<string>, align: 
   };
   const target = line(units.flat());
   const shifts = new Map<string, Point>();
+  const owner = new Map(units.flatMap(unit => unit.map(node => [node.id, unit] as const)));
   for (const unit of units) {
     const shift = target - line(unit);
     // Centers can differ by a rounding error after an earlier align. That isn't a move.
     if (Math.abs(shift) < 1e-6) continue;
     for (const id of movingNodes(board, new Set(unit.map(node => node.id)))) {
+      // A pinned note that is selected too lines up on its own.
+      if (owner.has(id) && owner.get(id) !== unit) continue;
       shifts.set(id, axis === "x" ? { x: shift, y: 0 } : { x: 0, y: shift });
     }
   }

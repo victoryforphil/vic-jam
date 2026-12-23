@@ -2,6 +2,7 @@ import { Check, ChevronRight, CodeXml, Copy, Download, NotebookPen, NotebookText
 import { Fragment, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Button } from "../components/instrument/button";
 import { downloadFile } from "./files";
+import { noteName } from "./board-note";
 import type { Board, BoardNode } from "./model";
 import type { NotesEditorProps } from "./notes-editor";
 import { NotesSourceFallback } from "./notes-source-fallback";
@@ -49,6 +50,7 @@ function ancestors(board: Board, section: BoardNode) {
   return path;
 }
 
+/** The document of a section or of a floating note. Both use the same editor and Markdown source. */
 export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, doc, scope, wait, onSelect, onLeave }: {
   board: Board;
   section: BoardNode;
@@ -66,8 +68,10 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   const [raw, setRaw] = useState(false);
   const [linking, setLinking] = useState(false);
   const [showBoard, setShowBoard] = useState(false);
+  // A floating note is a document of its own: no Notion page, private draft or section picture.
+  const floating = section.type === "note";
   const linked = section.notion?.ref;
-  const draft = usePrivateNotes(board.id, section.id, !readOnly && !linked);
+  const draft = usePrivateNotes(board.id, section.id, !readOnly && !linked && !floating);
   const showingPrivate = !showBoard && draft.source !== undefined;
   const markdown = !linked && !linking && !showingPrivate;
   const [failed, setFailed] = useState(false);
@@ -78,7 +82,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   const [feedback, setFeedback] = useState<{ id: string; error?: string; status?: string }>();
   const result = feedback?.id === section.id ? feedback : undefined;
   const source = section.notes ?? "";
-  const label = plain(section.label);
+  const label = floating ? noteName(section) : plain(section.label);
   const path = ancestors(board, section);
 
   useEffect(() => {
@@ -139,7 +143,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   }
 
   async function exportZip() {
-    if (exporting || showingPrivate || linking) return;
+    if (floating || exporting || showingPrivate || linking) return;
     const { id } = section;
     setExporting(true);
     setFeedback(undefined);
@@ -169,7 +173,9 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   const sourceVisible = raw || failed;
   const saved = doc.status === "Saved locally" || doc.status === "Saved to cloud";
   const leave = () => onLeave(true);
-  const editorProps = { id: section.id, label, source, readOnly, sessions, takeFocus,
+  const hint = floating ? "Write a note. The first line is its title."
+    : "Why does this section exist? Add decisions, tradeoffs and links.";
+  const editorProps = { id: section.id, label, hint, source, readOnly, sessions, takeFocus,
     onChange: doc.write, onBlur: doc.flush, onSave: doc.save, onError: doc.setError };
   return (
     <aside id="section-notes" className="notes" aria-labelledby={heading} onKeyDownCapture={event => {
@@ -192,18 +198,18 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
               <button title={`Notes for ${plain(node.label)}`} onClick={() => onSelect(node.id)}>{plain(node.label)}</button>
             </Fragment>)}
           </nav>}
-          <h2 id={heading}><span className="notes-hidden">Notes: </span>{label}</h2>
+          <h2 id={heading}><span className="notes-hidden">{floating ? "Note: " : "Notes: "}</span>{label}</h2>
         </div>
         {markdown && <Button variant="ghost" iconOnly icon={<CodeXml />} pressed={sourceVisible} disabled={failed} aria-label="Markdown source"
           aria-keyshortcuts="Control+Shift+M Meta+Shift+M"
           title={`${raw ? "Show live notes" : "Show Markdown source"} (${sourceShortcut})`} onClick={toggleSource} />}
-        {!showingPrivate && !linking && <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
+        {!floating && !showingPrivate && !linking && <Button variant="secondary" className="notes-export" icon={<Download />} aria-label="Export ZIP: Markdown and PNG"
           title="Export Markdown and PNG together" aria-disabled={exporting} onClick={exportZip}>Export ZIP</Button>}
         <Button variant="ghost" iconOnly icon={<X />} aria-label="Close notes" title="Close notes" onClick={() => onLeave(true)} />
       </header>
       {linked && <NotionSectionContent reference={linked} scope={scope} wait={wait} onError={doc.setError}
         onUnlink={readOnly ? undefined : () => { doc.switchNotes(board.id, section.id); setShowBoard(false); }} />}
-      {!linked && !linking && !readOnly && <div className="notion-notes-bar">
+      {!floating && !linked && !linking && !readOnly && <div className="notion-notes-bar">
         <span>{showingPrivate ? "Private draft · this device only" : "Board notes"}</span>
         {draft.source !== undefined && <Button variant="ghost" onClick={() => { doc.flush(); setShowBoard(!showBoard); }}>
           {showingPrivate ? "Show board notes" : "Show private draft"}

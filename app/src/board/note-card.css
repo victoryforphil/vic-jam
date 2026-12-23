@@ -1,0 +1,70 @@
+/* The same surface as a code panel, so text reads the same on both. */
+.jam .shape.note { display:block; text-align:left; font-weight:400; border-radius:8px }
+.jam .note-card {
+  position:absolute; inset:0; display:flex; align-items:center; gap:8px; margin:0; padding:0 11px; overflow:hidden;
+  border:1px solid var(--dot); border-radius:8px; color:var(--ink); text-align:left; font:500 14px/18px var(--iu-font-ui);
+  background:var(--iu-surface-raised); box-shadow:0 1px 3px #0002;
+}
+:root[data-appearance=dark] .jam .note-card { background:var(--iu-surface-panel) }
+.jam .note:hover > .note-card, .jam .note.target > .note-card, .jam .note.linked > .note-card, .jam .note-card[data-open] { border-color:var(--accent) }
+.jam .note.linked > .note-card { box-shadow:0 0 0 1px var(--accent) }
+.jam .note-card > svg, .jam .note-head > svg { flex:none; width:18px; height:18px; stroke-width:1.7; color:var(--accent) }
+.jam .note-card[data-view=icon] { justify-content:center; padding:0 }
+.jam .note-card .note-pin { width:13px; height:13px; color:var(--muted-ink) }
+.jam .note-card[data-view=icon] .note-pin { position:absolute; top:2px; right:2px; width:10px; height:10px }
+.note-title { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.note-title[data-empty] { color:var(--muted-ink); font-weight:400 }
+.jam button.note-card { width:100%; height:100%; cursor:pointer }
+.jam button.note-card:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+
+.jam .note-card[data-view=document] { flex-direction:column; align-items:stretch; gap:0; padding:0 }
+.jam .note-head {
+  flex:none; display:flex; align-items:center; gap:6px; height:32px; padding:0 3px 0 10px;
+  color:var(--muted-ink); font:11px var(--iu-font-data); border-bottom:1px solid var(--dot);
+}
+.jam .note-head > svg { width:15px; height:15px }
+.jam .note-head .iu-button { width:26px; min-width:26px; height:26px; padding:0; margin-left:auto; color:var(--accent) }
+.jam .note-head .iu-button:hover { background:var(--dot) }
+.note-scroll {
+  flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:10px 14px 14px; font-weight:400;
+  scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--ink) 34%, var(--paper)) transparent;
+}
+.note-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+.jam .world[data-review] .note > button.note-card, .jam .world[data-review] .note-card :is(button, .note-scroll, .note-scroll *) { pointer-events:auto }
+.jam .world[data-review] .note-scroll { user-select:text; cursor:auto }
+.note-empty, .note-more { margin:0; color:var(--muted-ink) }
+.note-plain { margin:0; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere }
+
+.note-document { font:14px/1.5 var(--iu-font-ui); overflow-wrap:anywhere }
+.note-document > :first-child { margin-top:0 }
+.note-document > :last-child { margin-bottom:0 }
+.note-document :is(p, ul, ol, pre, blockquote, table) { margin:.55em 0 }
+.note-document :is(li, blockquote) > p { margin:.2em 0 }
+.note-heading { margin:.9em 0 .35em; font-weight:650; line-height:1.3 }
+.note-heading-1 { font-size:1.4em }
+.note-heading-2 { font-size:1.2em }
+.note-heading-3 { font-size:1.07em }
+.note-document :is(ul, ol) { padding-inline-start:1.5em }
+.note-document strong { font-weight:650 }
+.note-document a { color:var(--accent); text-underline-offset:.18em; cursor:pointer }
+.note-document code { font:.89em/1.5 var(--iu-font-data); padding:.1em .3em; border-radius:4px; background:color-mix(in srgb, var(--ink) 9%, transparent) }
+.note-document pre { padding:8px 10px; overflow-x:auto; border-radius:6px; background:color-mix(in srgb, var(--ink) 6%, transparent) }
+.note-document pre code { padding:0; background:none; white-space:pre }
+.note-document blockquote { margin-inline:0; padding-inline-start:12px; border-inline-start:3px solid var(--dot); color:var(--muted-ink) }
+.note-document hr { border:0; border-top:1px solid var(--dot); margin:.9em 0 }
+.note-document table { border-collapse:collapse; font-size:.93em }
+.note-document :is(th, td) { padding:4px 9px; border:1px solid var(--dot); vertical-align:top; text-align:left }
+.note-document th { font-weight:600; background:color-mix(in srgb, var(--ink) 6%, transparent) }
+.note-document .note-raw { color:var(--muted-ink); white-space:pre-wrap }
+.note-task { list-style:none; position:relative }
+.note-check { position:absolute; left:-1.45em; top:.25em; width:13px; height:13px; border:1.5px solid var(--muted-ink); border-radius:3px }
+.note-task[data-checked] > .note-check { border-color:var(--accent); background:var(--accent) }
+.note-task[data-checked] > .note-check::after { content:""; position:absolute; left:3px; top:0; width:3px; height:7px; border:solid var(--paper); border-width:0 2px 2px 0; transform:rotate(45deg) }
+.note-footnote { display:flex; gap:6px; font-size:.9em; color:var(--muted-ink) }
+
+/* What a selected note moves with, and what a press would pin it to. */
+.jam .shape.pin-host::before, .jam .shape.pin-aim::before {
+  content:""; position:absolute; inset:-5px; border:1.5px dashed var(--accent); border-radius:9px; pointer-events:none;
+}
+.jam .shape.pin-aim::before { border-style:solid; border-width:3px }
+.jam .canvas[data-pinning], .jam .canvas[data-pinning] * { cursor:crosshair !important }

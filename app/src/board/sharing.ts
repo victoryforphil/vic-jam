@@ -1,6 +1,9 @@
 import { boardService, BoardServiceError, newOwnerToken } from "./cloud.ts";
-import { createBoard, imageIds, type Board } from "./model.ts";
+import { createBoard, imageIds, type Board, type BoardNode } from "./model.ts";
 import { localImage } from "./images.ts";
+
+/** What a review link can point at. */
+export const isLinkTarget = (node: Pick<BoardNode, "type">) => node.type === "section" || node.type === "note";
 
 export type ImageUpload = { id: string; state: "uploading" | "failed" };
 
@@ -18,6 +21,7 @@ export function parseReview(hash: string) {
   }
 }
 
+// Where the link opens: a section or a floating note.
 // Navigation only. The grant is the board link's own, so this adds no access.
 // Avoid a "section" key here: HTML pastes can turn "&sect" into a section sign.
 export function sectionLink(url: string, section: string) {
@@ -25,7 +29,7 @@ export function sectionLink(url: string, section: string) {
 }
 
 type Credentials = { owner: string; viewer?: string; revision?: number };
-export type Published = { url: string; revision: number; sections: string[] };
+export type Published = { url: string; revision: number; targets: string[] };
 
 export function sharing(id: string, service = boardService(), storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {
   const key = "vic-jam:sharing:" + service.origin + ":" + id;
@@ -44,7 +48,7 @@ export function sharing(id: string, service = boardService(), storage: Pick<Stor
   const link = (viewer: string, board: Board): Published => ({
     url: service.origin + "/#view=" + id + "." + viewer,
     revision: board.revision,
-    sections: board.nodes.filter(node => node.type === "section").map(node => node.id),
+    targets: board.nodes.filter(isLinkTarget).map(node => node.id),
   });
 
   async function active(): Promise<Published | null> {

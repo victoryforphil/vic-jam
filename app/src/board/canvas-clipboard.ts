@@ -1,7 +1,7 @@
 import { edgeEnd, endpointPoint } from "./geometry.ts";
 import { withGroups } from "./groups.ts";
 import type { Board, BoardEdge, BoardNode, Edit, Point } from "./model.ts";
-import { movingNodes, sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
+import { carriedNodes, sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
 import { portableCanvasCopy } from "./canvas-transfer.ts";
 
 const marker = "vicjam:canvas:v1:";
@@ -19,7 +19,8 @@ export function rememberCanvasCopy(copy: CanvasCopy) {
 
 export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>): CanvasCopy | undefined {
   // Expand only directly selected groups. A descendant must not drag outside group members into a copy.
-  const ids = movingNodes(board, withGroups(board.nodes, selection));
+  // A pinned note is a document of its own, so copying its host alone does not duplicate it.
+  const ids = carriedNodes(board, withGroups(board.nodes, selection));
   const byId = new Map(board.nodes.map(node => [node.id, node]));
   const sections = board.nodes.filter(node => node.type === "section" && ids.has(node.id));
   const sectionIds = new Map<string, Set<string>>();
@@ -36,8 +37,9 @@ export function captureCanvasCopy(board: Board, selection: ReadonlySet<string>):
     });
   }
   const linkedNotes = sections.some(section => Boolean(section.notion?.ref));
-  const nodes = board.nodes.filter(node => ids.has(node.id)).map(({ parentId, notion, ...node }) => ({
+  const nodes = board.nodes.filter(node => ids.has(node.id)).map(({ parentId, pinnedTo, notion, ...node }) => ({
     ...node, parentId: parentId && ids.has(parentId) ? parentId : undefined,
+    ...(pinnedTo && ids.has(pinnedTo) && { pinnedTo }),
     // A protected Notion source belongs to its original object. Keep a card as a relinkable placeholder.
     ...(notion?.mode && { notion: { mode: notion.mode } }),
   }));
@@ -87,6 +89,7 @@ export function canvasPasteEdits(copy: CanvasObjects, at: Point) {
     groupId: node.groupId ? groupId(node.groupId) : undefined,
     // The pasted label belongs to the pasted shape, never to the original.
     labelFor: node.labelFor ? ids.get(node.labelFor) : undefined,
+    pinnedTo: node.pinnedTo ? ids.get(node.pinnedTo) : undefined,
   }));
   const edges: BoardEdge[] = copy.edges.map(edge => ({
     ...edge, id: crypto.randomUUID(),

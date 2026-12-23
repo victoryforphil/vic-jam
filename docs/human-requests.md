@@ -45,6 +45,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H34 | Keep the spreadsheet as **Sheet** and add a simpler document-style **Table** view of the same data, with a few readable styles. Let code panels, sheets and tables hide their controls and show clean content, with an easy way back. | [#186](https://github.com/victoryforphil/vic-jam/issues/186) |
 | H35 | Let people delete drawings, not only remove them from a list, and offer a gallery view with real pictures of each drawing. | [#178](https://github.com/victoryforphil/vic-jam/issues/178) |
 | H36 | Let a user move a shape label on its own, or keep it fixed. A preference chooses the default for new labels, and Fixed stays the default. | [#180](https://github.com/victoryforphil/vic-jam/issues/180) |
+| H37 | Add standalone notes to the board with the same editor as section notes. Let each note show as an icon, its first line, or a resizable document that scrolls. Keep one source of text. Let a note pin to another item and follow it. | [#235](https://github.com/victoryforphil/vic-jam/issues/235) |
 
 ## Under consideration
 
@@ -65,6 +66,13 @@ Follow the [ORCA process](delivery.md) and [delivery loop](../.agent/skills/vic-
 - **Clean mode** is saved on the item, so it survives a reload and a shared link. Enter and double-click still edit the content.
 - **Tab in the last cell** leaves the cell and does not add a row. This keeps the Sheet contract from #175.
 - **Collapse** covers code panels and Sheets. A Table has no title bar, so it does not collapse.
+
+## Floating note decisions (#235)
+
+- **One text:** every view and the sidebar read the same Markdown. The title is the first line, not a second field.
+- **A pin is not ownership:** it only follows movement. Unpin and host deletion never delete, move or regroup a note.
+- **Read-only on the board:** the document view shows the text. Edits happen in the sidebar, the same as section notes.
+- **Key Shift + N** places a note. **N** still opens notes for the selected section, and also opens a selected note.
 
 ## My documents identity decision (#176)
 

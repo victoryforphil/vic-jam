@@ -32,10 +32,9 @@ type Props = {
   onReturn: (to: "cells" | "canvas") => void;
 };
 
-/** The actions bar of a selected code panel, Sheet or Table. A clean item offers only the way back. */
-export function ItemTools(props: Props) {
-  const { node, onClean, onDelete, onHistory, onReturn } = props;
-  return <div className="item-tools" role="group" aria-label="Panel actions" onMouseDown={event => {
+/** The bar of one selected item, with undo that works from inside it. */
+export function ItemBar({ label, onHistory, children }: { label: string; onHistory: (redo: boolean) => void; children: ReactNode }) {
+  return <div className="item-tools" role="group" aria-label={label} onMouseDown={event => {
     // Leaving an open cell saves it, which can resize the table and move this bar out from under the press.
     // Keep the focus until the click lands.
     if (!(event.target as Element).closest("[popover]")) event.preventDefault();
@@ -45,7 +44,13 @@ export function ItemTools(props: Props) {
     event.preventDefault();
     event.stopPropagation();
     onHistory(event.key.toLowerCase() === "y" || event.shiftKey);
-  }}>
+  }}>{children}</div>;
+}
+
+/** The actions bar of a selected code panel, Sheet or Table. A clean item offers only the way back. */
+export function ItemTools(props: Props) {
+  const { node, onClean, onDelete, onHistory, onReturn } = props;
+  return <ItemBar label="Panel actions" onHistory={onHistory}>
     {node.type === "table" && !node.clean && <TableTools {...props} />}
     <Button variant="ghost" icon={node.clean ? <Eye /> : <PanelTopClose />} className="item-clean"
       aria-label={node.clean ? "Show controls" : "Hide controls"}
@@ -53,7 +58,7 @@ export function ItemTools(props: Props) {
       onClick={event => { onClean(); if (event.detail) onReturn("canvas"); }}>{node.clean ? "Show controls" : "Hide controls"}</Button>
     <span className="item-rule" aria-hidden="true" />
     <Button variant="ghost" iconOnly icon={<Trash2 />} title="Delete" aria-label="Delete" onClick={onDelete} />
-  </div>;
+  </ItemBar>;
 }
 
 function TableTools({ node, boardId, onView, onStyle, onAction, onReturn }: Props) {

@@ -134,14 +134,21 @@ export function withTables(notes: string, tables: readonly BoardNode[]) {
   }, notes);
 }
 
+/** Each floating note in the section, exactly as written, after a rule. Its first line is its title. */
+export function withNotes(notes: string, floating: readonly BoardNode[]) {
+  return floating.reduce((text, { notes: note }) => note?.trim()
+    ? `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n---\n\n" : ""}${note}` : text, notes);
+}
+
 export async function sectionMarkdownBundle(board: Board, sectionId: string) {
   const section = board.nodes.find(node => node.id === sectionId && node.type === "section");
   if (!section) throw new Error("This section is no longer on the board.");
   const stem = bundleStem(board, sectionId);
   const members = subtree(board, sectionId);
-  const source = withTables(withCodePanels(section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "",
+  const source = withNotes(withTables(withCodePanels(section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "",
     board.nodes.filter(node => node.type === "code" && members.has(node.id))),
-    board.nodes.filter(node => node.type === "table" && members.has(node.id)));
+    board.nodes.filter(node => node.type === "table" && members.has(node.id))),
+    board.nodes.filter(node => node.type === "note" && members.has(node.id)));
   const markdown = encoder.encode(sectionMarkdown(stem, section.label, source));
   if (markdown.length > 16 * 1024 * 1024) throw new Error("The Markdown is too large to export.");
   const frame = sectionExportFrame(board, section);
