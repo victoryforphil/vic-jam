@@ -20,6 +20,7 @@
     "test:touch": "node test/touch.mjs",
     "test:clipboard": "node test/clipboard.mjs",
     "test:settings": "node test/settings.mjs",
+    "test:agents": "node test/agents.mjs",
     "test:documents": "node test/documents.mjs",
     "test:desktop": "node test/desktop.mjs",
     "test:notes": "node test/notes.mjs",

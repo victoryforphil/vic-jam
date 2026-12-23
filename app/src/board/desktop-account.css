@@ -20,8 +20,3 @@
 .docs-connection { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 12px }
 .docs-connection .desktop-connected { font-size: 13px }
 .jam .desktop-reconnect > .iu-button { margin-top: 6px }
-/* Six categories fit the narrowest desktop window. */
-@media (max-width: 420px) {
-  .board-settings:not(.my-documents) .settings-tabs:has([id$="-account"]) { gap: 0; padding-inline: 4px }
-  .board-settings:not(.my-documents) .settings-tabs:has([id$="-account"]) .iu-button { padding: 0 3px; font-size: 11px }
-}

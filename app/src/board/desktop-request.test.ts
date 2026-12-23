@@ -148,6 +148,7 @@ test("My documents allows exactly the routes it needs", async t => {
   const { calls } = mockRelay(t, () => Response.json({}));
   const allowed = [
     ["GET", board + "/edit"], ["POST", board + "/edit", "{}"], ["PUT", board + "/edit", "{}"], ["POST", board + "/presence", "{}"], ["POST", board + "/comments", "{}"],
+    ["GET", board + "/mcp-access"], ["POST", board + "/mcp-access", '{"scope":"edit"}'],
     ["GET", `${board}/edit/images/${asset}`], ["PUT", `${board}/edit/images/${asset}`, "AA=="],
     ["GET", list], ["GET", "/api/library?sort=title&q=two+words+%26&offset=50"],
     ["POST", "/api/library/entries", "{}"], ["POST", "/api/library/refresh", "{}"],
@@ -167,7 +168,8 @@ test("My documents allows exactly the routes it needs", async t => {
   const refused = [
     ["DELETE", board + "/edit"], ["PATCH", board + "/edit", "{}"], ["GET", board + "/presence"], ["PUT", board + "/presence", "{}"],
     ["POST", board + "/presence/extra", "{}"], ["GET", board + "/comments"], ["DELETE", board + "/comments"], ["POST", board + "/comments/extra", "{}"], ["POST", board + "/edit/presence", "{}"], ["GET", "/api/boards/not-a-uuid/edit"],
-    ["GET", board + "/edit?x=1"], ["GET", board + "/edit/../agent"], ["GET", board + "/graph"], ["POST", board + "/agent", "{}"],
+    ["GET", board + "/edit?x=1"], ["GET", board + "/edit/../agent"], ["GET", board + "/graph"], ["PUT", board + "/mcp-access", "{}"], ["DELETE", board + "/mcp-access"], ["POST", board + "/mcp-access"],
+    ["GET", board + "/mcp-access?scope=edit"], ["POST", board + "/mcp-access", "x".repeat(65)], ["POST", "/mcp", "{}"], ["POST", board + "/agent", "{}"],
     ["POST", "/api/library/import", "{}"], ["GET", "/api/library"], ["GET", list + "&x=1"], ["GET", list.replace("opened", "secret")],
     ["GET", "/api/library?sort=opened&q=a#b&offset=0"], ["DELETE", "/api/library"], ["GET", "/mcp"], ["POST", "/api/notion/disconnect", "{}"],
     ["GET", "https://example.org" + board + "/edit"], ["GET", "//example.org/edit"], ["GET", board + "/edit\n"],

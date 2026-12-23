@@ -1,0 +1,48 @@
+/* The kit clips letters that hang below the line, such as the g in Agents. */
+.board-settings :is(.agents, .settings-tabs) .iu-button-label { line-height:1.4 }
+.agents { padding-top:12px; font-size:14px; line-height:1.5 }
+.agents p { margin:0; color:var(--iu-text-2); font-size:13px }
+.agents [role=alert] { color:var(--iu-state-warning) }
+.agent-state {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:12px 10px 12px 14px;
+  background:var(--iu-surface-panel); border:1px solid var(--jam-divider); border-radius:8px;
+}
+.agent-state > div { min-width:0 }
+.agent-state .iu-status { color:var(--iu-text-1); font:600 15px/1.5 var(--iu-font-ui); letter-spacing:0; text-transform:none }
+.agent-state > .iu-button { flex:none }
+.agents .desktop-sign-in { margin-top:16px }
+.agents .desktop-sign-in > p[role=status] { margin-bottom:10px }
+.agents .settings-note { margin-top:12px }
+.agents .settings-choice { border-bottom:0; padding-bottom:12px }
+.agent-actions { display:flex; flex-wrap:wrap; gap:8px }
+.agent-setup { margin-top:22px; padding-top:18px; border-top:1px solid var(--jam-divider) }
+.agent-setup :is(h4, h5) { margin:0; font-weight:600 }
+.agent-setup h4 { margin-bottom:4px; font-size:16px }
+.agent-setup h5 { font-size:14px }
+.agent-setup ol { margin:16px 0 18px; padding:0; list-style:none; counter-reset:step }
+.agent-setup li { position:relative; padding:0 0 20px 36px; counter-increment:step }
+.agent-setup li::before {
+  content:counter(step); position:absolute; left:0; top:-1px; width:22px; height:22px; border:1px solid var(--iu-line-control); border-radius:50%;
+  color:var(--iu-text-2); font:12px/22px var(--iu-font-data); text-align:center;
+}
+.agent-setup li > p { margin:2px 0 8px }
+.agent-setup li > p:last-child { margin-bottom:0 }
+.agent-setup a.iu-button { display:inline-flex; width:max-content; text-decoration:none }
+.agent-setup .iu-button ~ p { margin-top:8px }
+.agent-copy pre {
+  margin:0 0 8px; padding:10px 12px; max-height:210px; overflow:auto; color:var(--iu-text-1); background:var(--iu-surface-panel);
+  border:1px solid var(--iu-line-control); border-radius:6px; font:12px/1.5 var(--iu-font-data); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text;
+}
+.agent-copy > div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px }
+.agent-copy [role=status] { color:var(--iu-text-2); font-size:13px }
+.agents :is(pre, summary, a.iu-button):focus-visible { outline:2px solid var(--jam-focus); outline-offset:1px }
+.agent-setup details { border-top:1px solid var(--jam-divider) }
+.agent-setup details[open] { padding-bottom:16px }
+.agent-setup summary { padding:12px 0; cursor:pointer; font-weight:500 }
+.agent-setup details > p { margin-bottom:8px }
+.agent-setup details + p { padding-top:14px; border-top:1px solid var(--jam-divider) }
+.board-settings .agent-setup dl { display:grid; grid-template-columns:minmax(0, 1fr); gap:6px; margin:0 0 14px }
+.board-settings .agent-setup dl > div { display:grid; grid-template-columns:120px minmax(0, 1fr); gap:8px }
+.board-settings .agent-setup dt { color:var(--iu-text-1); font:12px/1.6 var(--iu-font-data) }
+.board-settings .agent-setup dd { margin:0; color:var(--iu-text-2); font:13px/1.5 var(--iu-font-ui) }
+.agent-setup p code { color:var(--iu-text-1); font:12px var(--iu-font-data); overflow-wrap:anywhere; user-select:all }

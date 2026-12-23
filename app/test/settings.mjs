@@ -135,7 +135,7 @@ test("a phone-width window keeps every category in view and the pane readable", 
   for (const viewport of [{ width: 390, height: 740 }, { width: 320, height: 560 }]) {
     const page = await openBoard(t, { viewport });
     await fileMenu(page, "Settings");
-    for (const name of ["Document", "Appearance", "Canvas", "Code editor", "About"]) {
+    for (const name of ["Document", "Appearance", "Canvas", "Code editor", "Agents", "About"]) {
       await tab(page, name).click();
       const box = await tab(page, name).boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= viewport.width, `${name} at ${viewport.width}`);
