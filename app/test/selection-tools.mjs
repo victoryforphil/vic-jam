@@ -17,6 +17,8 @@ const board = {
     box("area", 940, 130, "Area", { type: "section", width: 340, height: 220, notes: "Synthetic notes." }),
     box("outer", 240, 160, "Outer section", { type: "section", width: 280, height: 300 }),
     box("inner", 260, 200, "Inner", { type: "section", width: 240, height: 200, parentId: "outer" }),
+    box("sheet", 560, 660, "", { type: "table", fill: undefined, width: 360, height: 120, header: true,
+      cells: [["Step", "Owner"], ["Intake", "Ops"]] }),
   ],
   edges: [{ id: "e", from: "a", fromSide: "bottom", to: "b", toSide: "top", route: "bent", label: "submit for review" }],
 };
@@ -81,7 +83,7 @@ async function assertDocked(tools, rect, across = 1440) {
 
 test("tools follow each kind of item and never jump to an unrelated label", async t => {
   const { page, item, rect, select, bars } = await openBoard(t);
-  for (const id of ["b", "note", "card"]) {
+  for (const id of ["b", "note", "card", "sheet"]) {
     await select(id);
     assertAbove(await bars(), await rect(item(id)));
   }
