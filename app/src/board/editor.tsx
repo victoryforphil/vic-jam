@@ -82,7 +82,7 @@ import {
 import { type Board, type BoardEdge, type BoardNode, type Pin, type Side, type Label, labelMarks } from "./model";
 import { formatter, labelRuns, packLabel, type Format } from "./runs";
 import { BlockLabel, RichLabel } from "./rich-label";
-import { toMarkdown } from "./text-blocks";
+import { toggleTask, toMarkdown } from "./text-blocks";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
@@ -114,7 +114,7 @@ import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
 import { draftText, textEdits } from "./text-box";
 import { appearanceTargets, canHostLabel, companionOf, draftLabel, fixBlocker, fixEdits, followEdits, hostOf, isPairHost,
   labelAppearanceEdits, labelInk, labelIsOff, labelPair, labelTextEdits, movableEdits, recenterEdits, relayout, resizeWithLabelEdits,
-  textFits, visibleLabel } from "./label-companion";
+  grownY, textFits, visibleLabel } from "./label-companion";
 import { useLabelMode } from "./label-preference";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
@@ -295,6 +295,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
   const [textDraft, setTextDraft] = useState<BoardNode>();
+  // The height of the text being typed. It only shapes what is on screen. The board changes when the edit finishes.
+  const [typed, setTyped] = useState<{ id: string; height: number }>();
   // Where a double click opened a code panel, to put the caret there.
   const codeEntry = useRef<Point>(undefined);
   const [drag, setDrag] = useState<Drag>();
@@ -370,6 +372,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (!color) return { background: "none" };
     return { backgroundColor: color, ...(appearanceFor(committedNode).background === "none" && { background: "solid" }) };
   }
+  const grown = (n: BoardNode) => {
+    if (typed?.id !== n.id || editing !== n.id) return n;
+    const host = n.labelFor ? board.nodes.find(node => node.id === n.labelFor) : undefined;
+    return { ...n, height: typed.height, ...(host && { y: grownY(host, n, typed.height) }) };
+  };
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) {
       const by = snap?.delta ?? delta;
@@ -386,6 +393,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
     }
     if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
+    if (typed?.id === n.id && editing === n.id) return grown(n);
     if (!appearancePreview || !selection.has(n.id)) return n;
     if (!n.labelFor || !selection.has(n.labelFor)) return previewAppearance(n, appearancePreview, true);
     const { opacity } = appearancePreview;
@@ -698,12 +706,21 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return edge.route === "yarn" && yarnDefault ? { ...edge, color: yarnDefault } : edge;
   }
 
+  /** One checkbox press is one history step. */
+  function checkTask(id: string, line: number, pointer: boolean) {
+    const node = doc.current.nodes.find(node => node.id === id);
+    if (node?.blocks) commit({ type: "updateNode", id, patch: { blocks: toggleTask(node.blocks, line) } });
+    // A pointer press hands the keyboard back to the board. A keyboard press stays on the box.
+    if (pointer) canvas.current?.focus({ preventScroll: true });
+  }
+
   function label(item: BoardNode | BoardEdge) {
     if (editing !== item.id) {
       const runs = fontPreview?.id === item.id && (formatTarget?.id === item.id)
         ? labelRuns(item).map(run => ({ ...run, fontSize: fontPreview.size }))
         : item.runs;
-      if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={runs} blocks={item.blocks} />;
+      if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={runs} blocks={item.blocks}
+        onToggle={review ? undefined : (line, pointer) => checkTask(item.id, line, pointer)} />;
       return runs ? <RichLabel runs={runs} /> : item.label;
     }
     return (
@@ -712,11 +729,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         value={item}
         defaultSize={labelSize(item)}
         multiline={"type" in item && item.type === "text"}
+        onType={"type" in item && item.type === "text" ? text =>
+          setTyped(text && { id: item.id, height: textHeight({ ...item, ...text }) }) : undefined}
+        boxHeight={typed?.id === item.id ? typed.height : undefined}
+        onBelow={distance => setCam(camera => ({ ...camera, y: camera.y - distance }))}
         dock={"type" in item ? undefined : connectorBar.dock}
         onRefuse={() => doc.setError("That edit would make this text box too long. It wasn’t applied.")}
         onFinish={(patch, reason) => {
           if ("type" in item && item.type === "text") {
-            if (!finishText(item, patch, reason === "cancel")) return false;
+            // `item` carries the typed height. The edit compares against what the board holds.
+            if (!finishText(doc.current.nodes.find(node => node.id === item.id) ?? textDraft ?? item, patch, reason === "cancel")) return false;
+            setTyped(undefined);
             edit("");
             if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
             return;
@@ -1678,7 +1701,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     }
     function onBoard(target: EventTarget | null): target is HTMLElement | SVGElement {
       return (target instanceof HTMLElement || target instanceof SVGElement) &&
-        (target === el || (el.contains(target) && target.matches(".shape, .hit")));
+        (target === el || (el.contains(target) && target.matches(".shape, .hit, .task-box")));
     }
     function canvasOverlayOpen() {
       return context || share || picker || library || help || palette || exportAction ||
@@ -2420,9 +2443,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </>
             )}
           </svg>
-          {(textDraft ? [...nodes, textDraft] : nodes).map((node) => {
+          {(textDraft ? [...nodes, grown(textDraft)] : nodes).map((node) => {
             const section = node.type === "section", code = node.type === "code", text = node.type === "text", table = node.type === "table";
-            const draft = node === textDraft;
+            const draft = node.id === textDraft?.id;
             const customFrame = node.appearance && [node.appearance.frame, node.appearance.frameColor, node.appearance.frameWidth]
               .some(value => value !== undefined);
             const hasNotes = section && !!(node.notes?.trim() || node.notion?.ref);
@@ -2435,6 +2458,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               : text || node.appearance ? appearanceInk(node, paper) : readableInk(fill);
             // The words a person sees on a shape, wherever they are stored.
             const words = visibleLabel(nodes, node);
+            // Checkboxes are controls of their own, which a button cannot contain.
+            const tasks = editing !== node.id && !!node.blocks?.some(block => block.type === "task");
             // Selected with its shape, a label needs no ring of its own.
             const riding = !!node.labelFor && (draft || !drilled && shown.has(node.labelFor));
             const caption = !drawing && (
@@ -2451,9 +2476,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               data-item={node.id}
               data-custom-frame={customFrame || undefined}
               data-style-target={canStyle(node, "opacity") || table || undefined}
-              role={node.type === "link" || code || table || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
+              role={node.type === "link" || code || table || tasks || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
               tabIndex={draft || (review && !code && !table) ? undefined : riding ? -1 : 0}
-              aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !(text && editing === node.id) ? selection.has(node.id) : undefined}
+              aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !tasks && !(text && editing === node.id) ? selection.has(node.id) : undefined}
               aria-label={node.labelFor ? `Label: ${node.label}` : table ? `${tableName(node)}${node.label ? ": " + node.label : ""}, ${node.cells!.length} by ${node.cells![0].length}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : code ? `Code panel: ${node.label || languageNames[node.language!]}. ${node.collapsed !== undefined ? "Collapsed. Enter expands." : "Enter edits."}` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
                 : node.symbol ? symbolName(movable ? { ...node, label: words } : node) : node.path ? "Drawn path" : drawing ? drawing.name : words || "Empty " + node.type}
               className={

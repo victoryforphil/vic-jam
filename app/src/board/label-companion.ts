@@ -181,6 +181,12 @@ function aboveHost(board: Board, host: string, label: string): Edit[] {
   return at === ids.length ? [] : [{ type: "reorderNodes", ids: [...ids.slice(0, at), label, ...ids.slice(at)] }];
 }
 
+/** A label's top once its height changes. It grows around its center, but a label hung from the top keeps its top. */
+export function grownY(host: BoardNode, label: Pick<BoardNode, "y" | "height">, height: number) {
+  const hung = isIcon(shapeAsset(host)) || labelArea(host)?.top;
+  return hung ? label.y : label.y + (label.height - height) / 2;
+}
+
 /** The shape is a movable label's host once this lands. Copies all formatting and leaves the shape's own label empty. */
 export function movableEdits(board: Board, host: BoardNode, measure: Measure): Edit[] {
   if (!canHostLabel(host) || companionOf(board.nodes, host.id) || !textFits(host.label)) return [];
@@ -225,9 +231,7 @@ export function labelTextEdits(board: Board, draft: BoardNode,
   if (!text.label.trim()) return previous ? [{ type: "delete", id: previous.id }] : [];
   const patch = { ...style(text), blocks: text.blocks, label: text.label, height };
   if (previous) {
-    // Grow or shrink around the center, like the shape it labels. A label hung from the top keeps its top.
-    const hung = isIcon(shapeAsset(host)) || labelArea(host)?.top;
-    return [{ type: "updateNode", id: previous.id, patch: { ...patch, y: hung ? previous.y : previous.y + (previous.height - height) / 2 } }];
+    return [{ type: "updateNode", id: previous.id, patch: { ...patch, y: grownY(host, previous, height) } }];
   }
   const groupId = host.groupId ?? crypto.randomUUID();
   const { x, y } = labelFrame(host, height, draft.width);

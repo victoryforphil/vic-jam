@@ -34,7 +34,8 @@ export function resizeWithLabel(node: BoardNode, delta: Point, corner: Corner) {
 }
 
 export function textHeight(node: BoardNode) {
-  if (!node.label.trim()) return textMinHeight;
+  // Empty lines and empty tasks still take room while they are being typed.
+  if (!node.label.trim() && !node.blocks && !node.label.includes("\n")) return textMinHeight;
   const sample = labelSample(node);
   Object.assign(sample.style, { display: "block", width: node.width + "px",
     padding: `${textInset.y}px ${textInset.x}px`, lineHeight: String(textLineHeight) });

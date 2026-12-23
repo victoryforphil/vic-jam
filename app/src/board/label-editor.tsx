@@ -10,7 +10,8 @@ import { docBounds, finishLabel, formatSelection, selectionStyles, startLabel } 
 import type { Label } from "./model";
 import { runFontSize, type Format } from "./runs";
 import {
-  backspaceLine, deleteForward, inputRules, numbering, pasteText, selectionKind, selectionText, shiftList, splitLine, toggleBlock,
+  backspaceLine, checkSelected, deleteForward, inputRules, numbering, pasteText, selectionKind, selectionText, shiftList, splitLine,
+  taskBoxes, toggleBlock,
 } from "./text-editing";
 import type { TextBlock } from "./text-blocks";
 import "prosemirror-view/style/prosemirror.css";
@@ -20,7 +21,7 @@ type Finish = "blur" | "commit" | "cancel" | "extend";
 type Structured = Label & { blocks?: TextBlock[] };
 
 /** `multiline` is a standalone text box: lines can be headings, list items and quotes, and Markdown shortcuts apply. */
-export function LabelEditor({ value, defaultSize, multiline = false, dock, onFinish, onRefuse }: {
+export function LabelEditor({ value, defaultSize, multiline = false, dock, onFinish, onRefuse, onType, boxHeight, onBelow }: {
   value: Structured;
   defaultSize: number;
   multiline?: boolean;
@@ -28,6 +29,11 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
   dock?: (bar: HTMLElement) => () => void;
   onFinish: (patch: Structured | undefined, reason: Finish) => void | boolean;
   onRefuse?: () => void;
+  /** The text as it stands, to size its box while typing. Undefined when nothing has changed. */
+  onType?: (label: Structured | undefined) => void;
+  /** The height that box has now. When it changes, a caret pushed off the screen reports how far through `onBelow`. */
+  boxHeight?: number;
+  onBelow?: (distance: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -36,10 +42,12 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
   const composing = useRef(false);
   const literal = useRef(false);
   const refuse = useRef(onRefuse);
-  useLayoutEffect(() => { refuse.current = onRefuse; });
+  const typed = useRef(onType);
+  const below = useRef(onBelow);
+  useLayoutEffect(() => { refuse.current = onRefuse; typed.current = onType; below.current = onBelow; });
   const [initial] = useState(() => {
     const start = startLabel(value, multiline);
-    return multiline ? start.reconfigure({ plugins: [...start.plugins, numbering(), inputRules(() => refuse.current?.())] }) : start;
+    return multiline ? start.reconfigure({ plugins: [...start.plugins, numbering(), taskBoxes(), inputRules(() => refuse.current?.())] }) : start;
   });
   const [state, setState] = useState(initial);
   const [link, setLink] = useState(false);
@@ -56,7 +64,7 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
     const editor = new EditorView(host.current!, {
       state: initial,
       attributes: { role: "textbox", "aria-label": multiline ? "Edit canvas text" : "Edit label", "aria-multiline": "true",
-        "aria-keyshortcuts": multiline ? "Alt+F10 Control+Enter Meta+Enter Control+Shift+V Meta+Shift+V" : "Alt+F10" },
+        "aria-keyshortcuts": multiline ? "Alt+F10 Control+Enter Meta+Enter Control+Alt+Enter Meta+Alt+Enter Control+Shift+V Meta+Shift+V" : "Alt+F10" },
       dispatchTransaction(transaction) {
         const next = editor.state.apply(transaction);
         editor.updateState(next);
@@ -86,12 +94,31 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
         } : undefined,
         drop(_, event) { event.preventDefault(); return true; },
       },
+      // A text box grows with its words, so nothing around it needs to scroll. Scrolling would shift the board.
+      handleScrollToSelection: () => multiline,
     });
     view.current = editor;
     setSurface(host.current!.closest(".jam"));
     editor.focus();
     return () => { editor.destroy(); view.current = null; };
   }, [initial, multiline]);
+
+  useLayoutEffect(() => {
+    typed.current?.(state.doc.eq(initial.doc) ? undefined : finishLabel(state));
+  }, [state.doc, initial]);
+
+  useLayoutEffect(() => {
+    const editor = view.current;
+    if (!editor || boxHeight === undefined) return;
+    // The dock, its hint and the tools stacked on it would cover a caret that runs under them.
+    const box = editor.dom.getBoundingClientRect();
+    const covers = Array.from(editor.dom.closest(".jam")!.querySelectorAll(".tools, .compact-tools, .zoom, .undo, .text-hint, .inline-tools > .surface"),
+      item => item.getBoundingClientRect())
+      .filter(item => item.width && item.bottom > box.top && item.right > box.left && item.left < box.right);
+    const floor = Math.min(innerHeight - 118, ...covers.map(item => item.top - 8));
+    const distance = editor.coordsAtPos(editor.state.selection.head).bottom - floor;
+    if (distance > 0) below.current?.(distance);
+  }, [boxHeight]);
 
   useLayoutEffect(() => {
     const bar = toolbar.current?.querySelector<HTMLElement>(".formatting");
@@ -181,6 +208,10 @@ export function LabelEditor({ value, defaultSize, multiline = false, dock, onFin
     } else if (event.altKey && key === "f10") {
       event.preventDefault();
       toolbar.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    } else if (multiline && mod && event.altKey && key === "enter") {
+      event.preventDefault();
+      const tr = !event.repeat && checkSelected(editor.state);
+      if (tr) editor.dispatch(tr);
     } else if (key === "escape" || key === "enter") {
       event.preventDefault();
       if (event.repeat) return;

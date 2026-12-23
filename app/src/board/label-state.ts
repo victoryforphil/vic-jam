@@ -34,12 +34,12 @@ const flat = new Schema({
 });
 
 // A standalone text box has a line node per "\n". The kind of a line is a heading, list item or quote.
-export const lineNode = (kind: LineKind) => ({ kind: kind?.type ?? null, level: kind?.level ?? null });
+export const lineNode = (kind: LineKind) => ({ kind: kind?.type ?? null, level: kind?.level ?? null, checked: kind?.checked ?? null });
 const structured = new Schema({
   nodes: {
     doc: { content: "line+" },
     line: {
-      content: "text*", whitespace: "pre", attrs: { kind: { default: null }, level: { default: null } },
+      content: "text*", whitespace: "pre", attrs: { kind: { default: null }, level: { default: null }, checked: { default: null } },
       toDOM: node => {
         const { className, style, ...rest } = lineAttributes(kindOf(node.attrs));
         return ["div", { class: className, ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value != null)),
@@ -52,7 +52,8 @@ const structured = new Schema({
 });
 
 export function kindOf(attrs: Record<string, unknown>): LineKind {
-  return attrs.kind ? { type: attrs.kind, ...(attrs.level !== null && { level: attrs.level }) } as LineKind : undefined;
+  return attrs.kind ? { type: attrs.kind, ...(attrs.level !== null && { level: attrs.level }),
+    ...(attrs.checked !== null && { checked: attrs.checked }) } as LineKind : undefined;
 }
 
 export const isStructured = (state: EditorState) => state.schema === structured;

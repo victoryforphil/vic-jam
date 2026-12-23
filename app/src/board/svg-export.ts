@@ -16,7 +16,7 @@ import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sec
 import { detailInk, readableInk } from "./theme.ts";
 import { appearanceFor, appearanceInk, frameOutset, paintMarkup, shapePaint } from "./shape-appearance.ts";
 import { textInset, textLineHeight } from "./text-box.ts";
-import { headingScale, lineKinds, listNumbers, splitLines } from "./text-blocks.ts";
+import { headingScale, isList, lineKinds, listNumbers, splitLines } from "./text-blocks.ts";
 import { onShape } from "./label-companion.ts";
 
 const wire = "#414e5b";
@@ -85,7 +85,8 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
   const text = node?.type === "link" ? (node.notion ? "[Notion page]" : "[link]") : svgLabel(item.label || (section ? "Section" : ""));
   const runs: LabelRun[] = text === item.label ? labelRuns(item) : [{ ...item, text }];
-  interface Row { width: number; size: number; spans: string[]; indent: number; gap: number; spacing: number; mark?: { text: string; start: number; size: number; family: string }; quote?: number }
+  interface Row { width: number; size: number; spans: string[]; indent: number; gap: number; spacing: number; mark?: { text: string; start: number; size: number; family: string }; quote?: number;
+    task?: { start: number; size: number; checked: boolean } }
   // Lay out one logical line. A heading scales default sizes the way the board's --text-scale does.
   function layout(runs: LabelRun[], limit: number, scale = 1, bold = false) {
     const lines: Row[] = [];
@@ -148,13 +149,16 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     const numbers = listNumbers(kinds);
     lines = splitLines(runs).flatMap((line, index) => {
       const kind = kinds[index], base = line[0]?.fontSize ?? defaultSize;
-      const heading = kind?.type === "heading", list = kind?.type === "bullet" || kind?.type === "number";
+      const heading = kind?.type === "heading", list = isList(kind);
       const scale = heading ? headingScale[kind.level ?? 1] : 1;
       const indent = list ? 1.4 * base * ((kind.level ?? 0) + 1) : kind?.type === "quote" ? 0.75 * base + 0.15 * base : 0;
       const rows = layout(line, limit - indent, scale, heading);
       rows.forEach(row => { row.indent = indent; if (heading) row.spacing = 1.25; });
       if (heading && index) rows[0].gap = 0.3 * rows[0].size;
-      if (list) rows[0].mark = { size: base, family: fonts[line[0]?.typeface ?? "Simple"], start: 1.4 * base * (kind.level ?? 0) + 1.1 * base,
+      // The same box as on the canvas, sized by the text box rather than by a run.
+      if (kind?.type === "task") rows[0].task = { size: node!.fontSize ?? defaultSize,
+        start: 1.4 * (node!.fontSize ?? defaultSize) * (kind.level ?? 0), checked: !!kind.checked };
+      else if (list) rows[0].mark = { size: base, family: fonts[line[0]?.typeface ?? "Simple"], start: 1.4 * base * (kind.level ?? 0) + 1.1 * base,
         text: kind.type === "number" ? `${numbers[index]}.` : kind.level === 0 ? "•" : kind.level === 1 ? "◦" : "▪" };
       if (kind?.type === "quote") rows.forEach(row => { row.quote = 0.15 * base; });
       return rows;
@@ -175,6 +179,12 @@ function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D 
     const baseline = cursor + size * (row.spacing / 2 + 0.34);
     const at = x + textInset.x;
     if (row.mark) extras.push(`<text x="${at + row.mark.start}" y="${baseline}" text-anchor="end" fill="${ink}" font-size="${row.mark.size}" font-family="${row.mark.family}">${row.mark.text}</text>`);
+    if (row.task) {
+      const { size: unit, start: from, checked } = row.task;
+      const left = at + from + 0.2 * unit, top = cursor + 0.22 * unit;
+      extras.push(`<rect x="${left + 0.05 * unit}" y="${top + 0.05 * unit}" width="${0.8 * unit}" height="${0.8 * unit}" rx="${0.15 * unit}" fill="none" stroke="${ink}" stroke-width="${0.1 * unit}"/>`);
+      if (checked) extras.push(`<path d="M${left + 0.22 * unit} ${top + 0.46 * unit}L${left + 0.39 * unit} ${top + 0.63 * unit}L${left + 0.69 * unit} ${top + 0.26 * unit}" fill="none" stroke="${ink}" stroke-width="${0.12 * unit}"/>`);
+    }
     if (row.quote !== undefined) extras.push(`<rect x="${at + row.quote}" y="${cursor}" width="3" height="${step}" fill="${ink}" fill-opacity="0.38"/>`);
     cursor += step;
     return `<tspan x="${start ? at + row.indent : x}" y="${baseline}">${row.spans.join("")}</tspan>`;
