@@ -1,23 +1,36 @@
-import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { createPortal } from "react-dom";
-import { FileText, Settings, SlidersHorizontal, X } from "lucide-react";
+import { useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { CodeXml, FileText, Frame, Info, Settings, SunMoon, X } from "lucide-react";
 import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
 import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./appearance";
+import { codeIndents, setCodeIndent, useCodeIndent, type CodeIndent } from "./code-preference";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import { setLabelMode, useLabelMode, type LabelMode } from "./label-preference";
+import { setToolPlacement, useToolPlacement, type ToolPlacement } from "./tool-placement";
 import type { Board } from "./model";
 import { BuildSection } from "./build-section";
 import "./settings.css";
 
-const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
+const themes = appearanceOptions.map(({ value, label, icon: Icon }) => ({
   value,
   label: <><Icon size={16} aria-hidden="true" />{label}</>,
 }));
-
+const indents = codeIndents.map(width => ({ value: String(width), label: String(width) }));
 const labelModes: { value: LabelMode; label: string }[] = [{ value: "fixed", label: "Fixed" }, { value: "movable", label: "Movable" }];
+const toolPlacements: { value: ToolPlacement; label: string }[] =
+  [{ value: "near", label: "Near selection" }, { value: "dock", label: "Above tool dock" }];
+
+const sections = [
+  { id: "document", label: "Document", icon: FileText },
+  { id: "appearance", label: "Appearance", icon: SunMoon },
+  { id: "canvas", label: "Canvas", icon: Frame },
+  { id: "code", label: "Code editor", icon: CodeXml },
+  { id: "about", label: "About", title: "About this build", icon: Info },
+] as const;
+export type SettingsSection = typeof sections[number]["id"];
 
 /** Shared by the Settings dialog and the magnet beside the zoom controls. */
 export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLInputElement> }) {
@@ -30,7 +43,57 @@ export function SnapSwitches({ help, first }: { help?: string; first?: Ref<HTMLI
   </>;
 }
 
-export type SettingsControls = { open: (section?: "build") => void };
+function ChoiceRow({ label, help, children }: { label: string; help: string; children: ReactNode }) {
+  return <div className="settings-choice">
+    <div><span>{label}</span><p>{help}</p></div>
+    {children}
+  </div>;
+}
+
+const deviceNote = <p className="settings-note">Changes apply immediately and stay on this device.</p>;
+
+function AppearancePane({ choice, choose }: AppearanceSettings) {
+  return <>
+    <ChoiceRow label="Theme" help="System follows your computer. Drawings keep their own colors.">
+      <SegmentedControl label="Theme" choices={themes} value={choice} onChange={choose} />
+    </ChoiceRow>
+    {deviceNote}
+  </>;
+}
+
+function CanvasPane() {
+  const yarn = useYarnPhysics();
+  const labelMode = useLabelMode();
+  const placement = useToolPlacement();
+  return <>
+    <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
+    <ChoiceRow label="Selection tools" help="Where the tools for a selected item appear.">
+      <SegmentedControl label="Selection tools" choices={toolPlacements} value={placement} onChange={setToolPlacement} />
+    </ChoiceRow>
+    <ChoiceRow label="New shape labels" help="Movable labels can be dragged away from their shape.">
+      <SegmentedControl label="New shape labels" choices={labelModes} value={labelMode} onChange={setLabelMode} />
+    </ChoiceRow>
+    <Switch className="settings-switch" label="Yarn physics" layout="inline" checked={yarn.physics} onChange={setYarnPhysics}
+      help={yarn.reduced && yarn.physics
+        ? "Your system asks for reduced motion, so yarn stays still."
+        : "Let yarn swing and settle when its pins move."} />
+    {deviceNote}
+  </>;
+}
+
+function CodePane() {
+  const indent = useCodeIndent();
+  return <>
+    <ChoiceRow label="Indent width" help="Spaces for Tab, Shift+Tab and new lines. Tab characters show at this width too.">
+      <SegmentedControl label="Indent width" choices={indents} value={`${indent}`}
+        onChange={value => setCodeIndent(Number(value) as CodeIndent)} />
+    </ChoiceRow>
+    <p className="settings-note">Existing source never changes. Code already indented with tabs keeps using tabs.</p>
+    {deviceNote}
+  </>;
+}
+
+export type SettingsControls = { open: (section?: SettingsSection) => void };
 
 interface SettingsProps {
   compact: boolean;
@@ -41,29 +104,47 @@ interface SettingsProps {
 }
 
 export function BoardSettings({ board, onRename, compact, appearance, controls }: SettingsProps) {
-  const yarn = useYarnPhysics();
-  const labelMode = useLabelMode();
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const buildSection = useRef<HTMLElement>(null);
-  const heading = useId();
+  const tabs = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [section, setSection] = useState<SettingsSection>("document");
   const [draft, setDraft] = useState("");
   const title = draft.trim() || "Untitled";
   const changed = draft !== board.title && title !== board.title;
+  const current = sections.find(item => item.id === section)!;
 
-  function open(section?: "build") {
+  function show(next: SettingsSection) {
+    flushSync(() => setSection(next));
+    tabs.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+  }
+
+  function open(next: SettingsSection = "document") {
     setDraft(board.title);
     dialog.current?.showModal();
-    if (section === "build") {
-      buildSection.current?.focus({ preventScroll: true });
-      buildSection.current?.scrollIntoView({ block: "nearest" });
-    }
+    show(next);
   }
 
   useImperativeHandle(controls, () => ({ open }));
 
   function close() {
     dialog.current?.close();
+  }
+
+  // The list is vertical, and a row in a narrow window. Both arrow pairs work in either.
+  function navigate(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const index = sections.indexOf(current);
+    let next: number;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = sections.length - 1; break;
+      case "ArrowDown": case "ArrowRight": next = (index + 1) % sections.length; break;
+      case "ArrowUp": case "ArrowLeft": next = (index + sections.length - 1) % sections.length; break;
+      default: return;
+    }
+    event.preventDefault();
+    show(sections[next].id);
   }
 
   return (
@@ -84,51 +165,50 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
         </div>
       ) : <AppearanceButton {...appearance} />}
       {createPortal(
-        <dialog className="board-settings" ref={dialog} aria-labelledby={heading}
-          onClose={() => trigger.current?.focus()} onKeyDown={(event) => event.stopPropagation()}>
+        <dialog className="board-settings" ref={dialog} aria-labelledby={id + "-title"}
+          onClose={() => {
+            // The browser returns focus to the opener. WebKit doesn't focus a clicked button, so nothing may be left.
+            if (document.activeElement === document.body) trigger.current?.focus();
+          }}
+          onKeyDown={(event) => event.stopPropagation()}>
+          <h2 id={id + "-title"}>Settings</h2>
+          <div ref={tabs} className="settings-tabs" role="tablist" aria-orientation="vertical" aria-labelledby={id + "-title"}
+            onKeyDown={navigate}>
+            {sections.map(({ id: value, label, icon: Icon }) => (
+              <Button key={value} variant="ghost" role="tab" id={`${id}-${value}`} icon={<Icon />}
+                aria-selected={section === value} aria-controls={id + "-pane"} tabIndex={section === value ? 0 : -1}
+                onClick={() => show(value)}>
+                {label}
+              </Button>
+            ))}
+          </div>
           <header>
-            <h2 id={heading}>Settings</h2>
+            <h3>{"title" in current ? current.title : current.label}</h3>
             <Button variant="ghost" iconOnly icon={<X />} aria-label="Close settings" onClick={close} />
           </header>
-          <section aria-label="Document">
-            <h3><FileText size={16} aria-hidden="true" />Document</h3>
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              if (changed) onRename(title);
-              close();
-            }}>
-              <TextInput label="Board name" value={draft} onChange={setDraft} placeholder="Untitled"
-                onFocus={(event) => event.currentTarget.select()} />
-              <div className="settings-actions">
-                <Button variant="ghost" onClick={close}>Cancel</Button>
+          <div key={section} className="settings-pane" role="tabpanel" id={id + "-pane"} aria-labelledby={`${id}-${section}`}
+            tabIndex={section === "about" ? 0 : undefined}>
+            {section === "document" && <>
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                if (changed) onRename(title);
+                close();
+              }}>
+                <TextInput label="Board name" value={draft} onChange={setDraft} placeholder="Untitled"
+                  onFocus={(event) => event.currentTarget.select()} />
                 <Button variant="primary" type="submit" disabled={!changed}>Rename</Button>
-              </div>
-            </form>
-            <dl>
-              <div><dt>File format</dt><dd>JSON v{board.formatVersion}</dd></div>
-              <div><dt>Shapes</dt><dd>{board.nodes.filter(node => !node.labelFor).length}</dd></div>
-              <div><dt>Connectors</dt><dd>{board.edges.length}</dd></div>
-            </dl>
-          </section>
-          <section aria-label="Preferences">
-            <h3><SlidersHorizontal size={16} aria-hidden="true" />Preferences</h3>
-            <div className="settings-appearance">
-              <span>Appearance</span>
-              <SegmentedControl label="Appearance" choices={choices} value={appearance.choice}
-                onChange={appearance.choose} />
-            </div>
-            <div className="settings-appearance">
-              <span>New shape labels</span>
-              <SegmentedControl label="New shape labels" choices={labelModes} value={labelMode} onChange={setLabelMode} />
-            </div>
-            <Switch className="settings-yarn" label="Yarn physics" layout="inline" checked={yarn.physics} onChange={setYarnPhysics}
-              help={yarn.reduced && yarn.physics
-                ? "Your system asks for reduced motion, so yarn stays still."
-                : "Let yarn swing and settle when its pins move."} />
-            <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
-            <p>Changes apply immediately and stay on this device.</p>
-          </section>
-          <BuildSection ref={buildSection} />
+              </form>
+              <dl>
+                <div><dt>File format</dt><dd>JSON v{board.formatVersion}</dd></div>
+                <div><dt>Shapes</dt><dd>{board.nodes.filter(node => !node.labelFor).length}</dd></div>
+                <div><dt>Connectors</dt><dd>{board.edges.length}</dd></div>
+              </dl>
+            </>}
+            {section === "appearance" && <AppearancePane {...appearance} />}
+            {section === "canvas" && <CanvasPane />}
+            {section === "code" && <CodePane />}
+            {section === "about" && <BuildSection />}
+          </div>
         </dialog>,
         document.body,
       )}
