@@ -24,5 +24,3 @@
 .inline-color[data-live] .inline-color-hint { color: var(--iu-text-1) }
 .inline-color-hue .iu-range-control::-webkit-slider-runnable-track { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
 .inline-color-hue .iu-range-control::-moz-range-track { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
-/* The Instrument input frame already supplies a single focus ring. */
-.inline-color .iu-input-control:focus-visible { outline: none }

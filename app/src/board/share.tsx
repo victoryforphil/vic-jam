@@ -133,6 +133,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
   const [fallback, setFallback] = useState("");
   const [copier] = useState(() => linkCopier(url => navigator.clipboard.writeText(url)));
   const turn = useRef(0);
+  const actions = useRef<HTMLDivElement>(null);
 
   async function run(action: () => Promise<Published | null>, success = "") {
     const current = ++turn.current;
@@ -189,7 +190,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
       {(origin === mainOrigin || location.origin === mainOrigin) && <p>Site access is owner-only.</p>}
       {published && !published.url.startsWith("https:") && <p>Local link · works on this computer only.</p>}
       {!published && blank && <p>Add a shape or name the board first.</p>}
-      <div className="share-actions">
+      <div ref={actions} className="share-actions">
         {(!published || changed) && (
           <Button variant="primary" disabled={busy || blank} onClick={() =>
             void run(() => access().publish(board, published, setUpload), published ? "Update published." : "Link ready.")
@@ -207,10 +208,18 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
           onClick={() => copy(sectionLink(published.url, section.id), targetKind(section))}>Copy {targetKind(section)} review link</Button>
           : published && <p>Publish revision {board.revision} to link to this {targetKind(section)}.</p>}
       </div>}
-      {published && <Button variant="ghost" disabled={busy} icon={<Link2Off />} onClick={() => void run(async () => {
-        await access().revoke();
-        return null;
-      }, "Link revoked, including section and note links. Already-open copies may stay visible.")}>Revoke review link</Button>}
+      {published && <Button variant="ghost" disabled={busy} icon={<Link2Off />} onClick={async event => {
+        const button = event.currentTarget;
+        await run(async () => {
+          await access().revoke();
+          return null;
+        }, "Link revoked, including section and note links. Already-open copies may stay visible.");
+        // This button is disabled while it runs and gone after success.
+        requestAnimationFrame(() => {
+          if (document.activeElement !== button && document.activeElement !== document.body) return;
+          (button.isConnected ? button : actions.current?.querySelector<HTMLButtonElement>("button:enabled"))?.focus();
+        });
+      }}>Revoke review link</Button>}
       {(message || busy) && <p role="status">{busy ? upload?.state === "uploading" ? "Uploading image…" : "Checking sharing…" : message}</p>}
       {fallback && <input aria-label="Review link URL" readOnly onFocus={event => event.currentTarget.select()} value={fallback} />}
       {error && <p role="alert">{error}</p>}
