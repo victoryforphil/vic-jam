@@ -57,7 +57,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   readOnly: boolean;
   takeFocus: RefObject<boolean>;
   takeExport: RefObject<boolean>;
-  doc: Pick<ReturnType<typeof useDocument>, "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError" | "snapshotForExport" | "switchNotes">;
+  doc: Pick<ReturnType<typeof useDocument>, "sync" | "status" | "conflict" | "write" | "flush" | "fork" | "save" | "setError" | "snapshotForExport" | "switchNotes">;
   scope?: NotionScope;
   wait?: boolean;
   onSelect: (id: string) => void;
@@ -82,6 +82,12 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
   const [feedback, setFeedback] = useState<{ id: string; error?: string; status?: string }>();
   const result = feedback?.id === section.id ? feedback : undefined;
   const source = section.notes ?? "";
+  // Text replaced by another session starts a new block editor, so its undo can't bring the old text back over theirs.
+  const text = useRef({ source, remote: doc.sync?.remote, version: 0 });
+  if (text.current.source !== source || text.current.remote !== doc.sync?.remote) {
+    const { source: before, remote, version } = text.current;
+    text.current = { source, remote: doc.sync?.remote, version: before !== source && remote !== doc.sync?.remote ? version + 1 : version };
+  }
   const label = floating ? noteName(section) : plain(section.label);
   const path = ancestors(board, section);
 
@@ -225,7 +231,7 @@ export function NotesPanel({ board, section, readOnly, takeFocus, takeExport, do
         onChange={event => void draft.write(event.currentTarget.value)?.catch(() => doc.setError("Couldn’t save the private draft on this device."))}
         onCopy={event => event.preventDefault()} onCut={event => event.preventDefault()} onDragStart={event => event.preventDefault()} />}
       {markdown && BlockEditor && <div className="notes-live" hidden={sourceVisible}>
-        <BlockEditor key={section.id} {...editorProps} visible={!sourceVisible} onExit={leave} />
+        <BlockEditor key={`${section.id}:${text.current.version}`} {...editorProps} visible={!sourceVisible} onExit={leave} />
       </div>}
       {markdown && sourceVisible && <div className="notes-source-bar">
         <span>Markdown</span>

@@ -243,6 +243,15 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     future: Board[];
   } | undefined>(undefined);
 
+  // Undo restores whole snapshots, so a step from before another session's save would take their work back too.
+  const remote = useRef(sync?.remote);
+  if (remote.current !== sync?.remote) {
+    remote.current = sync?.remote;
+    past.current = [];
+    future.current = [];
+    extension.current = undefined;
+  }
+
   function switchNotes(boardId: string, id: string, link?: { ref: string; source: string }) {
     if (review || refuse()) return false;
     flush();
@@ -464,6 +473,8 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     switchNotes,
     attachNotionCard,
     flush,
+    /** Text typed here that hasn't reached the board. */
+    holdsText: () => !!typing.current || !!cell.current,
     snapshotForExport,
     fork,
     keepLocal,

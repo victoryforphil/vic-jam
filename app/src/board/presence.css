@@ -1,0 +1,67 @@
+.jam .presence {
+  display:flex; flex:none; align-items:center; margin:0 3px 0 2px; padding:3px 5px 3px 9px; border:0; border-left:1px solid var(--iu-line-control);
+  background:none; cursor:pointer;
+}
+.presence:hover .presence-avatar { margin-left:-2px }
+.presence-avatar {
+  position:relative; display:grid; flex:none; place-items:center; width:26px; height:26px; margin-left:-5px; border-radius:50%;
+  color:white; background:var(--peer, #5a6472); box-shadow:0 0 0 2px var(--iu-surface-chrome); font:600 11px/1 var(--iu-font-label);
+}
+.presence .presence-avatar:first-child, .presence:hover .presence-avatar:first-child, :is(.presence-list,.peer-edge) .presence-avatar { margin-left:0 }
+.presence-avatar svg {
+  position:absolute; right:-4px; bottom:-3px; width:13px; height:13px; padding:2px; border-radius:50%;
+  color:var(--iu-text-1); background:var(--iu-surface-chrome);
+}
+.presence .presence-avatar:nth-child(1) { z-index:4 }
+.presence .presence-avatar:nth-child(2) { z-index:3 }
+.presence .presence-avatar:nth-child(3) { z-index:2 }
+.presence .presence-avatar:nth-child(4) { z-index:1 }
+.presence-avatar[data-away] { filter:grayscale(.7); opacity:.7 }
+.jam .presence-list {
+  position:fixed; inset:auto; margin:0; padding:6px; width:260px; max-height:min(440px,calc(100dvh - 160px)); overflow:auto;
+  border:1px solid var(--jam-divider); border-radius:12px; color:var(--iu-text-1); background:var(--iu-surface-chrome); box-shadow:0 2px 4px #1112,0 6px 18px #1112;
+}
+.presence-list ul { margin:0; padding:0; list-style:none }
+.presence-list li { display:flex; align-items:center; gap:11px; min-height:42px; padding:3px 4px 3px 7px }
+.presence-list li > div { flex:1; min-width:0 }
+.presence-list strong { display:block; font-size:13px; font-weight:500 }
+.presence-list small { color:var(--iu-text-2); font-size:12px }
+.presence-list strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.presence-name { display:grid; gap:4px; margin:5px 3px 3px; padding:9px 4px 3px; border-top:1px solid var(--jam-divider); font-size:12px }
+.presence-name input {
+  height:30px; padding:4px 8px; border:1px solid var(--iu-line-control); border-radius:6px; color:var(--iu-text-1); background:transparent; font:inherit; font-size:13px;
+}
+.presence-name small { color:var(--iu-text-2); font-size:11px; line-height:1.4 }
+
+/* Pointers sit above shapes and never take a press. */
+.peer-cursors, .peer-edges, .peer-cursors *, .peer-edges * { pointer-events:none }
+.peer-cursor { position:absolute; left:0; top:0; z-index:5; will-change:transform }
+.peer-cursor > div { transform-origin:0 0 }
+.peer-cursor svg { position:absolute; left:-2px; top:-2px; width:20px; height:22px; overflow:visible; filter:drop-shadow(0 1px 1px #0005) }
+.peer-cursor path { fill:var(--peer); stroke:white; stroke-width:1.6; stroke-linejoin:round }
+.peer-cursor span {
+  position:absolute; left:13px; top:17px; display:flex; align-items:center; gap:5px; padding:3px 8px; border-radius:3px 10px 10px; white-space:nowrap;
+  color:white; background:var(--peer); box-shadow:0 1px 3px #0003; font:500 12px/1.35 "IBM Plex Sans",sans-serif;
+}
+.peer-cursor bdi { max-width:180px; overflow:hidden; text-overflow:ellipsis }
+.peer-cursor i { width:5px; height:5px; border-radius:50%; background:white }
+.peer-cursor[data-resting] span { opacity:0 }
+.peer-cursor[data-resting] svg { opacity:.65 }
+.peer-edge { position:absolute; z-index:4; transform:translate(-50%,-50%) }
+.peer-edge::before {
+  content:""; position:absolute; left:50%; top:50%; width:0; height:0; border:6px solid transparent; border-left-color:var(--peer); border-right:0;
+  transform:translate(-50%,-50%) rotate(var(--turn)) translateX(18px);
+}
+.jam .remote-note {
+  position:absolute; left:14px; top:66px; z-index:6; max-width:min(420px,calc(100vw - 28px)); padding:6px 11px; border-radius:9px; pointer-events:none;
+  color:var(--iu-text-1); background:var(--iu-surface-chrome); border:1px solid var(--jam-divider); box-shadow:0 1px 3px #0002; font-size:12px;
+}
+.jam .remote-note[hidden] { display:block; visibility:hidden }
+@media(prefers-reduced-motion:no-preference) {
+  .peer-cursor span, .peer-cursor svg { transition:opacity .3s ease }
+  .presence-avatar { transition:margin .15s ease }
+}
+@media(max-width:560px) {
+  .jam[data-layout="compact"] .filebar:has(.presence) input { max-width:calc(100vw - 290px); min-width:60px }
+  .filebar:has(.presence) .brand span { display:none }
+}

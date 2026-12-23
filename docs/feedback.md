@@ -150,3 +150,9 @@ A connector could attach only to the middle of a side. The user asked for quarte
 ### 2026-12-22 · F33 tables are easy to pick up
 
 The user found it hard to move a table on the canvas. Table and Sheet need a clear, generous place to drag, also with hidden controls or on a narrow panel, and a single drag must move a panel that is not selected. Cell ranges, editing, scrolling, resizing and header controls keep working. [#219 Table dragging](https://github.com/victoryforphil/vic-jam/issues/219). Evidence: [grip on a clean table and a small sheet](verification/table-move.png).
+
+### 2026-12-22 · F34 see two of me
+
+The user wants multiplayer that shows two of them, such as the desktop app and a browser under one account, with saved changes on both sides. They asked for polished floating pointers and people in the spirit of FigJam and BlockNote. [#240 Session presence](https://github.com/victoryforphil/vic-jam/issues/240). Evidence: [two windows](verification/presence.gif), [people](verification/presence-people.png) and [narrow](verification/presence-narrow.png).
+
+The user chose the names: California state and national parks, landmarks and recreation areas by default, such as Point Reyes, Joshua Tree and Mount Diablo, not a generic guest or an animal. People can rename themselves from the people list. A name stays with the browser profile, never shows an account email, and never decides who is the same person. The device badge stays beside duplicate names. The list has 105 places.

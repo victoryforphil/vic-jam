@@ -90,6 +90,8 @@ import { toggleTask, toMarkdown } from "./text-blocks";
 import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
+import { pointerTrail } from "./pointer-trail";
+import { PeerCursors, PeerEdges, PresenceStack, RemoteNote, usePresence, useRemoteHold } from "./presence-view";
 import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
 import { attach, connectorPreview, endpointAt, keptRoute, onStop, snapTarget } from "./connectors";
@@ -341,6 +343,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [exportAction, setExportAction] = useState<ExportAction>();
   const canvas = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
+  const [trail] = useState(() => pointerTrail());
   const createPointer = useRef<Point>(undefined);
   const clipboardCopy = useRef<CanvasCopy>(undefined);
   const lastCanvasPaste = useRef<{ text: string; boardId: string; at: Point; count: number }>(undefined);
@@ -416,6 +419,23 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const active = selected ? byId.get(selected) : undefined;
   const pathBeingEdited = tool === "select" ? byId.get(reshaping) : undefined;
   const edge = board.edges.find((e) => e.id === selected);
+  // Another session's save waits for these. A code panel or table being edited is busy only while its text has the caret.
+  const edited = byId.get(editing)?.type;
+  const labeling = !!editing && edited !== "code" && edited !== "table";
+  const gesturing = () => captured.current !== undefined || doc.holdsText() || labeling ||
+    !!(drag || picker || textDraft || context || fillPreview || appearancePreview || fontPreview || pathBeingEdited);
+  useRemoteHold(cloud, gesturing);
+  const presence = usePresence(cloud, () => ({ editing: gesturing(), ...trail.take() }));
+  const remote = doc.sync?.remote;
+  // Another session may have removed what is selected or open here.
+  useEffect(() => {
+    if (!remote) return;
+    const ids = new Set([...board.nodes, ...board.edges].map(item => item.id));
+    if ([...selection].some(id => !ids.has(id))) setSelection(new Set([...selection].filter(id => ids.has(id))));
+    if (editing && !ids.has(editing)) edit("");
+    if (reshaping && !ids.has(reshaping)) reshape("");
+    if (pinning && !ids.has(pinning.note)) setPinning(undefined);
+  }, [remote]);
   const paintValue = committedNode && (paintKey === "fill" && fillStyled
     ? appearanceFor(committedNode).background === "none" ? undefined : appearanceFor(committedNode).backgroundColor
     : paintKey === "stroke" && frameStyled ? committedNode.appearance?.frameColor : committedNode[paintKey]);
@@ -2176,6 +2196,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function move(e: Pointer) {
     pointer.current = point(e);
+    if (cloud) trail.move(local(point(e), cam));
     if (pinning) {
       const over = pinTarget(local(point(e), cam));
       if (over !== pinning.over) setPinning({ ...pinning, over });
@@ -2481,7 +2502,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         }}
         onPointerDown={(e) => begin(e)}
         onPointerMove={move}
-        onPointerLeave={() => { pointer.current = null; setAim(undefined); }}
+        onPointerLeave={() => { pointer.current = null; trail.leave(); setAim(undefined); }}
         onPointerUp={finish}
         onPointerCancel={cancelPointer}
         onLostPointerCapture={cancelPointer}
@@ -2798,6 +2819,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             </svg>
           )}
           {context && ghost?.ghost}
+          <PeerCursors store={presence} zoom={cam.zoom} />
           {drag?.kind === "create" && (
             <div
               className="ghost"
@@ -2835,6 +2857,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         )}
         {!!snap?.guides.length && <SnapGuides guides={snap.guides} cam={cam} />}
         {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
+        {cloud && <PeerEdges store={presence} cam={cam} canvas={canvas} />}
       </div>
       <span className="selection-status" role="status">{drilled ? "Editing one item in a group. Escape returns to the group." : multiple ? `${selection.size} items selected` : ""}</span>
       {context && contextMenu(context)}
@@ -2913,6 +2936,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             </Button>
           )}
         </FileActions>
+        <PresenceStack store={presence} find={({ x, y }) => setCam(({ zoom }) =>
+          ({ zoom, x: canvasWidth() / 2 - x * zoom, y: innerHeight / 2 - y * zoom }))} />
       </header>
       )}
       {!review && share && (cloud ? <CloudShare id={board.id} close={closeShare} /> :
@@ -2961,6 +2986,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </StatusBarSegment>
         </StatusBar>
       )}
+      {doc.sync && <RemoteNote remote={doc.sync.remote} waiting={doc.sync.waiting} />}
       {pinning && <span className="text-hint" role="status">Click the item this note should move with · Esc to cancel</span>}
       {!review && (tool === "text" || editing && (textDraft || nodes.some(node => node.id === editing && node.type === "text"))) && (
         <span className="text-hint" role="status">{tool === "text" ? "Click to type · Enter to place with the keyboard"
