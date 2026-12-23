@@ -9,6 +9,10 @@ import { textMinWidth } from "./text-box.ts";
 export const corners = ["nw", "ne", "se", "sw"] as const;
 export type Corner = typeof corners[number];
 
+/** One scale for both sides, whichever way the corner is dragged. */
+export const keepsProportions = (node: BoardNode) =>
+  node.type === "image" || node.type === "drawing" || shapeAsset(node)?.resize === "proportional";
+
 function resizeSize(node: BoardNode, dx: number, dy: number) {
   if (node.type === "image" || node.type === "drawing") {
     // Project the pointer onto the painted diagonal, including the mat on a framed image.

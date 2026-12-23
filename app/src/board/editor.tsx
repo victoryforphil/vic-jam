@@ -103,7 +103,7 @@ import { groupBox, scaleEdits, scaleMembers, type Rect } from "./group-resize";
 import { PenLayer } from "./pen-layer";
 import { pathPoints, pathShape, type PathPoint } from "./paths";
 import { alignCommands, alignEdits, alignUnits, type Align } from "./align";
-import { snapMove, snapScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
+import { leftBehind, snapMove, snapResize, snapScene, type ResizeScene, type Snap, type SnapMatches, type SnapScene } from "./move-snap";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import { SnapGuides } from "./snap-guides";
 import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
@@ -149,7 +149,7 @@ import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
 import { pasteImage } from "./images";
 import { canvasPasteEdits, captureCanvasCopy, readCanvasCopy, rememberCanvasCopy, type CanvasCopy } from "./canvas-clipboard";
-import { corners, type Corner } from "./resize";
+import { corners, keepsProportions, type Corner } from "./resize";
 import { parseReview, type ImageUpload } from "./sharing";
 import { DrawingToolbar, defaults, tools, type Tool } from "./drawing-toolbar";
 import { FileActions, menuShortcut } from "./file-actions";
@@ -188,8 +188,8 @@ type Drag =
   | { kind: "pan"; start: Point; origin: Camera }
   | { kind: "marquee"; start: Point; add: boolean }
   | { kind: "move"; start: Point; ids: Set<string>; scene?: SnapScene; toggle?: string; noteSection?: string }
-  | { kind: "resize"; start: Point; node: BoardNode; corner: Corner }
-  | { kind: "scale"; start: Point; ids: Set<string>; box: Rect; corner: Corner }
+  | { kind: "resize"; start: Point; node: BoardNode; corner: Corner; scene: ResizeScene }
+  | { kind: "scale"; start: Point; ids: Set<string>; box: Rect; corner: Corner; scene: ResizeScene }
   | { kind: "create"; start: Point; shape: string }
   | { kind: "bend"; start: Point; edge: BoardEdge }
   | Connection;
@@ -307,7 +307,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [sliding, setSliding] = useState(false);
   // What a connector tool would start from under the pointer, before any press.
   const [aim, setAim] = useState<Extract<Endpoint, { node: BoardNode }>>();
-  // Where a move would land and what it lines up with. The matches also outlive renders, so a drop repeats its preview.
+  // Where a move or resize would land and what it lines up with. The matches also outlive renders, so a drop repeats its preview.
   const [snap, setSnapped] = useState<Snap>();
   const snapMatches = useRef<SnapMatches>(undefined);
   const [picker, setPicker] = useState<{
@@ -349,6 +349,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const cursor = connection?.quick ? local(pos, cam) : pos;
   const delta = drag ? difference(cursor, drag.start) : zero;
   const moved = crossedThreshold(delta, cam.zoom);
+  // The pointer travel after snapping, for a move, a resize or a group scale.
+  const by = snap?.delta ?? delta;
   const layout = useMemo(() => board.nodes.map(node => node.id).join(), [board.nodes]);
   const hasLayers = board.nodes.some(node => selection.has(node.id));
   // Handles would crowd the guides, and none of them apply mid-move.
@@ -356,7 +358,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const drilled = activeDrill(board.nodes, selection, drill);
   // A group's members scale together, so the preview and the commit share one placement.
   const scaling = drag?.kind === "scale" && moved
-    ? scaleMembers(board.nodes, drag.ids, drag.box, delta, drag.corner, textHeight) : undefined;
+    ? scaleMembers(board.nodes, drag.ids, drag.box, by, drag.corner, textHeight) : undefined;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
@@ -378,18 +380,15 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return { ...n, height: typed.height, ...(host && { y: grownY(host, n, typed.height) }) };
   };
   const nodes = board.nodes.map((n) => {
-    if (drag?.kind === "move" && moved && drag.ids.has(n.id)) {
-      const by = snap?.delta ?? delta;
-      return { ...n, x: n.x + by.x, y: n.y + by.y };
-    }
+    if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + by.x, y: n.y + by.y };
     if (fillPreview && selected === n.id) {
       const paint = quickPaint(paintKey, fillPreview);
       return paint ? previewAppearance(n, paint) : { ...n, [paintKey]: fillPreview };
     }
     if (drag?.kind === "resize" && moved) {
-      if (drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
+      if (drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, by, drag.corner) };
       if (n.labelFor === drag.node.id) {
-        return { ...n, ...relayout(n, drag.node, resizeWithLabel(drag.node, delta, drag.corner), textHeight) };
+        return { ...n, ...relayout(n, drag.node, resizeWithLabel(drag.node, by, drag.corner), textHeight) };
       }
     }
     if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
@@ -1944,15 +1943,16 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     setDrag(undefined);
   }
 
-  /** Holding Control or Command moves freely. */
-  function snapped(scene: SnapScene | undefined, raw: Point, free: boolean, held?: SnapMatches): Snap {
+  /** Holding Control or Command moves and resizes freely. */
+  function snapped(scene: SnapScene | ResizeScene | undefined, raw: Point, free: boolean, held?: SnapMatches): Snap {
     if (!scene || free) return { delta: raw, guides: [] };
     const view = { ...local(zero, cam), width: canvasWidth() / cam.zoom, height: innerHeight / cam.zoom };
-    return snapMove(scene, raw, view, cam.zoom, snapping, held);
+    return "place" in scene ? snapResize(scene, raw, view, cam.zoom, snapping, held)
+      : snapMove(scene, raw, view, cam.zoom, snapping, held);
   }
 
-  function previewMove(at: Point, free: boolean) {
-    if (drag?.kind !== "move") return;
+  function previewSnap(at: Point, free: boolean) {
+    if (drag?.kind !== "move" && drag?.kind !== "resize" && drag?.kind !== "scale") return;
     const raw = difference(at, drag.start);
     const next = crossedThreshold(raw, cam.zoom) ? snapped(drag.scene, raw, free, snapMatches.current) : undefined;
     snapMatches.current = next?.matches;
@@ -1961,12 +1961,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   // Pressing or releasing the bypass takes effect without moving the pointer.
   useEffect(() => {
-    if (drag?.kind !== "move" && drag?.kind !== "connect") return;
+    if (!drag || !["move", "resize", "scale", "connect"].includes(drag.kind)) return;
     function modifier(event: KeyboardEvent) {
       if (event.key !== "Control" && event.key !== "Meta") return;
       const free = event.ctrlKey || event.metaKey;
       if (drag?.kind === "connect") setSliding(free);
-      else previewMove(pos, free);
+      else previewSnap(pos, free);
     }
     window.addEventListener("keydown", modifier);
     window.addEventListener("keyup", modifier);
@@ -2038,10 +2038,23 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       select(item.id);
       setDrag({ kind: "connect", fixed, start, route, grip: zero });
     } else if (item && "width" in item && handle && "corner" in handle) {
-      setDrag({ kind: "resize", start, node: item, corner: handle.corner });
+      const { corner } = handle;
+      setDrag({ kind: "resize", start, node: item, corner, scene: {
+        box: bounds(item), still: leftBehind(board.nodes, movingNodes(board, new Set([item.id]))), corner,
+        fit: keepsProportions(item) ? "linked" : "free",
+        place: by => bounds({ ...item, ...resizeWithLabel(item, by, corner) }),
+      } });
     } else if (!item && handle && "corner" in handle) {
       const ids = movingNodes(board, new Set(board.nodes.filter(node => selection.has(node.id)).map(node => node.id))), box = groupBox(board.nodes, ids);
-      if (box) setDrag({ kind: "scale", start, ids, box, corner: handle.corner });
+      const { corner } = handle;
+      const members = board.nodes.filter(node => ids.has(node.id));
+      if (box) setDrag({ kind: "scale", start, ids, box, corner, scene: {
+        box, still: leftBehind(board.nodes, ids), corner, fit: "group",
+        place: by => {
+          const placed = scaleMembers(members, ids, box, by, corner, textHeight);
+          return groupBox(members.map(node => ({ ...node, ...placed.get(node.id) })), ids)!;
+        },
+      } });
     } else if (item) {
       const toggle = tool === "select" && e.shiftKey ? item.id : undefined;
       // Pressing a member of the group being edited switches to it alone. Anything else selects whole groups.
@@ -2078,7 +2091,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const at = local(point(e), cam);
       setPos(at);
       setSliding(e.ctrlKey || e.metaKey);
-      previewMove(at, e.ctrlKey || e.metaKey);
+      previewSnap(at, e.ctrlKey || e.metaKey);
     }
   }
 
@@ -2138,12 +2151,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
     }
     if (drag.kind === "scale" && moved) {
+      const { delta } = snapped(drag.scene, { x, y }, e.ctrlKey || e.metaKey, matches);
       // One batch, so one undo step. Nothing is committed when the box did not change.
-      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, { x, y }, drag.corner, textHeight));
+      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, delta, drag.corner, textHeight));
       if (edits.length) commit(...edits);
     }
     if (drag.kind === "resize" && moved) {
-      const next = resizeWithLabel(drag.node, { x, y }, drag.corner);
+      const { delta } = snapped(drag.scene, { x, y }, e.ctrlKey || e.metaKey, matches);
+      const next = resizeWithLabel(drag.node, delta, drag.corner);
       const current = doc.current;
       const node = current.nodes.find(node => node.id === drag.node.id);
       if (node && (next.width !== node.width || next.height !== node.height || next.x !== node.x || next.y !== node.y)) {
