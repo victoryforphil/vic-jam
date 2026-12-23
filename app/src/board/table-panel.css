@@ -12,6 +12,25 @@
   border:1px solid var(--iu-line-edge); border-radius:8px; background:var(--table-surface); box-shadow:0 1px 3px #0002;
 }
 .jam .table-panel[data-editing] .table-card { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+/* The margin sits under the card and takes the pointer once the cells do. Until then, a press anywhere moves the table.
+   Units keep their size on screen as the board zooms out. The grip ends below the selection's tools (use-fill-position.ts). */
+.jam .table-move { position:absolute; inset:calc(-12 * var(--note-unit)); display:none; cursor:move; pointer-events:none }
+.jam .canvas[data-mode=select] .table-panel:is([data-selected], [data-editing], :hover) > .table-move { display:block }
+.jam .table-panel:is([data-selected], [data-editing]) > .table-move { pointer-events:auto }
+/* Padding reaches down to the card, so the pointer keeps its hover on the way to the grip. */
+.jam .table-grip {
+  position:absolute; bottom:calc(100% - 12 * var(--note-unit)); left:calc(26 * var(--note-unit)); pointer-events:auto;
+  padding-bottom:calc(7 * var(--note-unit));
+}
+.jam .table-grip svg {
+  display:block; box-sizing:border-box; width:calc(48 * var(--note-unit)); height:calc(20 * var(--note-unit)); padding:calc(2 * var(--note-unit)) 0;
+  color:var(--iu-text-2); background:var(--iu-surface-chrome);
+  border:calc(1 * var(--note-unit)) solid var(--iu-line-edge); border-radius:calc(6 * var(--note-unit)); box-shadow:0 1px 4px #0003;
+}
+.jam .table-move:hover svg { color:var(--paper); background:var(--accent); border-color:var(--accent) }
+.jam .canvas[data-mode=select] .table-panel .table-scroll,
+.jam .canvas[data-mode=select] .table-panel:not([data-selected], [data-editing]) .table-sheet :is(td, th) { cursor:move }
+.jam .world[data-review] .table-panel .table-scroll { cursor:default }
 .jam .table-live { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 
 .jam .table-head {

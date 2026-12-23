@@ -121,6 +121,9 @@ export interface BoardEdge extends Label {
   bend?: number;
   /** Bent only. Where the middle segment sits between the two ends, from 0 to 1. Absent means halfway. */
   bendAt?: number;
+  /** Straight and bent only, on an end with a side. Where it sits along that side, from 0 at the top or left to 1. Absent means the middle. */
+  fromAt?: number;
+  toAt?: number;
   /** Yarn only. A free pin replaces that end's side anchor; absent means docked. */
   fromPin?: Pin;
   toPin?: Pin;
@@ -476,7 +479,7 @@ function readPin(value: unknown, path: string): Pin {
 
 // Pins mean nothing on ordinary arrows, and neither do the yarn's saved looks on a thread. Reject them instead of saving hidden state.
 function readLine(raw: Record<string, unknown>, path: string):
-  Pick<BoardEdge, "color" | "fromPin" | "toPin" | "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt"> {
+  Pick<BoardEdge, "color" | "fromPin" | "toPin" | "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt" | "fromAt" | "toAt"> {
   const line: ReturnType<typeof readLine> = {};
   const yarn = raw.route === "yarn";
   for (const key of ["fromPin", "toPin"] as const) {
@@ -512,6 +515,13 @@ function readLine(raw: Record<string, unknown>, path: string):
     if (at < 0 || at > 1) throw new Error(`${path}.bendAt must be from 0 to 1`);
     if (at !== 0.5) line.bendAt = at;
   }
+  for (const key of ["fromAt", "toAt"] as const) {
+    if (raw[key] === undefined) continue;
+    if (yarn) throw new Error(`${path}.${key} needs the straight or bent route`);
+    const at = coordinate(raw[key], `${path}.${key}`);
+    if (at < 0 || at > 1) throw new Error(`${path}.${key} must be from 0 to 1`);
+    if (at !== 0.5) line[key] = at;
+  }
   // Defaults carry no information. Dropping them keeps one saved form for each look.
   const normal = normalizeLine(line);
   return Object.fromEntries(Object.entries(normal).filter(([, value]) => value !== undefined));
@@ -520,13 +530,15 @@ function readLine(raw: Record<string, unknown>, path: string):
 function readEdge(value: unknown, index: number): BoardEdge {
   const path = `edges[${index}]`;
   const raw = record(value, path, ["id", "from", "to", "fromSide", "toSide", "route", "color", "fromPin", "toPin",
-    "lineWidth", "lineStyle", "startMarker", "endMarker", "bend", "bendAt", ...labelFields]);
+    "lineWidth", "lineStyle", "startMarker", "endMarker", "bend", "bendAt", "fromAt", "toAt", ...labelFields]);
   function endpoint(end: "from" | "to") {
     const side = `${end}Side`;
     if (typeof raw[end] === "string") return {
       position: identifier(raw[end], `${path}.${end}`), side: choice(raw[side], `${path}.${side}`, sides),
     };
-    if (raw[side] !== undefined || raw[`${end}Pin`] !== undefined) throw new Error(`${path}.${end} needs a node for a side or pin`);
+    if (raw[side] !== undefined || raw[`${end}Pin`] !== undefined || raw[`${end}At`] !== undefined) {
+      throw new Error(`${path}.${end} needs a node for a side, pin or position`);
+    }
     return { position: readPoint(raw[end], `${path}.${end}`) };
   }
   const from = endpoint("from"), to = endpoint("to");

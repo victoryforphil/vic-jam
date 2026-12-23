@@ -1,5 +1,6 @@
-import { anchor, bounds, edgePath, endpointPoint, nearest, sides, type EdgeEnd, type Endpoint, type Point } from "./geometry.ts";
+import { anchor, bounds, edgePath, endpointPoint, nearest, nearestSpot, routeHandle, sideSpot, vectors, type EdgeEnd, type Endpoint, type Point } from "./geometry.ts";
 import type { BoardEdge, BoardNode, Pin, Side } from "./model.ts";
+import { hasSides } from "./shapes.ts";
 
 // A direct hit beats another shape's snap halo. Break ties in paint order.
 // Sections come after shapes. Connectors reach them anywhere along the border, never through the fill.
@@ -33,7 +34,8 @@ export function snapTarget(nodes: BoardNode[], fixed: string | undefined, point:
     }
     if (inside && pinning && smaller(node, surface)) surface = node;
     const port = anchor(node, nearest(node, point));
-    const gap = Math.hypot(port.x - point.x, port.y - point.y);
+    // Pins dock only near a midpoint from outside. Other lines meet the outline anywhere.
+    const gap = pinning ? Math.hypot(port.x - point.x, port.y - point.y) : nearestSpot(node, point).distance;
     if (gap < distance) {
       distance = gap;
       nearby = node;
@@ -42,17 +44,41 @@ export function snapTarget(nodes: BoardNode[], fixed: string | undefined, point:
   return nearby ?? frame ?? surface;
 }
 
-/** The border closest to a point. On a long frame that is often not the side with the closest midpoint. */
-function borderSide({ x, y, width, height }: BoardNode, point: Point): Side {
-  const gaps: Record<Side, number> = { left: Math.abs(point.x - x), right: Math.abs(point.x - x - width),
-    top: Math.abs(point.y - y), bottom: Math.abs(point.y - y - height) };
-  return sides.reduce((a, b) => gaps[b] < gaps[a] ? b : a);
+/** Where a line snaps along each side. The middle is the ordinary anchor and pulls harder. */
+export const sideStops = [0.25, 0.5, 0.75] as const;
+
+/** Whether an end holds to a stop, rather than sitting freely between them. */
+export const onStop = (end: Endpoint) => "node" in end && !end.pin && (sideStops as readonly number[]).includes(end.at ?? 0.5);
+
+/** Screen pixels between neighboring stops. Below about 14 they run together, so only the middle is drawn. */
+export function stopGap(node: BoardNode, side: Side, zoom: number) {
+  const { width, height } = bounds(node);
+  return (vectors[side].x ? height : width) / 4 * zoom;
 }
 
-/** Yarn docks within reach of a side's midpoint and pins anywhere else. Other routes always dock. */
-export function attach(node: BoardNode, point: Point, zoom: number, route: BoardEdge["route"]): { side: Side; pin?: Pin } {
+/** The place along the outline a line takes. `free` ignores the stops. */
+function slide(node: BoardNode, point: Point, zoom: number, free: boolean): { side: Side; at?: number } {
+  const { side, at, distance } = nearestSpot(node, point);
+  const box = bounds(node);
+  // A drop well inside a shape means the shape, not a spot on its edge. It takes the nearest midpoint.
+  const deep = node.type !== "section" && distance > Math.min(18 / zoom, Math.min(box.width, box.height) / 4) &&
+    Math.abs(point.x - box.x - box.width / 2) < box.width / 2 && Math.abs(point.y - box.y - box.height / 2) < box.height / 2;
+  if (deep && !free) return { side: nearest(node, point) };
+  const spot = sideSpot(node, side, at);
+  const stop = free ? undefined : sideStops.find(value => {
+    const p = sideSpot(node, side, value);
+    return Math.hypot(p.x - spot.x, p.y - spot.y) * zoom <= Math.min(value === 0.5 ? 12 : 8, stopGap(node, side, zoom) * 0.4);
+  });
+  const place = stop ?? Math.round(at * 1e4) / 1e4;
+  return place === 0.5 ? { side } : { side, at: place };
+}
+
+/** Yarn docks within reach of a side's midpoint and pins anywhere else. Other routes dock along a side. */
+export function attach(node: BoardNode, point: Point, zoom: number, route: BoardEdge["route"], free = false):
+  { side: Side; at?: number; pin?: Pin } {
+  if (route !== "yarn" && hasSides(node)) return slide(node, point, zoom, free);
   const side = nearest(node, point);
-  if (route !== "yarn") return { side: node.type === "section" ? borderSide(node, point) : side };
+  if (route !== "yarn") return { side };
   const port = anchor(node, side);
   const box = bounds(node);
   const reach = Math.min(14 / zoom, Math.min(box.width, box.height) * 0.22);
@@ -62,13 +88,22 @@ export function attach(node: BoardNode, point: Point, zoom: number, route: Board
   return { side, pin: { x, y } };
 }
 
-export function endpointAt(node: BoardNode | undefined, point: Point, zoom: number, route: BoardEdge["route"]): Endpoint {
-  return node ? { node, ...attach(node, point, zoom, route) } : { point };
+export function endpointAt(node: BoardNode | undefined, point: Point, zoom: number, route: BoardEdge["route"], free = false): Endpoint {
+  return node ? { node, ...attach(node, point, zoom, route, free) } : { point };
 }
 
-export function connectorPreview(fixed: Endpoint, drop: Endpoint, route: BoardEdge["route"], movingEnd: EdgeEnd = "to") {
+/** The manual route a line keeps after its ends change. It resets once it can no longer be adjusted the same way. */
+export function keptRoute(edge: BoardEdge, was: [Point, Point], sides: Pick<BoardEdge, "fromSide" | "toSide">, now: [Point, Point]):
+  Pick<BoardEdge, "bend" | "bendAt"> {
+  const before = routeHandle(edge, ...was), after = routeHandle({ ...edge, ...sides }, ...now);
+  return before?.kind === after?.kind && before?.axis === after?.axis ? { bend: edge.bend, bendAt: edge.bendAt } : {};
+}
+
+export function connectorPreview(fixed: Endpoint, drop: Endpoint, route: BoardEdge["route"], movingEnd: EdgeEnd = "to",
+  held?: { edge: BoardEdge; ends: [Point, Point] }) {
   const [from, to] = movingEnd === "from" ? [drop, fixed] : [fixed, drop];
   const ends: [Point, Point] = [endpointPoint(from), endpointPoint(to)];
-  const path = edgePath({ route, fromSide: "side" in from ? from.side : undefined, toSide: "side" in to ? to.side : undefined }, ...ends);
+  const docked = { fromSide: "side" in from ? from.side : undefined, toSide: "side" in to ? to.side : undefined };
+  const path = edgePath({ route, ...docked, ...(held && keptRoute(held.edge, held.ends, docked, ends)) }, ...ends);
   return { path, moving: ends[movingEnd === "from" ? 0 : 1], ends };
 }

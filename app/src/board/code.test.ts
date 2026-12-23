@@ -123,6 +123,14 @@ test("Tab inserts to the next stop, indents selections, and leaves viewers alone
   const tabs = editing("a", 0, 0, "\t");
   tab(tabs);
   assert.equal(tabs.state.doc.toString(), "\ta");
+  for (const width of [2, 4, 8]) {
+    const wide = editing("a", 1, 1, " ".repeat(width));
+    tab(wide);
+    assert.equal(wide.state.doc.toString(), "a" + " ".repeat(width - 1));
+    const line = editing(" ".repeat(width * 2) + "a", 0, 0, " ".repeat(width));
+    shiftTab(line);
+    assert.equal(line.state.doc.toString(), " ".repeat(width) + "a");
+  }
   assert.equal(tab(editing("a", 0, 0, "  ", true)), false);
 });
 
@@ -142,10 +150,11 @@ test("indentation and line endings follow the source", () => {
     const state = EditorState.create({ doc: text, extensions: EditorState.lineSeparator.of(separator) });
     assert.equal(state.sliceDoc(), text);
   }
-  assert.equal(indentation("x:\n\ty", "yaml"), "\t");
-  assert.equal(indentation("def f():\n    pass", "plain"), "    ");
-  assert.equal(indentation("", "rust"), "    ");
-  assert.equal(indentation("", "typescript"), "  ");
+  assert.equal(indentation("x:\n\ty", 2), "\t");
+  assert.equal(indentation("a\n\t\tdeep first", 8), "\t");
+  assert.equal(indentation("def f():\n    pass", 2), "  ");
+  assert.equal(indentation("a\n  spaces first\n\ttab", 4), "    ");
+  assert.equal(indentation("", 8), "        ");
 });
 
 test("graph, SVG and Markdown keep code inert and say what a picture leaves out", async () => {

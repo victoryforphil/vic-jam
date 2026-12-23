@@ -12,7 +12,7 @@ export interface GraphV1 {
   nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "labelFor" | "drawingId" | "source" | "language" | "cells" | "view" | "tableStyle" | "clean"> &
     Pick<Label, "label" | "runs"> & { blocks?: TextBlock[]; header?: boolean; collapsed?: true; parentId: string | null; symbolName?: string | null; drawingName?: string })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin" |
-    "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt">[];
+    "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt" | "fromAt" | "toAt">[];
   externalNodeIds: string[];
   assets: { id: string; kind: "image" }[];
 }
@@ -67,13 +67,14 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
       for (const end of [from, to]) if (members && typeof end === "string" && !members.has(end)) external.add(end);
       // Color and pins are the whole saved state of a thread. Sag and swing are derived, never exported.
       // Other routes list only what was authored. Absent style and route fields mean the defaults.
-      const { fromPin, toPin, color, lineWidth, lineStyle, startMarker, endMarker, bend, bendAt } = edge;
+      const { fromPin, toPin, color, lineWidth, lineStyle, startMarker, endMarker, bend, bendAt, fromAt, toAt } = edge;
       return {
         id, from, to, fromSide, toSide, route,
         ...(route === "yarn" ? { color: threadColor(color), ...(fromPin && { fromPin }), ...(toPin && { toPin }) }
           : { ...(color && { color }), ...(lineWidth !== undefined && { lineWidth }), ...(lineStyle && { lineStyle }),
             ...(startMarker && { startMarker }), ...(endMarker && { endMarker }),
-            ...(bend !== undefined && { bend }), ...(bendAt !== undefined && { bendAt }) }),
+            ...(bend !== undefined && { bend }), ...(bendAt !== undefined && { bendAt }),
+            ...(fromAt !== undefined && { fromAt }), ...(toAt !== undefined && { toAt }) }),
         ...graphLabel(edge),
       };
     }).sort(byId);

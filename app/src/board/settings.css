@@ -1,72 +1,86 @@
 .board-settings {
-  width: min(468px, calc(100vw - 24px));
+  width: min(760px, calc(100vw - 24px));
   max-width: none;
-  max-height: calc(100dvh - 24px);
+  height: min(540px, calc(100dvh - 24px));
+  max-height: none;
   padding: 0;
+  overflow: hidden;
   color: var(--iu-text-1);
   background: var(--iu-surface-chrome);
-  border: 1px solid var(--iu-line-control);
-  border-radius: 12px;
+  border: 1px solid var(--jam-divider);
+  border-radius: 14px;
   box-shadow: 0 18px 60px #0004;
   line-height: 1.4;
   overscroll-behavior: contain;
 }
-
-.board-settings::backdrop { background: rgb(4 10 20 / 34%) }
-.board-settings header, .board-settings form, .settings-actions, .board-settings h3,
-.settings-appearance, .board-settings .iu-segments > label > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.board-settings header { justify-content: space-between; padding: 12px 14px 12px 20px }
-.board-settings h2, .board-settings h3 { margin: 0; font-size: 18px; font-weight: 600 }
-.board-settings h3 { font-size: 15px; margin-bottom: 12px }
-.board-settings h3 svg { color: #9ad5ff }
-.board-settings section { padding: 18px 20px 20px; border-top: 1px solid var(--iu-line-control) }
-.board-settings .iu-button, .board-settings .iu-input { border-radius: 6px; height: 32px; font-size: 13px }
-.board-settings .iu-button:focus-visible { outline: 2px solid #9ad5ff; outline-offset: 1px }
-.board-settings form { align-items: flex-end }
-.board-settings .iu-field { flex: 1 }
-.board-settings dl {
+.board-settings[open] {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin: 16px 0 0;
+  grid: "title head" 60px "tabs pane" minmax(0, 1fr) / 216px minmax(0, 1fr);
 }
-.board-settings dt, .settings-appearance, .board-settings p, .board-settings .iu-field-label {
-  color: var(--iu-text-2);
-  font-size: 13px;
+.board-settings::backdrop { background: rgb(4 10 20 / 34%) }
+
+.board-settings h2, .board-settings h3 { margin: 0; font-size: 18px; font-weight: 600 }
+.board-settings h2 { grid-area: title; display: flex; align-items: center; padding: 0 22px }
+.board-settings h2, .settings-tabs { background: var(--iu-surface-panel); border-right: 1px solid var(--jam-divider) }
+.settings-tabs { grid-area: tabs; display: flex; flex-direction: column; gap: 4px; padding: 4px 10px 12px; overflow-y: auto }
+.board-settings header { grid-area: head; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 0 26px }
+.settings-pane { grid-area: pane; padding: 4px 26px 24px; overflow-y: auto; overscroll-behavior: contain }
+
+.board-settings .iu-button, .board-settings .iu-input { border-radius: 7px; height: 34px; font-size: 14px }
+.board-settings :is(.iu-button, .settings-pane, .iu-segments > label > input + span):focus-visible,
+.board-settings .iu-segments > label > input:focus-visible + span { outline: 2px solid var(--jam-focus); outline-offset: 1px }
+.board-settings .settings-pane:focus-visible { outline-offset: -3px }
+.board-settings .settings-tabs .iu-button {
+  --iu-button-icon-size: 18px;
+  flex: none; justify-content: flex-start; gap: 12px; width: 100%; height: 44px; padding: 0 12px;
+  font-size: 15px; color: var(--iu-text-2);
 }
-.board-settings dd { margin: 5px 0 0; font: 12px var(--iu-font-data) }
-.settings-appearance { justify-content: space-between }
-.board-settings .iu-segments { --iu-segment-height: 34px; width: 294px; border-radius: 6px }
-.board-settings .iu-segments > label { flex: 1 }
-.board-settings .iu-segments svg { flex: none }
+.board-settings .settings-tabs .iu-button:hover { background: var(--iu-surface-hover); color: var(--iu-text-1) }
+.board-settings .settings-tabs .iu-button[aria-selected=true] { background: var(--jam-selected); color: var(--jam-on-selected); font-weight: 600 }
+
+/* One setting per row: its name and help on the left, its control on the right. */
+.settings-choice, .board-settings .settings-switch {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px; padding: 16px 0;
+  border-bottom: 1px solid var(--jam-divider);
+}
+.settings-choice span, .board-settings .settings-switch .iu-field-label { color: var(--iu-text-1); font-size: 15px; font-weight: 500 }
+.settings-choice p, .settings-note, .board-settings .settings-switch .iu-field-help {
+  grid-column: 1; margin: 0; color: var(--iu-text-2); font-size: 13px; line-height: 1.5;
+}
+.settings-choice p { margin-top: 4px }
+.settings-note { margin-top: 14px }
+
+.settings-pane form { display: flex; align-items: flex-end; gap: 10px; padding-top: 12px }
+.settings-pane form .iu-field { flex: 1 }
+.board-settings dt, .settings-pane form .iu-field-label { color: var(--iu-text-2); font-size: 13px }
+.board-settings dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 26px 0 0 }
+.board-settings dd { margin: 5px 0 0; font: 13px var(--iu-font-data) }
+
+.board-settings .iu-segments { --iu-segment-height: 36px; border-color: var(--iu-line-control); border-radius: 8px }
 .board-settings .iu-segments > label > span {
-  flex: 1;
-  justify-content: center;
-  gap: 6px;
-  font: 500 13px var(--iu-font-ui);
-  text-transform: none;
-  letter-spacing: 0;
-  padding-inline: 12px;
-  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 46px; padding-inline: 12px;
+  font: 500 14px var(--iu-font-ui); letter-spacing: 0; text-transform: none; border-radius: 6px;
 }
-.board-settings .iu-segments > label > input:checked + span {
-  color: #142b42;
-  background: #b6dcff;
-  font-weight: 600;
-}
-.board-settings .iu-segments > label > input:focus-visible + span { outline: 2px solid #315f88 }
-.board-settings p { margin: 12px 0 0; line-height: 1.5 }
-@media (max-width: 465px) {
-  .board-settings form, .settings-appearance { flex-direction: column; align-items: stretch }
-  .board-settings .iu-field { flex: auto }
-  .settings-actions { justify-content: flex-end }
-  .board-settings .iu-segments { width: 100% }
-  .board-settings .iu-segments > label > span { padding-inline: 2px; gap: 4px }
-}
+.board-settings .iu-segments svg { flex: none }
+.board-settings .iu-segments > label > input:checked + span { color: var(--jam-on-selected); background: var(--jam-selected); box-shadow: none; font-weight: 600 }
+
+/* No room for two columns: every category stays in view above its options. */
 @media (max-width: 660px) {
   .jam .filebar > .settings-trigger .iu-button-label span { display: none }
+  .board-settings[open] { grid: "title head" 52px "tabs tabs" auto "pane pane" minmax(0, 1fr) / minmax(0, 1fr) auto }
+  .board-settings h2 { padding: 0 18px }
+  .board-settings h2, .settings-tabs { border-right: 0 }
+  .board-settings header { padding: 0 10px; background: var(--iu-surface-panel) }
+  .board-settings header h3 { display: none }
+  .settings-tabs { flex-direction: row; gap: 2px; padding: 0 8px 8px; overflow: auto hidden; border-bottom: 1px solid var(--jam-divider) }
+  .board-settings .settings-tabs .iu-button {
+    flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 4px; width: auto; height: 54px; padding: 0 5px; font-size: 12px;
+  }
+  .settings-pane { padding: 4px 18px 20px }
+}
+@media (max-width: 520px) {
+  .settings-choice { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .settings-choice .iu-segments { display: flex }
+  .settings-choice .iu-segments > label { flex: 1 }
+  .settings-choice .iu-segments > label > span { flex: 1 }
 }

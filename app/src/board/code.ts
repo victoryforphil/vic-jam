@@ -45,10 +45,8 @@ export function lineSeparator(source: string) {
   return source.includes("\r\n") && !/(^|[^\r])\n/.test(source) ? "\r\n" : "\n";
 }
 
-/** Follow the indentation already in the source. New files take the language's usual width. */
-export function indentation(source: string, language: CodeLanguage) {
-  const match = /^(\t| {2,})(?=\S)/m.exec(source);
-  if (match?.[1] === "\t") return "\t";
-  if (match) return " ".repeat(match[1].length >= 4 ? 4 : 2);
-  return " ".repeat(language === "python" || language === "rust" ? 4 : 2);
+/** One level is `width` spaces. Source already indented with tabs keeps tabs, so the two never mix. */
+export function indentation(source: string, width: number) {
+  const first = /^(\t| {2,})[\t ]*\S/m.exec(source);
+  return first?.[1] === "\t" ? "\t" : " ".repeat(width);
 }
