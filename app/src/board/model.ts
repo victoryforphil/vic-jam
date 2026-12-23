@@ -72,6 +72,8 @@ export interface BoardNode extends Label {
   stroke?: string;
   /** Nodes with the same ID are selected and moved together. */
   groupId?: string;
+  /** Text only. Marks this text node as the movable label of the shape with this ID. It shares that shape's group. */
+  labelFor?: string;
   framed?: true;
   preview?: LinkPreview;
   /** Only a sealed Worker reference, never a Notion URL or content. */
@@ -270,7 +272,7 @@ function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], pa
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "labelFor", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -321,6 +323,10 @@ function readNode(value: unknown, index: number): BoardNode {
     }
   } else if (raw.cells !== undefined || raw.header !== undefined) throw new Error(`${path} is not a table`);
   if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
+  if (raw.labelFor !== undefined) {
+    if (node.type !== "text") throw new Error(`${path}.labelFor is only for text nodes`);
+    node.labelFor = identifier(raw.labelFor, path + ".labelFor");
+  }
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
     if (raw.framed) node.framed = true;
@@ -437,6 +443,25 @@ function checkParents(nodes: Map<string, BoardNode>) {
   }
 }
 
+/** Shapes whose label can live in a grouped text node. Everything else keeps its own text. */
+export const labelHostTypes = ["box", "diamond", "ellipse", "symbol"] as const;
+
+// A movable label is a text node in its shape's group. Reject anything that could orphan or double it.
+function checkLabels(nodes: Map<string, BoardNode>) {
+  const claimed = new Set<string>();
+  for (const node of nodes.values()) {
+    if (!node.labelFor) continue;
+    const host = nodes.get(node.labelFor);
+    const path = `Label ${node.id}`;
+    if (!host) throw new Error(`${path} names missing shape ${node.labelFor}`);
+    if (!(labelHostTypes as readonly string[]).includes(host.type)) throw new Error(`${path} cannot label a ${host.type}`);
+    if (claimed.has(host.id)) throw new Error(`${host.id} has more than one movable label`);
+    claimed.add(host.id);
+    if (!node.groupId || node.groupId !== host.groupId) throw new Error(`${path} must share the group of ${host.id}`);
+    if (host.label || host.runs) throw new Error(`${host.id} has both its own label and a movable label`);
+  }
+}
+
 function drawingNumber(value: unknown, at: string) {
   const number = coordinate(value, at);
   if (Math.abs(number) > 1e7) throw new Error(`${at} is outside the supported drawing size`);
@@ -547,9 +572,11 @@ export function validateBoard(value: unknown): Board {
   }
   const byId = new Map(nodes.map(node => [node.id, node]));
   checkParents(byId);
+  checkLabels(byId);
   for (const edge of edges) {
     for (const endpoint of [edge.from, edge.to]) {
       if (typeof endpoint === "string" && !byId.has(endpoint)) throw new Error(`Edge ${edge.id} has missing endpoint ${endpoint}`);
+      if (typeof endpoint === "string" && byId.get(endpoint)!.labelFor) throw new Error(`Edge ${edge.id} cannot attach to label ${endpoint}. Attach it to its shape.`);
     }
     if (typeof edge.from === "string" && edge.from === edge.to) throw new Error(`Edge ${edge.id} connects a node to itself`);
   }
@@ -618,7 +645,18 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
         const ids = removed.type === "section" && edit.withContents
           ? subtree({ nodes: [...nodes.values()] }, edit.id)
           : new Set([edit.id]);
+        // A shape takes its movable label with it. A label alone leaves a shape that is not grouped with nothing.
+        for (const node of nodes.values()) if (node.labelFor && ids.has(node.labelFor)) ids.add(node.id);
+        const lone = [...ids].flatMap(id => {
+          const host = nodes.get(nodes.get(id)?.labelFor ?? "");
+          return host && !ids.has(host.id) ? [host] : [];
+        });
         for (const id of ids) nodes.delete(id);
+        for (const host of lone) {
+          if (host.groupId && ![...nodes.values()].some(node => node.id !== host.id && node.groupId === host.groupId)) {
+            nodes.set(host.id, { ...host, groupId: undefined });
+          }
+        }
         for (const edge of edges.values()) {
           if ([edge.from, edge.to].some(end => typeof end === "string" && ids.has(end))) edges.delete(edge.id);
         }

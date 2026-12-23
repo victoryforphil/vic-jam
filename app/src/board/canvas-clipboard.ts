@@ -84,6 +84,8 @@ export function canvasPasteEdits(copy: CanvasObjects, at: Point) {
     ...node, ...translate(node), id: ids.get(node.id)!,
     parentId: node.parentId ? ids.get(node.parentId) : undefined,
     groupId: node.groupId ? groupId(node.groupId) : undefined,
+    // The pasted label belongs to the pasted shape, never to the original.
+    labelFor: node.labelFor ? ids.get(node.labelFor) : undefined,
   }));
   const edges: BoardEdge[] = copy.edges.map(edge => ({
     ...edge, id: crypto.randomUUID(),

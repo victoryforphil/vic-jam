@@ -123,7 +123,9 @@ export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "w
 }
 
 export function movingNodes(board: Board, selection: ReadonlySet<string>) {
-  return withDescendants(board.nodes, board.nodes.filter(node => selection.has(node.id)).map(node => node.id));
+  // A shape's movable label travels with it, even when the shape is the only member selected.
+  const chosen = board.nodes.filter(node => selection.has(node.id) || (node.labelFor && selection.has(node.labelFor)));
+  return withDescendants(board.nodes, chosen.map(node => node.id));
 }
 
 // Only moving roots change ownership. Exclude the whole moving set from drop targets.
@@ -137,10 +139,19 @@ export function moveEdits(board: Board, ids: Set<string>, delta: Point | ((id: s
     const by = typeof delta === "function" ? delta(node.id) : delta;
     const x = node.x + by.x, y = node.y + by.y;
     edits.push({ type: "move", id: node.id, x, y });
+    // A movable label keeps its shape's section, wherever the label itself is dragged.
+    if (node.labelFor) continue;
     if (!node.parentId || !ids.has(node.parentId)) {
       const parentId = parentFor(parents, { ...node, x, y }, undefined, depths);
       if (parentId !== node.parentId) edits.push({ type: "updateNode", id: node.id, patch: { parentId } });
     }
+  }
+  for (const node of board.nodes) {
+    if (!node.labelFor || !ids.has(node.id) || !ids.has(node.labelFor)) continue;
+    const host = board.nodes.find(item => item.id === node.labelFor)!;
+    const moved = edits.find((edit): edit is Extract<Edit, { type: "updateNode" }> => edit.type === "updateNode" && edit.id === host.id);
+    const parentId = moved && "parentId" in moved.patch ? moved.patch.parentId : host.parentId;
+    if (parentId !== node.parentId) edits.push({ type: "updateNode", id: node.id, patch: { parentId } });
   }
   return edits;
 }

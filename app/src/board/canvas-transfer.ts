@@ -44,7 +44,7 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
   const nodes: BoardNode[] = [], edges: BoardEdge[] = [];
   try {
     for (const node of source.nodes) {
-      const { id, type, x, y, width, height, parentId, groupId, fill, path, stroke, symbol, appearance, source: code, language, cells, header } = node;
+      const { id, type, x, y, width, height, parentId, groupId, labelFor, fill, path, stroke, symbol, appearance, source: code, language, cells, header } = node;
       if (!portableTypes.has(type)) {
         skipped.add(type === "image" ? "images" : type === "drawing" ? "custom drawings" : node.notion ? "Notion cards" : "link cards");
         continue;
@@ -70,12 +70,14 @@ export function portableCanvasCopy(source: CanvasCopy): CanvasPaste {
       }
       const label = labelStyle(node);
       if (type === "text" && !label.label) continue;
-      const eligible = { id, type, x, y, width, height, parentId, groupId, fill: color, path, stroke, symbol, appearance,
+      const eligible = { id, type, x, y, width, height, parentId, groupId, labelFor, fill: color, path, stroke, symbol, appearance,
         source: code, language, cells, header, ...label };
       if (!include(eligible)) return oversized;
       nodes.push(eligible);
     }
     const ids = new Set(nodes.map(node => node.id));
+    // A label whose shape is not coming along is just text.
+    for (const node of nodes) if (node.labelFor && !ids.has(node.labelFor)) delete node.labelFor;
     for (const edge of source.edges) {
       const { id, from, to, fromSide, toSide, fromPin, toPin, route, color } = edge;
       if (source.detached.has(id) || [from, to].some(end => typeof end === "string" && !ids.has(end))) {
