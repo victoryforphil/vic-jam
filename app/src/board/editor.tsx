@@ -1304,10 +1304,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const asset = libraryAsset(type === "box" && category ? "rectangle" : type);
       const art = drawing ? <DrawingArt drawing={drawing} /> : asset ? <ShapeArt asset={asset} /> : undefined;
       const label = name ?? asset!.name;
+      const thumbnail = drawing ? <DrawingArt drawing={drawing} thumbnail /> : art;
       const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Sheet : type === "document-table" ? Table2 : type === "floating-note" ? NotebookPen : undefined;
       return {
         id: type, label, action: `Place ${label}`,
-        icon: Icon ? <Icon /> : art,
+        icon: Icon ? <Icon /> : thumbnail,
         ghost: <div className={"create-ghost" + (Icon ? " section-ghost" : "")}
           style={{ left: draft.x, top: draft.y, width: draft.width, height: draft.height }}>
           {art}
@@ -1812,12 +1813,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         keywords: "new canvas text typing", icon: <Type />,
       });
       for (const group of searchShapes("")) for (const asset of group.assets) {
-        place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
+        // Box has its own row above. A second one repeats its ID, and React then keeps stale rows.
+        if (asset.id !== "box") place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
           <ShapeArt asset={asset} className="command-shape" />);
       }
 
       for (const drawing of pickerEntries(board).drawings) {
-        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} />);
+        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} thumbnail />);
       }
 
       // Unavailable exports stay listed, so it is clear what they need.

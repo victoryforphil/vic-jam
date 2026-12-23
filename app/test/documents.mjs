@@ -138,6 +138,56 @@ describe("My documents", { concurrency: 4 }, () => {
     await page.waitForFunction(() => document.querySelectorAll("[data-doc]").length === 69);
   });
 
+  test("Rename, Undo, Show more, Clear search and Hide keep the keyboard's place", async t => {
+    const { page } = await openLibrary(t, { library: syntheticLibrary({ extra: 60 }) });
+    const actions = page.getByRole("button", { name: "Actions for Checkout service map" });
+    await card(page, 3).waitFor();
+    for (const leave of ["Escape", "Cancel"]) {
+      await menu(page, "Checkout service map", "Rename");
+      await focused(page.getByLabel("New title for Checkout service map"));
+      if (leave === "Cancel") await page.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+      else await page.keyboard.press("Escape");
+      await focused(actions);
+    }
+
+    await menu(page, "Telemetry ingest path", "Remove from my documents");
+    await focused(page.getByRole("button", { name: "Undo removal: Telemetry ingest path" }));
+    await page.keyboard.press("Enter");
+    await focused(card(page, 1).locator(".doc-open"));
+
+    await page.getByRole("button", { name: "Show more (19)" }).press("Enter");
+    await page.waitForFunction(() => document.querySelectorAll("[data-doc]").length === 69);
+    await focused(cloud(page).locator("li").nth(50).locator(".doc-open"));
+
+    const search = page.getByLabel("Search documents");
+    await search.fill("nothing here");
+    await page.getByRole("button", { name: "Clear search" }).press("Enter");
+    await focused(search);
+
+    await tab(page, /^On this device/).click();
+    await menu(page, "Untitled (Local draft 2 · Revision 3)", "Hide from this list");
+    await focused(page.getByRole("button", { name: "Antenna placement sketch", exact: false }).and(page.locator(".doc-open")));
+    await menu(page, "Antenna placement sketch (Local draft 1 · Revision 12)", "Hide from this list");
+    // The list now ends with the recovery copy, so it takes the focus.
+    await focused(page.getByRole("list", { name: "On this device" }).locator(".doc-open"));
+  });
+
+  for (const width of [1280, 660, 390, 320]) {
+    test(`three-digit counts show in full at ${width} pixels`, async t => {
+      const { page } = await openLibrary(t, { viewport: { width, height: 800 }, library: syntheticLibrary({ extra: 110 }) });
+      await page.locator(".docs-count").first().getByText("119").waitFor();
+      // The fixture has three device drafts. Give that tab three digits too, beside its unsynced icon.
+      const cut = await page.locator(".my-documents [role=tab]").evaluateAll(tabs => tabs.flatMap(tab => {
+        const count = tab.querySelector(".docs-count");
+        count.textContent = "888";
+        const label = count.parentElement, box = count.getBoundingClientRect(), edge = label.getBoundingClientRect();
+        return label.scrollWidth > label.clientWidth || box.right > edge.right + .5 ? [label.textContent] : [];
+      }));
+      assert.deepEqual(cut, []);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/counts-${width}.png` });
+    });
+  }
+
   for (const viewport of [{ width: 390, height: 780 }, { width: 320, height: 560 }, { width: 700, height: 600 }]) {
     test(`the page and the dialog fit ${viewport.width} pixels`, async t => {
       for (const path of ["/documents", "/?local"]) {
