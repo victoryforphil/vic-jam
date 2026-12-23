@@ -133,27 +133,9 @@ The shared board validator checks the numeric boxes, Pen geometry and paint valu
 
 Optional `shapePicker` stores `recents` and `faves` as unique keys within this document. Built-ins use library IDs, custom drawings use `drawing:<id>`. Canvas placement adds or promotes an entry in `recents` in the same edit as the node; the list is capped at 20. Both the picker and the canvas menu read that order. Opening or arming a picker item, renaming a drawing, and toggling a star do not affect recency. Older files omit both optional fields and open unchanged.
 
-### Route adjustments and line style
-
-Straight and bent connectors may add optional, saved looks. An edge with none of these fields draws, exports and serializes exactly as before. Writers store only what differs from the default: a reader that finds a default value drops it.
-
-```json
-{ "id": "flow", "from": "a", "to": "b", "fromSide": "right", "toSide": "left", "route": "bent", "label": "",
-  "bendAt": 0.3, "color": "#3d6896", "lineWidth": 4, "lineStyle": "dashed", "startMarker": "arrow", "endMarker": "none" }
-```
-
-- `bend` (straight only) is a number from -1 to 1. The curve is a quadratic Bézier whose midpoint sits `bend` times the chord length off the chord’s midpoint, to the right-hand side when facing from `from` to `to`. Zero or absent is a straight line. Because it is a fraction of the span, moving, resizing or reparenting either end keeps the shape in proportion. The arrowhead follows the curve’s tangent at each end and the label sits on the curve’s midpoint.
-- `bendAt` (bent only) is a number from 0 to 1: where the middle segment of a two-corner elbow sits between the two ends, measured along the axis that segment slides on. Absent or `0.5` is halfway. It applies only when the ports face opposite sides and leave at least 16 board units to slide in; otherwise the route stays automatic and the stored value is kept for when the geometry recovers. A drawn elbow keeps 8 units of stub at each port, so the route never crosses its own port. L-shaped and same-side routes have no adjustable segment.
-- `color` is a six-digit hex color on any route. Straight and bent lines draw in the theme’s wire color when it is absent.
-- `lineWidth` is a number from 1 to 16 board units. Absent means 2.
-- `lineStyle` is `solid`, `dashed` or `dotted`. Absent means solid. Dashes and dots scale with the width.
-- `startMarker` and `endMarker` are `none` or `arrow`. Absent means no marker at the start and an arrow at the end. Arrowheads take the line color and grow with its width.
-
-Yarn rejects `bend`, `bendAt`, `lineWidth`, `lineStyle`, `startMarker` and `endMarker`, and the straight and bent routes reject pins, so clear the incompatible fields when changing a connector’s route. Changing between straight and bent keeps the style and drops the route adjustment. Reconnecting an end keeps the adjustment only when the route remains adjustable in the same way. Older strict readers reject all of these optional fields.
-
 ### Yarn
 
-A `yarn` edge may add three optional fields. Other routes reject the pins, so clear them when changing a yarn edge to an ordinary route; `color` is shared with the other routes.
+A `yarn` edge may add three optional fields. Other routes reject them, so clear them when changing a yarn edge to an ordinary route.
 
 ```json
 { "id": "saw", "from": "keeper", "to": "boat", "fromSide": "top", "toSide": "left", "route": "yarn",

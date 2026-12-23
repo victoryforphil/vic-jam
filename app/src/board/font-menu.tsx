@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { Button } from "../components/instrument/button";
+import { CommittedNumber } from "./live-controls";
 import { typefaces, type Typography } from "./model";
 import sans from "@fontsource/ibm-plex-sans/LICENSE?raw";
 import serif from "@fontsource/ibm-plex-serif/LICENSE?raw";
@@ -24,10 +25,16 @@ export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypograph
   useEffect(() => {
     if (!open) return;
     function dismiss(event: Event) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (root.current?.contains(event.target as Node)) return;
+      // A custom size still being typed commits on blur, so leaving the menu never drops it.
+      const active = document.activeElement;
+      if (active instanceof HTMLInputElement && panel.current?.contains(active)) active.blur();
+      setOpen(false);
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      // Typed text that has not been committed is reverted first. The next Escape closes the menu.
+      if (event.target instanceof HTMLInputElement && event.target.dataset.dirty !== undefined) return;
       event.stopPropagation();
       event.preventDefault();
       setOpen(false);
@@ -100,17 +107,11 @@ export function FontMenu({ typeface, fontSize, mixedFace, mixedSize, onTypograph
               </Button>
             ))}
           </div>
-          <form onSubmit={event => {
-            event.preventDefault();
-            apply({ fontSize: Number(new FormData(event.currentTarget).get("size")) });
-          }}>
-            <label>Custom size
-              <input type="number" name="size" min={8} max={256} required defaultValue={mixedSize ? undefined : fontSize}
-                onPointerDown={event => event.stopPropagation()} onFocus={event => event.target.select()} />
-              px
-            </label>
-            <Button type="submit">Apply</Button>
-          </form>
+          <div className="font-custom">
+            <span>Custom size</span>
+            <CommittedNumber label="Custom size" min={8} max={256} unit="px" value={fontSize ?? 0} mixed={mixedSize || fontSize === undefined}
+              onCommit={size => apply({ fontSize: size })} />
+          </div>
           <details className="font-licenses">
             <summary>Font licenses</summary>
             <pre>{[sans, serif, mono, caveat, patrickHand].join("\n\n")}</pre>

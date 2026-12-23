@@ -61,15 +61,6 @@ button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px soli
 .hit { stroke:transparent; stroke-width:16; fill:none; pointer-events:stroke; cursor:pointer }
 .chosen .line,.preview { stroke:var(--accent) }
 .end,.snap { vector-effect:non-scaling-stroke; stroke-width:2 }
-/* A colored line keeps its color when chosen. The halo shows the selection instead. */
-.jam .wires .line[data-color] { stroke:var(--line-color) }
-.line-halo { fill:none; stroke:var(--accent); opacity:.3; stroke-linecap:round; stroke-linejoin:round; pointer-events:none }
-.bend-hit { fill:transparent; pointer-events:all; cursor:move }
-.bend[data-axis=x] .bend-hit { cursor:ew-resize }
-.bend[data-axis=y] .bend-hit { cursor:ns-resize }
-.bend-dot { fill:var(--paper); stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke }
-.bend:hover .bend-dot, .bend:focus-visible .bend-dot { fill:var(--accent) }
-.bend:focus { outline:none }
 .end-hit { fill:transparent; pointer-events:all; cursor:crosshair }
 .snap-halo { fill:var(--accent); opacity:.22 }
 .previous-route { fill:none; stroke:var(--wire); stroke-width:2; stroke-dasharray:4 4; opacity:.3 }

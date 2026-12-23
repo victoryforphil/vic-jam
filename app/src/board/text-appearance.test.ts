@@ -43,6 +43,21 @@ test("appearance previews are isolated and a mixed selection applies only compat
   assert.equal(appearanceInk({ ...box, appearance: { backgroundAlpha: 10 } }, "#ffffff"), "#000");
 });
 
+test("choosing a color reveals a hidden fill or outline only on the nodes that need it, and never touches other fields", () => {
+  const hidden: BoardNode = { ...box, id: "hidden", appearance: { background: "none", frame: "none", opacity: 40, frameWidth: 6 } };
+  const shown: BoardNode = { ...box, id: "shown", appearance: { background: "hatch", frame: "dashed", backgroundColor: "#111111" } };
+  const edits = appearanceEdits([hidden, shown], { backgroundColor: "#abcdef", frameColor: "#123456" }, true);
+  assert.deepEqual(edits.map(edit => edit.type === "updateNode" && edit.patch.appearance), [
+    { background: "solid", frame: "solid", opacity: 40, frameWidth: 6, backgroundColor: "#abcdef", frameColor: "#123456" },
+    { background: "hatch", frame: "dashed", backgroundColor: "#abcdef", frameColor: "#123456" },
+  ]);
+  const plain = appearanceEdits([hidden], { backgroundColor: "#abcdef" });
+  assert.deepEqual(plain[0].type === "updateNode" && plain[0].patch.appearance, { ...hidden.appearance, backgroundColor: "#abcdef" });
+  assert.equal(previewAppearance(hidden, { frameColor: "#123456" }, true).appearance?.frame, "solid");
+  // A pick that matches what a node already shows (ignoring case) writes nothing for it.
+  assert.deepEqual(appearanceEdits([shown], { backgroundColor: "#111111", frame: "dashed" }, true), []);
+});
+
 test("strict validation rejects malformed appearances and text without applying the batch", () => {
   const board = boardWith(box, section, path);
   for (const appearance of [{ opacity: -1 }, { opacity: 100.5 }, { backgroundAlpha: 101 }, { frameWidth: 0 },

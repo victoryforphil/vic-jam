@@ -15,7 +15,7 @@
 .jam .formatting, .jam .formatting .iu-toolbar-start { overflow: visible }
 .jam .formatting .font-control .iu-button { width: 100%; padding: 0 9px }
 .font-control { width: 138px; border-right: 1px solid var(--iu-line-control); padding-right: 4px }
-.font-control .iu-button-label, .font-options form, .font-options label {
+.font-control .iu-button-label, .font-options .font-custom {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
 }
 .font-control .iu-button-label svg { width: 14px; height: 14px }
@@ -30,11 +30,9 @@
   border-radius: 12px; padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
 }
 .font-options strong { display: block; padding: 3px 9px 7px; font-size: 12px; color: var(--iu-text-2) }
-.font-options form { grid-column: span 2; border-top: 1px solid var(--iu-line-control); padding: 10px 0 0 9px }
-.font-options label { font-size: 13px; width: auto }
-.font-options input { width: 68px; height: 32px; padding: 5px; border-radius: 5px; border: 1px solid var(--iu-line-control); background: var(--iu-surface-selected) }
-.jam .formatting .font-control form .iu-button { width: auto; flex: none; padding-inline: 14px }
-.font-options form label { white-space: nowrap }
+.font-options .font-custom { grid-column: span 2; border-top: 1px solid var(--iu-line-control); padding: 10px 0 0 9px; font-size: 13px; white-space: nowrap }
+.font-options .committed-number { width: auto; padding: 0 8px }
+.font-options .committed-number input { width: 4ch; height: 30px }
 .caption[data-typeface], .caption[style*="font-size"] { line-height: 1.35 }
 @media (max-width: 370px) {
   .jam .formatting .iu-button { width: 28px }

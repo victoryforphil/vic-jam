@@ -170,12 +170,7 @@
         "route": { "enum": ["straight", "bent", "yarn"] }, "label": { "type": "string" },
         "runs": { "$ref": "#/definitions/runs" },
         "color": { "type": "string", "pattern": "^#[a-f0-9]{6}$" },
-        "fromPin": { "$ref": "#/definitions/pin" }, "toPin": { "$ref": "#/definitions/pin" },
-        "lineWidth": { "type": "number", "minimum": 1, "maximum": 16 },
-        "lineStyle": { "enum": ["dashed", "dotted"] },
-        "startMarker": { "const": "arrow" }, "endMarker": { "const": "none" },
-        "bend": { "type": "number", "minimum": -1, "maximum": 1 },
-        "bendAt": { "type": "number", "minimum": 0, "maximum": 1 }
+        "fromPin": { "$ref": "#/definitions/pin" }, "toPin": { "$ref": "#/definitions/pin" }
       },
       "allOf": [
         { "if": { "properties": { "from": { "type": "string" } } },
@@ -186,13 +181,8 @@
           "else": { "properties": { "toSide": false, "toPin": false } } }
       ],
       "if": { "properties": { "route": { "const": "yarn" } } },
-      "then": { "required": ["color"],
-        "properties": { "lineWidth": false, "lineStyle": false, "startMarker": false, "endMarker": false, "bend": false, "bendAt": false } },
-      "else": { "properties": { "fromPin": false, "toPin": false },
-        "allOf": [
-          { "if": { "properties": { "route": { "const": "straight" } } }, "else": { "properties": { "bend": false } } },
-          { "if": { "properties": { "route": { "const": "bent" } } }, "else": { "properties": { "bendAt": false } } }
-        ] }
+      "then": { "required": ["color"] },
+      "else": { "properties": { "color": false, "fromPin": false, "toPin": false } }
     }
   }
 }

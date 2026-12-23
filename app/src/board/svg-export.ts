@@ -2,7 +2,6 @@ import { bounds as painted, edgeEnds, edgePath, frameWidth } from "./geometry.ts
 import { pathMarkup } from "./paths.ts";
 import { drawingMarkup } from "./custom-drawings.ts";
 import { yarnSvg } from "./yarn.ts";
-import { isStyled, lineAttributes } from "./line-style.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { languageNames } from "./code.ts";
 import { tableMetrics } from "./table.ts";
@@ -324,8 +323,6 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const sections: { depth: number; svg: string }[] = [];
   const shapes: string[] = [], paths: string[] = [], threads: string[] = [], pins: string[] = [], labels: string[] = [];
   const images = new Map<string, string>();
-  // One definition per color and thickness. Unstyled connectors share the original arrow.
-  const arrows = new Map<string, string>();
   for (const node of nodes) {
     const { x, y, width, height, assetId } = node;
     const depth = depths.get(node.id);
@@ -367,10 +364,6 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
       const yarn = yarnSvg(...ends, edge.color);
       threads.push(`<g id="edge-${id}">${yarn.thread}</g>`);
       pins.push(`<g id="pins-${id}">${yarn.pins}</g>`);
-    } else if (isStyled(edge)) {
-      const line = lineAttributes(edge, wire);
-      if (line.marker) arrows.set(line.id, line.marker);
-      paths.push(`<path id="edge-${id}" d="${path.d}" fill="none"${line.attributes}/>`);
     } else paths.push(`<path id="edge-${id}" d="${path.d}" fill="none" stroke="${wire}" stroke-width="2" marker-end="url(#arrow)"/>`);
     if (edge.label) labels.push(`<g id="label-${id}">${label(edge, path.x, path.y)}</g>`);
   }
@@ -378,7 +371,7 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   if (!Number.isFinite(width + height)) throw new Error("Diagram is too large to export.");
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="${left - 8} ${top - 8} ${width} ${height}" stroke-linejoin="round">`,
-    `<defs><marker id="arrow" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" stroke="${wire}" fill="none" stroke-width="2" stroke-linecap="round"/></marker>${[...arrows.values()].join("")}</defs>`,
+    `<defs><marker id="arrow" refX="8" refY="5" markerWidth="10" markerHeight="10" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L8 5 L1 9" stroke="${wire}" fill="none" stroke-width="2" stroke-linecap="round"/></marker></defs>`,
     ...sections.sort((a, b) => a.depth - b.depth).map(section => section.svg), ...paths, ...shapes, ...threads, ...pins, ...labels, "</svg>",
   ].join("\n");
 }

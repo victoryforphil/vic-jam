@@ -20,18 +20,7 @@
 }
 .custom-fill:not([data-custom]) > .iu-button .iu-color-chip { box-shadow: inset 0 0 0 8px var(--iu-surface-chrome) }
 
-.custom-fill .iu-color-picker {
-  max-height: calc(100dvh - 24px);
-  border-radius: 12px;
-  border-color: var(--jam-divider);
-  box-shadow: 0 12px 44px #0003;
-  overscroll-behavior: contain;
-}
-.custom-fill .iu-color-picker::backdrop { background: #1111 }
-.custom-fill .iu-color-plane { border-radius: 5px }
+.custom-fill > .iu-toolbar-popover { width: min(248px, calc(100vw - 24px)); padding: 6px; overflow: auto;
+  border-color: var(--jam-divider); border-radius: 12px; box-shadow: 0 12px 44px #0003; overscroll-behavior: contain }
 /* The Instrument input frame already supplies a single focus ring. */
 .jam .custom-fill .iu-input-control:focus-visible { outline: none }
-@media (min-width: 840px) {
-  .custom-fill[data-side=left] .iu-color-picker { margin-left: 24px }
-  .custom-fill[data-side=right] .iu-color-picker { margin-right: 24px }
-}
