@@ -34,6 +34,8 @@ import {
   LocateFixed,
   Magnet,
   Maximize,
+  MessageCircle,
+  MessageCirclePlus,
   Minus,
   Move,
   NotebookPen,
@@ -91,6 +93,8 @@ import { LinkTarget, SharePanel, ReviewBar } from "./share";
 import { CloudShare } from "./cloud-share";
 import type { CloudSync } from "./cloud-sync";
 import { pointerTrail } from "./pointer-trail";
+import { CommentCard, CommentInbox, CommentPins, pinButton, useComments } from "./comments-view";
+import { anchorTo } from "./comments";
 import { PeerCursors, PeerEdges, PresenceStack, RemoteNote, usePresence, useRemoteHold } from "./presence-view";
 import type { WebNavigation } from "./web-board";
 import { useDocument } from "./use-document";
@@ -427,6 +431,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     !!(drag || picker || textDraft || context || fillPreview || appearancePreview || fontPreview || pathBeingEdited);
   useRemoteHold(cloud, gesturing);
   const presence = usePresence(cloud, () => ({ editing: gesturing(), ...trail.take() }));
+  const comments = useComments(cloud, board.id);
+  const commenting = comments?.placing;
+  // Someone who opened a card from the keyboard goes back to its pin. Everyone else goes back to the canvas.
+  const fromPin = useRef<string>(undefined);
   const remote = doc.sync?.remote;
   // Another session may have removed what is selected or open here.
   useEffect(() => {
@@ -560,6 +568,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     setHelp(undefined);
     setShare(undefined);
     setPinning(undefined);
+    comments?.place(undefined);
     setFillPreview(undefined);
     edit("");
     setTextDraft(undefined);
@@ -921,11 +930,66 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   /** The item a press would pin to: the topmost one under the pointer, or the section around it. */
   function pinTarget(at: Point) {
+    // Another note covers what is behind it, and takes no pin.
+    const id = itemAt(at);
+    return id === undefined ? undefined : pinnable(id)?.id;
+  }
+
+  function itemAt(at: Point) {
     const inside = ({ x, y, width, height }: Rect) => at.x >= x && at.y >= y && at.x <= x + width && at.y <= y + height;
     const item = [...nodes].reverse().find(node => node.type !== "section" && inside(bounds(node)));
-    // Another note covers what is behind it, and takes no pin.
-    const id = item ? item.id : sectionAt(nodes, depths, at, cam.zoom);
-    return id === undefined ? undefined : pinnable(id)?.id;
+    return item ? item.id : sectionAt(nodes, depths, at, cam.zoom);
+  }
+
+  /** What a comment at this place belongs to. A movable label stands for its shape. */
+  function commentTarget(at: Point) {
+    const node = byId.get(itemAt(at) ?? "");
+    return node?.labelFor ? byId.get(node.labelFor) ?? node : node;
+  }
+
+  /** The next press on the board chooses where a comment goes. The selection stays, so Enter can use it. */
+  function startComment() {
+    if (!comments || doc.deleted) return;
+    cancelNotesClick();
+    endDrag();
+    setPicker(undefined);
+    setPinning(undefined);
+    comments.close();
+    if (tool !== "select" && tool !== "hand") choose();
+    comments.place({});
+    canvas.current?.focus({ preventScroll: true });
+  }
+
+  function commentAt(at: Point, target = commentTarget(at)) {
+    if (!comments || doc.deleted) return;
+    fromPin.current = undefined;
+    comments.compose(anchorTo(at, target));
+    showPoint(at);
+  }
+
+  function showComment(id: string, keyboard: boolean) {
+    const thread = comments?.store.snapshot().conversations.find(item => item.id === id);
+    if (!comments || !thread) return;
+    fromPin.current = keyboard ? id : undefined;
+    comments.show(id);
+    showPoint(comments.where(id, thread, byId).point);
+  }
+
+  function leaveComment() {
+    comments?.close();
+    // A resolved thread's pin goes away with its card.
+    requestAnimationFrame(() => (fromPin.current && pinButton(fromPin.current) || canvas.current)?.focus({ preventScroll: true }));
+  }
+
+  /** Pans only if the place, or the card that opens beside it, would be out of view. */
+  function showPoint({ x, y }: Point) {
+    const across = canvasWidth(), narrow = across < 560;
+    const bottom = narrow ? innerHeight * 0.4 : innerHeight - 130;
+    setCam(current => {
+      const left = current.x + x * current.zoom, top = current.y + y * current.zoom;
+      if (left >= 12 && left <= across - 48 && top >= 100 && top <= bottom) return current;
+      return { ...current, x: across / 2 - (narrow ? 0 : 150) - x * current.zoom, y: innerHeight * (narrow ? 0.3 : 0.45) - y * current.zoom };
+    });
   }
 
   /** The note keeps its place, group and section. Only what it moves with changes. */
@@ -1538,11 +1602,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   function contextMenu(state: NonNullable<typeof context>) {
     const { at, keyboard, world } = state;
     const menu = state.createOnly ? undefined : contextActions(world);
+    const comment = comments && !doc.deleted ? [{ label: "Add comment", icon: MessageCirclePlus, shortcut: "C", run: () => commentAt(world) }] : [];
     const hasItems = !!(nodes.length || paths.length);
-    const actions = menu?.actions ?? [
+    const actions = menu ? [...menu.actions.slice(0, 1), ...comment, ...menu.actions.slice(1)] : [
       ...(!state.createOnly ? [
         { label: "Select All", icon: Scan, ...clipboardShortcut("A"), run: selectAll, disabled: !hasItems },
         { label: "Paste", icon: ClipboardPaste, ...clipboardShortcut("V"), run: () => void pasteFromMenu(at) },
+        ...comment,
       ] : []),
       ...(hasItems ? [{ label: "Fit board", icon: Maximize, shortcut: "Shift 1", run: () => fit() }] : []),
     ];
@@ -1690,6 +1756,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       add("File", "Settings…", () => settings.current?.open(), { keywords: "preferences options" });
       add("File", "Snapping settings…", () => settings.current?.open("canvas"), { keywords: "preferences options canvas magnet align yarn" });
       add("File", "Code editor settings…", () => settings.current?.open("code"), { keywords: "preferences options indent tab width spaces" });
+
+      if (comments) {
+        add("Comments", "Add comment", startComment, { disabled: doc.deleted, shortcut: ["C"], keywords: "pin discuss reply thread note feedback", icon: <MessageCirclePlus /> });
+        add("Comments", "Show comments", click(".comments-button"), { keywords: "inbox threads conversations open resolved unread", icon: <MessageCircle /> });
+      }
 
       add("Edit", "Undo", () => history(), { disabled: !doc.canUndo, shortcut: [mac ? "⌘ Z" : "Ctrl Z"], icon: <Undo2 /> });
       add("Edit", "Redo", () => history(true), { disabled: !doc.canRedo, shortcut: [mac ? "⌘ ⇧ Z" : "Ctrl Shift Z"], icon: <Redo2 /> });
@@ -1880,6 +1951,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         setPinning(undefined);
         return;
       }
+      if (commenting && (e.key === "Escape" || e.key === "Enter")) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (e.key === "Escape") comments.place(undefined);
+        else if (active) commentAt({ x: active.x + active.width, y: active.y }, active.labelFor ? byId.get(active.labelFor) : active);
+        else commentAt(local(center(), cam));
+        return;
+      }
       if (e.key === "Escape" && drag) {
         e.preventDefault();
         didDrag.current = true;
@@ -1995,6 +2074,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (k === "n" && (noted || hasDocument(active))) {
         e.preventDefault();
         if (!e.repeat) openNotes(hasDocument(active) ? active!.id : notes, true);
+        return;
+      }
+      if (k === "c" && comments) {
+        e.preventDefault();
+        if (!e.repeat && !drag) commenting ? comments.place(undefined) : startComment();
         return;
       }
       if (k === "f" && active?.assetId) {
@@ -2221,6 +2305,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (pinning) {
       const over = pinTarget(local(point(e), cam));
       if (over !== pinning.over) setPinning({ ...pinning, over });
+      return;
+    }
+    if (commenting) {
+      const over = commentTarget(local(point(e), cam))?.id;
+      if (over !== commenting.over) comments.place({ over });
       return;
     }
     if (connection?.quick && (captured.current === undefined || e.pointerId === captured.current)) {
@@ -2485,6 +2574,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         tabIndex={0}
         aria-label="Drawing canvas"
         data-pinning={pinning ? "" : undefined}
+        data-commenting={commenting ? "" : undefined}
         data-mode={review || space ? "hand" : connection?.quick ? connection.route : tool}
         style={{
           backgroundPosition: (cam.x - grid / 2) + "px " + (cam.y - grid / 2) + "px",
@@ -2509,6 +2599,15 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             event.stopPropagation();
             return;
           }
+          if (commenting && event.button === 0 && !space) {
+            // The press chooses a place. It never selects, drags or draws.
+            event.preventDefault();
+            event.stopPropagation();
+            didDrag.current = true;
+            commentAt(local(point(event), cam));
+            return;
+          }
+          if (comments?.active && !(event.target as Element).closest(".comment-pin")) comments.close();
           if (pinning && event.button === 0 && !space) {
             // The press chooses an item. It never selects, drags or draws.
             event.preventDefault();
@@ -2675,7 +2774,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 (host ? isIcon(shapeAsset(host)) ? " companion below" : " companion" : "") +
                 (!riding && (draft || shown.has(node.id)) ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
-                (pinning ? pinning.over === node.id ? " pin-aim" : "" : pinnedHost === node.id ? " pin-host" : "") +
+                (pinning || commenting ? (pinning ?? commenting)!.over === node.id ? " pin-aim" : "" : pinnedHost === node.id ? " pin-host" : "") +
                 (linked?.id === node.id ? " linked" : "")
               }
               style={{
@@ -2853,6 +2952,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             />
           )}
         </div>
+        {comments && !doc.deleted && <CommentPins comments={comments} nodes={byId} cam={cam} itemName={itemName} show={showComment}
+          idle={(tool === "select" || tool === "hand") && !space && !drag && !pinning && !commenting && !pathBeingEdited} />}
         {resizeBox && <div className="resize-handles" data-item={resizeBox.node.id} aria-hidden="true" style={{
           ...screen({ x: resizeBox.x + resizeBox.width / 2, y: resizeBox.y + resizeBox.height / 2 }),
           width: resizeBox.width * cam.zoom, height: resizeBox.height * cam.zoom,
@@ -2957,6 +3058,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             </Button>
           )}
         </FileActions>
+        {comments && !doc.deleted && <CommentInbox comments={comments} nodes={byId} itemName={itemName} add={startComment} show={showComment} />}
         <PresenceStack store={presence} find={({ x, y }) => setCam(({ zoom }) =>
           ({ zoom, x: canvasWidth() / 2 - x * zoom, y: innerHeight / 2 - y * zoom }))} />
       </header>
@@ -3008,6 +3110,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         </StatusBar>
       )}
       {doc.sync && <RemoteNote remote={doc.sync.remote} waiting={doc.sync.waiting} />}
+      {comments?.active && !doc.deleted && <CommentCard comments={comments} nodes={byId} cam={cam} width={canvasWidth()} itemName={itemName} leave={leaveComment} />}
+      {commenting && <span className="text-hint" role="status">Click the board or an item to comment · {active ? "Enter for the selected item · " : ""}Esc to cancel</span>}
       {pinning && <span className="text-hint" role="status">Click the item this note should move with · Esc to cancel</span>}
       {!review && (tool === "text" || editing && (textDraft || nodes.some(node => node.id === editing && node.type === "text"))) && (
         <span className="text-hint" role="status">{tool === "text" ? "Click to type · Enter to place with the keyboard"

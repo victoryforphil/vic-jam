@@ -82,6 +82,7 @@ export function ShortcutHelp({ tools, close }: {
             ["Paste spreadsheet cells", mod, "V"], ["Select row / column", "Shift Space", "Ctrl Space"],
           ])}
           {group("Board", [
+            ["Comment on a cloud board", "C"], ["Place it on the selected item", "C", "Enter"],
             ["Command palette", "K"], ["Command palette, too", mod, "K"], ["Command palette from Create", "Tap Space twice"],
             ["Actions", "Shift", "F10"], ["Open JSON", mod, "O"], ["Save JSON", mod, "S"], ["Shortcuts", "?"],
           ])}

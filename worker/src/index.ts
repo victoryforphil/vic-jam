@@ -1,3 +1,4 @@
+import { maxCommentBytes, readCommentRequest } from "../../app/src/board/comments.ts";
 import { imageId, maxImageBytes, pngSize } from "../../app/src/board/image-data.ts";
 import { validateBoard, type Board } from "../../app/src/board/model.ts";
 import { maxBeatBytes, readBeat } from "../../app/src/board/presence.ts";
@@ -23,24 +24,24 @@ type Bindings = Env & AuthSettings & NotionSettings;
 
 async function route(request: Request, env: Bindings) {
   const url = new URL(request.url);
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/presence|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/presence|\/comments|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
   if (!match) return { status: 404, error: "Unknown board route." };
   const [, id, edit, action, asset] = match;
-  const viewer = action === "/viewer", presence = action === "/presence";
-  if (presence && !webBoardId.test(id)) return { status: 404, error: "Unknown board route." };
+  const viewer = action === "/viewer", presence = action === "/presence", live = presence || action === "/comments";
+  if (live && !webBoardId.test(id)) return { status: 404, error: "Unknown board route." };
   if (edit && (!webBoardId.test(id) || (action && !asset))) return { status: 404, error: "Unknown board route." };
   const deletion = !!edit && !action && request.method === "DELETE";
-  if (!deletion && !(presence ? ["POST"] : asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
+  if (!deletion && !(live ? ["POST"] : asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
     return { status: 405, error: "Method not allowed." };
   }
-  // Presence is for signed-in editors of link boards. A private or viewer grant never reaches it.
-  const token = edit || presence ? undefined : bearerGrant(request);
+  // Presence and comments are for signed-in editors of link boards. A private or viewer grant never reaches them.
+  const token = edit || live ? undefined : bearerGrant(request);
   let access: EditorAccess;
-  if (edit || presence) {
+  if (edit || live) {
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return { status: 403, error: "Origin denied." };
-    // A destructive request or a beat must come from this site's own page. A missing Origin is not enough.
-    if ((deletion || presence) && origin !== url.origin) return { status: 403, error: "Origin denied." };
+    // A destructive request, a beat or a comment must come from this site's own page. A missing Origin is not enough.
+    if ((deletion || live) && origin !== url.origin) return { status: 403, error: "Origin denied." };
     const identity = await siteIdentity(request, env);
     if (!identity) return { status: 403, error: "Sign in to open this board." };
     access = { identity: await digest(identity) };
@@ -53,13 +54,18 @@ async function route(request: Request, env: Bindings) {
   }
   const grant = typeof access === "string" ? access : undefined;
   const room = env.BOARDS.getByName(id);
-  if (presence) {
+  if (live) {
     if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
-    const bytes = await payload(request, maxBeatBytes);
-    if (!bytes) return { status: 413, error: "Expected a small presence message." };
-    let beat;
-    try { beat = readBeat(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))); } catch { /* Refused below. */ }
-    return beat ? room.presence(access, beat) : { status: 400, error: "Invalid presence message." };
+    const bytes = await payload(request, presence ? maxBeatBytes : maxCommentBytes);
+    if (!bytes) return { status: 413, error: presence ? "Expected a small presence message." : "Expected a comment up to 16 KiB." };
+    let input: unknown;
+    try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { /* Refused below. */ }
+    if (presence) {
+      const beat = readBeat(input);
+      return beat ? room.presence(access, beat) : { status: 400, error: "Invalid presence message." };
+    }
+    const comment = readCommentRequest(input);
+    return comment ? room.comments(access, comment) : { status: 400, error: "Invalid comment request." };
   }
   if (grant && (action === "/graph" || action === "/agent")) {
     if (request.method === "GET") {
