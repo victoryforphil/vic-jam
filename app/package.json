@@ -17,6 +17,7 @@
     "test:labels": "node test/labels.mjs",
     "test:clipboard": "node test/clipboard.mjs",
     "test:settings": "node test/settings.mjs",
+    "test:documents": "node test/documents.mjs",
     "test:tasks": "node test/tasks.mjs"
   },
   "dependencies": {

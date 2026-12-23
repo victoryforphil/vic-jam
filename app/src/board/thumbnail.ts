@@ -2,8 +2,8 @@ import { rasterizePng, sectionPicture } from "./png-export.ts";
 import type { Board } from "./model.ts";
 import { exportSvg } from "./svg-export.ts";
 
-/** Longest side of a preview, in pixels. Previews are small on purpose. */
-export const thumbnailSide = 320;
+/** Longest side of a preview, in pixels. Sharp on a card about 320 pixels wide on a high-density screen. */
+export const thumbnailSide = 640;
 const maxImages = 6;
 const maxImageBytes = 1_500_000;
 

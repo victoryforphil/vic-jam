@@ -3,10 +3,11 @@ import {
 } from "lucide-react";
 import {
   useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
-  type FormEvent, type Ref,
+  type FormEvent, type KeyboardEvent, type ReactNode, type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../components/instrument/button";
+import { SegmentedControl } from "../components/instrument/controls";
 import { EmptyState } from "../components/instrument/empty-state";
 import { Select, TextInput } from "../components/instrument/fields";
 import { Notice } from "../components/instrument/notice";
@@ -26,6 +27,8 @@ import type { Board } from "./model";
 import { thumbnailCache, thumbnailKey } from "./thumbnail-cache";
 import { webBoardStore } from "./web-board-store";
 import "./local-drafts.css";
+// Documents wears the Settings shell: its rail, header and controls.
+import "./settings.css";
 import "./documents.css";
 
 type Props = {
@@ -37,8 +40,8 @@ type Props = {
   onNew: () => void;
   controls?: Ref<DraftControls>;
   compact: boolean;
-  /** The /documents route: the same library as a page, loaded on arrival, with no board behind it. */
-  page?: boolean;
+  /** Only on the /documents route: the same library as a page, loaded on arrival, with no board behind it. */
+  brand?: ReactNode;
   /** The open editor, when there is one. Deleting its drawing leaves it on screen, read-only. */
   editor?: { board: () => Board; imagesInUse: () => Iterable<string>; markDeleted: () => void };
 };
@@ -49,7 +52,21 @@ const sortLabels: { value: LibrarySort; label: string }[] = [
   { value: "title", label: "Title A–Z" },
 ];
 
-export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, page = false, editor }: Props) {
+const places = [
+  { id: "cloud", label: "Cloud documents", icon: Cloud, note: "Saved to your account, on all your devices." },
+  { id: "device", label: "On this device", icon: HardDrive, note: "Stored in this browser only. Works without signing in." },
+] as const;
+type Place = typeof places[number]["id"];
+
+const layouts: { value: DocumentsView; label: ReactNode }[] = [
+  { value: "gallery", label: <span title="Gallery"><LayoutGrid aria-hidden="true" /><span className="iu-sr">Gallery</span></span> },
+  { value: "list", label: <span title="List"><List aria-hidden="true" /><span className="iu-sr">List</span></span> },
+];
+
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, brand, editor }: Props) {
+  const page = brand !== undefined;
   const dialog = useRef<HTMLDialogElement>(null);
   const pageRoot = useRef<HTMLElement>(null);
   const closeDialog = () => dialog.current?.close();
@@ -57,6 +74,9 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   const undoButton = useRef<HTMLButtonElement>(null);
   const [device, setDevice] = useState<BoardChoice[]>([]);
   const [deviceError, setDeviceError] = useState("");
+  const tabs = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<Place>("cloud");
+  const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -99,6 +119,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     setEditing(undefined);
     setQuery("");
     setDeviceNotice("");
+    setPlace("cloud");
     setNow(Date.now());
     library.dismiss();
     dialog.current?.showModal();
@@ -172,12 +193,27 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     documentsView.write(next);
   }
 
-  function refresh() {
+  // Two categories, so every arrow goes to the other one. The rail is a row in a narrow window.
+  function navigate(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let next: number;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = 1;
+    else if (/^Arrow(Up|Down|Left|Right)$/.test(event.key)) next = place === "cloud" ? 1 : 0;
+    else return;
+    event.preventDefault();
+    setPlace(places[next].id);
+    tabs.current?.querySelectorAll<HTMLElement>("[role=tab]")[next].focus();
+  }
+
+  async function refresh() {
     setNow(Date.now());
     library.dismiss();
     previews.retryFailed();
     setPreviewAttempt(value => value + 1);
-    void library.load();
+    setRefreshing(true);
+    await library.load();
+    setRefreshing(false);
   }
 
   // One explicitly chosen drawing. A cloud row stays listed until the Worker confirms.
@@ -244,35 +280,43 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
         run: trigger => { library.dismiss(); setDeleting({ document: { kind: "cloud", id: row.id }, title: row.title, unsynced: pending, trigger,
           onScreen: isCurrent ? editor?.board : undefined }); } });
     }
+    const preview = gallery && scope && (row.deleted || row.unavailable
+      ? <span className="doc-preview" data-state="none" aria-hidden="true"><span>No preview</span></span>
+      : <DocumentPreview cache={previews} cacheKey={thumbnailKey(scope, row.id, row.revision)} attempt={previewAttempt}
+          document={{ kind: "cloud", id: row.id }} />);
+    const flag = row.deleted ? <span className="doc-flag" data-tone="warning"><Trash2 aria-hidden="true" />Deleted by its creator</span>
+      : row.unavailable ? <span className="doc-flag" data-tone="warning"><AlertTriangle aria-hidden="true" />Not found, or no editing access</span>
+      : pending ? <span className="doc-flag"><CloudOff aria-hidden="true" />Unsynced on this device</span> : undefined;
+    const opened = <span title={fullTime(row.openedAt)}>Opened {whenText(row.openedAt, now)}</span>;
+    const edited = <span title={fullTime(row.editedAt)}>Edited {whenText(row.editedAt, now)}</span>;
     return (
       <li key={row.id} data-doc={row.id} data-unavailable={row.unavailable || row.deleted || undefined} aria-busy={!!row.busy}>
         {renaming ? (
-          <form className="doc-rename" onSubmit={submitRename}>
-            <TextInput label={`New title for ${name}`} hideLabel autoFocus value={editing!.value} maxLength={libraryLimits.title}
-              onChange={value => setEditing({ id: row.id, value })}
-              onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setEditing(undefined); } }} />
-            <Button variant="primary" type="submit" loading={row.busy === "rename" ? true : undefined}>Save</Button>
-            <Button variant="ghost" onClick={() => { library.dismiss(); setEditing(undefined); }}>Cancel</Button>
-          </form>
+          <>
+            {preview}
+            <form className="doc-rename" onSubmit={submitRename}>
+              <TextInput label={`New title for ${name}`} hideLabel autoFocus value={editing!.value} maxLength={libraryLimits.title}
+                onChange={value => setEditing({ id: row.id, value })}
+                onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setEditing(undefined); } }} />
+              <Button variant="primary" type="submit" loading={row.busy === "rename" ? true : undefined}>Save</Button>
+              <Button variant="ghost" onClick={() => { library.dismiss(); setEditing(undefined); }}>Cancel</Button>
+            </form>
+          </>
         ) : (
           <>
             <Button variant="ghost" className="doc-open" aria-current={isCurrent ? "true" : undefined}
               disabled={isCurrent || row.deleted || busy || !!row.busy}
               aria-label={`Open ${name}${row.deleted ? " (deleted)" : row.unavailable ? " (unavailable)" : ""}`}
+              aria-describedby={`doc-about-${row.id}`}
               onClick={() => void choose({ kind: "cloud", id: row.id, title: row.title })}>
-              {gallery && scope && (row.deleted || row.unavailable
-                ? <span className="doc-preview" data-state="none" aria-hidden="true"><span>No preview</span></span>
-                : <DocumentPreview cache={previews} cacheKey={thumbnailKey(scope, row.id, row.revision)} attempt={previewAttempt}
-                    document={{ kind: "cloud", id: row.id }} />)}
-              <span className="doc-title">{name}</span>
+              {preview}
+              <span className="doc-title" title={name}>{name}</span>
               {isCurrent && <span className="doc-badge">Current</span>}
-              <span className="doc-meta">
-                <span title={fullTime(row.openedAt)}>Opened {whenText(row.openedAt, now)}</span>
-                <span title={fullTime(row.editedAt)}>Edited {whenText(row.editedAt, now)}</span>
+              {/* A card says one thing: what needs attention, or else the time that the list is sorted by. */}
+              <span className="doc-about" id={`doc-about-${row.id}`}>
+                {flag}
+                {gallery ? !flag && (view.sort === "opened" ? opened : edited) : <span className="doc-times">{opened}{edited}</span>}
               </span>
-              {pending && <span className="doc-flag" data-tone="caution"><CloudOff aria-hidden="true" />Unsynced changes on this device</span>}
-              {row.deleted && <span className="doc-flag" data-tone="warning"><Trash2 aria-hidden="true" />Deleted by its creator</span>}
-              {row.unavailable && <span className="doc-flag" data-tone="warning"><AlertTriangle aria-hidden="true" />Unavailable: not found or no editing access</span>}
             </Button>
             <div className="doc-actions">
               <ActionMenu label={`Actions for ${name}`} actions={actions} />
@@ -311,141 +355,162 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
           {gallery && row.kind !== "cloud" && <DocumentPreview cache={previews} attempt={previewAttempt}
             cacheKey={thumbnailKey("device", row.kind === "recovery" ? row.key : row.id, row.revision ?? null)}
             document={row.kind === "recovery" ? { kind: "recovery", id: row.id, key: row.key } : { kind: "local", id: row.id }} />}
-          <span className="doc-title">{name}</span>
+          <span className="doc-title" title={name}>{name}</span>
           {active && <span className="doc-badge">Current</span>}
-          <span className="doc-meta"><span>{detail}</span></span>
+          <span className="doc-about">{row.kind === "recovery"
+            ? <span className="doc-flag"><CloudOff aria-hidden="true" />{row.deleted ? "Recovery copy of a deleted drawing" : "Unsynced recovery draft"}</span>
+            : <span>{row.kind === "local" && gallery && !corrupt ? `Local draft ${row.number}` : detail}</span>}</span>
         </Button>
         {actions.length > 0 && <div className="doc-actions"><ActionMenu label={`Actions for ${name} (${detail})`} actions={actions} /></div>}
       </li>
     );
   }
 
+  const newDocument = () => { onNew(); closeDialog(); };
+  const retry = <Button variant="secondary" loading={refreshing ? true : undefined} onClick={() => void refresh()}>Retry</Button>;
+
+  const cloudPane = (
+    <>
+      {view.phase === "signin" && (
+        <Notice tone="caution" title="Sign in again to see My documents" icon={<KeyRound />}
+          actions={page ? <Button variant="secondary" onClick={() => location.reload()}>Sign in again</Button>
+            : <><Button variant="secondary" onClick={() => window.open("/", "_blank", "noopener")}>Sign in again</Button>{retry}</>}>
+          {page
+            ? "Your session ended. Sign in again to load this page. Drafts on this device are not affected."
+            : "Your session ended. Sign in in the new tab, then choose Retry. Edits and drafts in this tab stay on this device."}
+        </Notice>
+      )}
+      {(view.phase === "offline" || view.phase === "error") && (
+        <Notice tone="caution" title={view.fromCache ? "Offline or unreachable" : "My documents is unreachable"} icon={<CloudOff />} actions={retry}>
+          {view.message}{view.fromCache && view.syncedAt && ` Last synced ${clock(view.syncedAt)}.`} Drafts under On this device still work.
+        </Notice>
+      )}
+
+      {view.phase !== "signin" && (
+        <div className="docs-tools">
+          <TextInput label="Search documents" hideLabel type="search" placeholder="Search titles" value={query} maxLength={libraryLimits.query}
+            onChange={search} disabled={!live && !loading} />
+          <Select label="Sort by" hideLabel size="md" value={view.sort} disabled={!live}
+            options={sortLabels} onChange={value => void library.load({ sort: value as LibrarySort })} />
+          <Button variant="ghost" iconOnly icon={<RefreshCw />} loading={loading || refreshing ? true : undefined} aria-label="Reload My documents"
+            title={live && view.syncedAt ? `Refresh. Synced ${clock(view.syncedAt)}` : "Refresh"} onClick={() => void refresh()} />
+        </div>
+      )}
+
+      <div className="docs-announce" role="status">
+        {view.notice && <>
+          <span>{view.notice.text}</span>
+          {view.notice.undo && <Button variant="secondary" ref={undoButton} aria-label={`Undo removal: ${view.notice.undo.title}`}
+            onClick={() => void library.undo()}>Undo</Button>}
+        </>}
+      </div>
+
+      <p className="docs-matches" role="status">
+        {live && searching && view.rows.length > 0 && `${view.total} ${view.total === 1 ? "match" : "matches"} for “${view.query.trim()}”`}
+      </p>
+
+      {loading && <EmptyState state="loading" title="Loading your documents" detail="Looking up your cloud documents." />}
+      {view.phase === "ready" && !view.rows.length && !searching && (
+        <EmptyState title="No cloud documents yet" icon={<Cloud />}
+          detail="Documents you create or open while signed in appear here on every device. Add one below by its link, or start a new one."
+          action={<Button variant="primary" icon={<Plus />} onClick={newDocument}>New document</Button>} />
+      )}
+      {live && !view.rows.length && searching && (
+        <EmptyState title="No documents match" detail={<>Nothing in your cloud documents matches “{view.query}”.</>}
+          action={<Button variant="secondary" onClick={() => { setQuery(""); void library.load({ query: "" }); }}>Clear search</Button>} />
+      )}
+      {view.rows.length > 0 && <ul className="docs-list" data-view={layout} aria-label="Cloud documents" aria-busy={view.loadingMore}>{view.rows.map(cloudRow)}</ul>}
+      {view.hasMore && <Button variant="secondary" className="docs-more" loading={view.loadingMore ? true : undefined}
+        onClick={() => void library.more()}>Show more ({view.total - view.rows.length})</Button>}
+      {showBrowserCloud && (
+        <>
+          <h4>Opened in this browser</h4>
+          <ul className="docs-list" data-view="list" aria-label="Cloud boards opened in this browser">{browserCloud.map(row => (
+            <li key={row.id}><Button variant="ghost" className="doc-open" disabled={busy} onClick={() => void choose(row)}>
+              <span className="doc-title">{row.title || "Untitled"}</span>
+              <span className="doc-about">Cloud board · saved in this browser only</span></Button></li>
+          ))}</ul>
+        </>
+      )}
+
+      {view.phase === "ready" && (
+        <details className="docs-more-section">
+          <summary>Add documents</summary>
+          <form onSubmit={submitLink} className="docs-link">
+            <TextInput label="Board address" placeholder={`${location.origin}/b/…`} value={link} onChange={setLink}
+              error={linkError || undefined} help="Paste the address of a board you can edit. Review links aren’t saved." />
+            <Button type="submit" variant="secondary" disabled={!link.trim()}>Add</Button>
+          </form>
+          {view.recents.state === "unclaimed" && (
+            <div className="docs-import">
+              <p><strong>{view.recents.count}</strong> board{view.recents.count === 1 ? "" : "s"} opened in this browser before My documents.
+                Only boards your account can edit are added, nothing is changed, and boards you removed stay removed.
+                On a shared browser, add them only if they are yours.</p>
+              <Button variant="secondary" onClick={() => void library.importRecents()}>Add from this browser</Button>
+            </div>
+          )}
+          {view.recents.state === "other" && (
+            <div className="docs-import">
+              <p>This browser’s older Recents were saved by another account, so they aren’t offered here. Clearing them only forgets pointers; no drawings change.</p>
+              <Button variant="secondary" onClick={() => library.clearOldRecents()}>Clear old browser recents</Button>
+            </div>
+          )}
+        </details>
+      )}
+    </>
+  );
+
+  const devicePane = (
+    <>
+      <div className="docs-announce" role="status">{deviceNotice && <span>{deviceNotice}</span>}</div>
+      {deviceError && <p role="alert" className="doc-error">{deviceError}</p>}
+      {!deviceError && !recovery.length && !local.length && (
+        <EmptyState title="Nothing on this device" icon={<HardDrive />} detail="Local drafts and unsynced recovery drafts appear here." />
+      )}
+      {(recovery.length > 0 || local.length > 0) && <ul className="docs-list" data-view={layout} aria-label="On this device">{[...recovery, ...local].map(deviceRow)}</ul>}
+      {removedLocal.length > 0 && (
+        <details className="docs-more-section">
+          <summary>Hidden local drafts ({removedLocal.length})</summary>
+          <p>These drawings are still saved in this profile. Reopen one to return it to the list.</p>
+          <ul className="docs-list" data-view={layout} aria-label="Hidden local drafts">{removedLocal.map(deviceRow)}</ul>
+        </details>
+      )}
+    </>
+  );
+
   const Title = page ? "h1" : "h2";
+  const here = places.find(item => item.id === place)!;
+  // A search changes the total, so the rail shows a count only for the whole library.
+  const counts: Record<Place, number | undefined> = { cloud: live && !searching ? view.total : undefined, device: recovery.length + local.length };
   const content = (
     <>
-          <div className="docs-head">
-            <Title id="docs-heading" ref={heading} tabIndex={-1}>My documents</Title>
-            <div className="docs-view" role="group" aria-label="View">
-              <Button variant="ghost" icon={<List />} pressed={!gallery} onClick={() => changeLayout("list")}>List</Button>
-              <Button variant="ghost" icon={<LayoutGrid />} pressed={gallery} onClick={() => changeLayout("gallery")}>Gallery</Button>
-            </div>
-            <Button variant="primary" icon={<Plus />} disabled={busy} onClick={() => { onNew(); closeDialog(); }}>New document</Button>
-            {!page && <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={closeDialog} />}
-          </div>
-          {error && <p role="alert" className="doc-error">{error}</p>}
-          <RegistrationNotice onRetried={() => void library.load()} />
-
-          <section className="docs-group" aria-labelledby="docs-cloud">
-            <header className="docs-group-head">
-              <h3 id="docs-cloud"><Cloud aria-hidden="true" /> Cloud documents{live && <span className="docs-count">{view.total}</span>}</h3>
-              <span className="docs-sync" role="status">
-                {loading ? "Loading…" : live && view.syncedAt ? (
-                  <>{view.fromCache ? "Last synced" : "Synced"} <time dateTime={new Date(view.syncedAt).toISOString()}>{new Date(view.syncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></>
-                ) : null}
-              </span>
-              <Button variant="ghost" icon={<RefreshCw />} loading={loading ? true : undefined} aria-label="Reload My documents"
-                onClick={refresh}>{view.phase === "ready" ? "Refresh" : "Retry"}</Button>
-            </header>
-            <p className="docs-note">Saved to your account and shared across your devices. Removing only hides a document from this list. Deleting is separate and permanent.</p>
-
-            {view.phase === "signin" && (
-              <Notice tone="caution" title="Sign in again to see My documents" icon={<KeyRound />}
-                actions={<Button variant="secondary" onClick={() => page ? location.reload() : window.open("/", "_blank", "noopener")}>Sign in again</Button>}>
-                {page
-                  ? "Your session ended. Sign in again to load this page. Drafts on this device are not affected."
-                  : "Your session ended. Sign in in the new tab, then choose Retry. Edits and drafts in this tab stay on this device."}
-              </Notice>
-            )}
-            {(view.phase === "offline" || (view.phase === "error")) && (
-              <Notice tone="caution" title={view.fromCache ? "Offline or unreachable" : "My documents is unreachable"} icon={<CloudOff />}>
-                {view.message} Local drafts below still work.
-              </Notice>
-            )}
-
-            {view.phase !== "signin" && (
-              <div className="docs-tools">
-                <TextInput label="Search documents" hideLabel type="search" placeholder="Search titles" value={query} maxLength={libraryLimits.query}
-                  onChange={search} disabled={!live && !loading} />
-                <Select label="Sort by" hideLabel size="md" value={view.sort} disabled={!live}
-                  options={sortLabels} onChange={value => void library.load({ sort: value as LibrarySort })} />
-              </div>
-            )}
-
-            <div className="docs-announce" role="status">
-              {view.notice && <>
-                <span>{view.notice.text}</span>
-                {view.notice.undo && <Button variant="secondary" ref={undoButton} aria-label={`Undo removal: ${view.notice.undo.title}`}
-                  onClick={() => void library.undo()}>Undo</Button>}
-              </>}
-            </div>
-
-            {loading && <EmptyState state="loading" title="Loading your documents" detail="Looking up your cloud documents." />}
-            {view.phase === "ready" && !view.rows.length && !searching && (
-              <EmptyState title="No cloud documents yet" icon={<Cloud />}
-                detail="Documents you create or open while signed in appear here on every device. Add one below by its link, or start a new one."
-                action={<Button variant="primary" icon={<Plus />} onClick={() => { onNew(); closeDialog(); }}>New document</Button>} />
-            )}
-            {live && !view.rows.length && searching && (
-              <EmptyState title="No documents match" detail={<>Nothing in your cloud documents matches “{view.query}”.</>}
-                action={<Button variant="secondary" onClick={() => { setQuery(""); void library.load({ query: "" }); }}>Clear search</Button>} />
-            )}
-            {view.rows.length > 0 && <ul className="docs-list" data-view={layout} aria-label="Cloud documents" aria-busy={view.loadingMore}>{view.rows.map(cloudRow)}</ul>}
-            {view.hasMore && <Button variant="secondary" className="docs-more" loading={view.loadingMore ? true : undefined}
-              onClick={() => void library.more()}>Show more ({view.total - view.rows.length})</Button>}
-            {showBrowserCloud && (
-              <>
-                <h4 className="docs-sub">Opened in this browser</h4>
-                <ul className="docs-list" aria-label="Cloud boards opened in this browser">{browserCloud.map(row => (
-                  <li key={row.id}><Button variant="ghost" className="doc-open" disabled={busy} onClick={() => void choose(row)}>
-                    <span className="doc-title">{row.title || "Untitled"}</span>
-                    <span className="doc-meta"><span>Cloud board · saved in this browser only</span></span></Button></li>
-                ))}</ul>
-              </>
-            )}
-
-            {view.phase === "ready" && (
-              <details className="docs-add">
-                <summary>Add documents</summary>
-                <form onSubmit={submitLink} className="docs-link">
-                  <TextInput label="Board address" placeholder={`${location.origin}/b/…`} value={link} onChange={setLink}
-                    error={linkError || undefined} help="Paste the address of a board you can edit. Review links aren’t saved." />
-                  <Button type="submit" variant="secondary" disabled={!link.trim()}>Add</Button>
-                </form>
-                {view.recents.state === "unclaimed" && (
-                  <div className="docs-import">
-                    <p><strong>{view.recents.count}</strong> board{view.recents.count === 1 ? "" : "s"} opened in this browser before My documents.
-                      Only boards your account can edit are added, nothing is changed, and boards you removed stay removed.
-                      On a shared browser, add them only if they are yours.</p>
-                    <Button variant="secondary" onClick={() => void library.importRecents()}>Add from this browser</Button>
-                  </div>
-                )}
-                {view.recents.state === "other" && (
-                  <div className="docs-import">
-                    <p>This browser’s older Recents were saved by another account, so they aren’t offered here. Clearing them only forgets pointers; no drawings change.</p>
-                    <Button variant="secondary" onClick={() => library.clearOldRecents()}>Clear old browser recents</Button>
-                  </div>
-                )}
-              </details>
-            )}
-          </section>
-
-          <section className="docs-group" aria-labelledby="docs-device">
-            <header className="docs-group-head">
-              <h3 id="docs-device"><HardDrive aria-hidden="true" /> On this device<span className="docs-count">{recovery.length + local.length}</span></h3>
-            </header>
-            <p className="docs-note">Stored in this browser only. Listing or opening them never uploads anything, and they work without signing in.</p>
-            <div className="docs-announce" role="status">{deviceNotice && <span>{deviceNotice}</span>}</div>
-            {deviceError && <p role="alert" className="doc-error">{deviceError}</p>}
-            {!deviceError && !recovery.length && !local.length && <p className="docs-empty">No local drafts or recovery drafts.</p>}
-            {(recovery.length > 0 || local.length > 0) && <ul className="docs-list" data-view={layout} aria-label="On this device">{[...recovery, ...local].map(deviceRow)}</ul>}
-            {removedLocal.length > 0 && (
-              <details className="draft-removed">
-                <summary>Hidden local drafts ({removedLocal.length})</summary>
-                <p>These drawings are still saved in this profile. Reopen one to return it to the list.</p>
-                <ul className="docs-list" data-view={layout} aria-label="Hidden local drafts">{removedLocal.map(deviceRow)}</ul>
-              </details>
-            )}
-          </section>
+      <div className="docs-title">
+        {brand}
+        <Title id="docs-heading" ref={heading} tabIndex={-1}>My documents</Title>
+      </div>
+      <div ref={tabs} className="settings-tabs" role="tablist" aria-orientation="vertical" aria-labelledby="docs-heading" onKeyDown={navigate}>
+        {places.map(({ id, label, icon: Icon }) => (
+          <Button key={id} variant="ghost" role="tab" id={`docs-tab-${id}`} icon={<Icon />} aria-selected={place === id} aria-controls="docs-pane"
+            tabIndex={place === id ? 0 : -1} onClick={() => setPlace(id)}>
+            <span>{label}</span>
+            {id === "device" && recovery.length > 0 && <span className="docs-unsynced" title="Includes unsynced changes">
+              <CloudOff aria-hidden="true" /><span className="iu-sr">, includes unsynced changes,</span></span>}
+            {counts[id] !== undefined && <span className="docs-count">{counts[id]}</span>}
+          </Button>
+        ))}
+      </div>
+      <p className="docs-place">{here.note}</p>
+      <header>
+        <h3>{here.label}</h3>
+        <SegmentedControl label="View" choices={layouts} value={layout} onChange={changeLayout} />
+        <Button variant="primary" className="docs-new" icon={<Plus />} aria-label="New document" disabled={busy} onClick={newDocument}>New document</Button>
+        {!page && <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={closeDialog} />}
+      </header>
+      <div key={place} className="settings-pane" role="tabpanel" id="docs-pane" aria-labelledby={`docs-tab-${place}`}>
+        {error && <p role="alert" className="doc-error">{error}</p>}
+        <RegistrationNotice onRetried={() => void library.load()} />
+        {place === "cloud" ? cloudPane : devicePane}
+      </div>
     </>
   );
 
@@ -456,7 +521,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   if (page) {
     return (
       <>
-        <section className="local-drafts my-documents docs-page" data-view={layout} aria-labelledby="docs-heading" ref={pageRoot}>
+        <section className="board-settings my-documents docs-page" aria-labelledby="docs-heading" ref={pageRoot}>
           {content}
         </section>
         {deletion}
@@ -470,7 +535,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
         <FolderClock /> <span>My documents…</span>
       </Button>
       {createPortal(
-        <dialog className="local-drafts my-documents" data-view={layout} aria-labelledby="docs-heading" ref={dialog} onClose={() => previews.clear()}
+        <dialog className="board-settings my-documents" aria-labelledby="docs-heading" ref={dialog} onClose={() => previews.clear()}
           onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
           {content}
         </dialog>,

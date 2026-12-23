@@ -139,6 +139,8 @@ The numbered list in About left out merges and hashes. The user asked for a comp
 
 The hosted gallery showed Preview unavailable, and the user asked for Gallery by default. Documents now opens as a gallery unless the browser profile chose List. The preview renderer was a separate file that a deploy removed, so an open tab lost every preview. It now ships with the app. [#213 Gallery default and previews](https://github.com/victoryforphil/vic-jam/issues/213)
 
+The user then asked for a more mature gallery with Settings as the reference. Documents now uses the Settings rail and controls, with Cloud documents and On this device as its two places. The picture is the card, and one line of detail replaces the repeated times. [#228 Gallery polish](https://github.com/victoryforphil/vic-jam/issues/228). Evidence: [gallery](verification/documents-gallery-light.png), [full page in Dark](verification/documents-direct-dark.png) and [narrow](verification/documents-gallery-narrow.png).
+
 ### 2026-12-22 · F32 connector ends along a side
 
 A connector could attach only to the middle of a side. The user asked for quarter anchors around boxes and shapes, and for fine-tuning of the place where a line meets a box, a section or another shape. The stops appear only while a connector is aimed, and the middle stays the strongest stop. [#214 Quarter anchors](https://github.com/victoryforphil/vic-jam/issues/214). Evidence: [stops while drawing](verification/quarter-anchors.png) and [a free place in Dark](verification/quarter-anchors-dark.png).

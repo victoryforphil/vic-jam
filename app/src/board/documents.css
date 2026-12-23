@@ -1,92 +1,134 @@
-.my-documents { width:min(620px,calc(100vw - 28px)); }
-.my-documents h2, .my-documents h3, .my-documents h4 { margin:0 }
-.docs-head { display:flex; align-items:center; gap:var(--iu-space-3) }
-.docs-head h2 { flex:1; font-size:17px; font-weight:600 }
-.my-documents .docs-group { margin-top:var(--iu-space-4); padding-top:var(--iu-space-3); border-top:1px solid var(--iu-line-hairline) }
-.my-documents .docs-group:first-of-type { border-top:0; padding-top:0 }
-.docs-group-head { display:flex; flex-wrap:wrap; align-items:center; gap:var(--iu-space-1) var(--iu-space-3) }
-.docs-group-head h3 {
-  flex:1; display:flex; align-items:center; gap:var(--iu-space-2); min-width:0;
-  font:var(--iu-label-weight) var(--iu-label-size)/1.2 var(--iu-font-label); letter-spacing:var(--iu-label-tracking);
-  text-transform:var(--iu-label-case); color:var(--iu-text-1);
+/* The rail, header, tabs and controls come from settings.css. This file adds the drawings. */
+.my-documents { --docs-rail: 216px; width: min(1120px, calc(100vw - 24px)); height: min(820px, calc(100dvh - 48px)) }
+.my-documents:is([open], .docs-page) {
+  display: grid;
+  grid: "title head" 60px "tabs pane" minmax(0, 1fr) "place pane" auto / var(--docs-rail) minmax(0, 1fr);
 }
-.docs-group-head h3 svg { width:16px; height:16px; flex:none }
-.docs-count {
-  flex:none; font:11px var(--iu-font-data); color:var(--iu-text-2); padding:1px 6px; border:1px solid var(--iu-line-control);
-  border-radius:var(--iu-radius-1);
-}
-.docs-sync { font:11px var(--iu-font-data); color:var(--iu-text-2); white-space:nowrap }
-.my-documents p.docs-note, .my-documents p.docs-empty { margin:var(--iu-space-2) 0 var(--iu-space-3); font-size:12px; color:var(--iu-text-2) }
-.docs-tools { display:grid; grid-template-columns:minmax(0,1fr) 150px; gap:var(--iu-space-2); margin-bottom:var(--iu-space-3) }
-.docs-announce { min-height:0 }
+.my-documents :is(h1, h2, h3, h4, p) { margin: 0 }
+.my-documents .iu-button-label { line-height: 1.4 }
+.docs-title { grid-area: title; display: flex; align-items: center; min-width: 0; padding: 0 22px }
+.docs-title, .docs-place { background: var(--iu-surface-panel); border-right: 1px solid var(--jam-divider) }
+.my-documents .docs-title > :is(h1, h2) { padding: 0; border: 0; background: none; outline: 0; font-weight: 600; white-space: nowrap }
+.docs-place { grid-area: place; padding: 14px 22px 18px; color: var(--iu-text-2); font-size: 13px; line-height: 1.5 }
+.my-documents > header { gap: 10px }
+.my-documents > header h3 { flex: 1; min-width: 0 }
+.my-documents > .settings-pane { padding-top: 6px }
+
+.my-documents .settings-tabs .iu-button-label { display: flex; flex: 1; align-items: center; gap: 8px; text-align: left }
+.docs-count { margin-left: auto; font: 12px var(--iu-font-data) }
+.docs-unsynced { display: inline-flex; margin-left: auto; color: var(--iu-state-caution) }
+.docs-unsynced + .docs-count { margin-left: 0 }
+[aria-selected=true] .docs-unsynced { color: inherit }
+.docs-unsynced svg { width: 15px; height: 15px }
+
+.my-documents > header .iu-segments > label > span { min-width: 38px; padding-inline: 0 }
+.my-documents > header .iu-segments > label > span > span { display: inline-flex }
+.my-documents > header .iu-segments svg { width: 17px; height: 17px }
+
+.docs-tools { display: flex; gap: 10px; margin-bottom: 20px }
+.docs-tools .iu-field:first-child { flex: 1; min-width: 0 }
+.docs-tools .iu-field:nth-child(2) { flex: 0 0 148px }
+.my-documents .docs-tools .iu-button { width: 36px; height: 36px }
+.my-documents .docs-tools .iu-input { height: 36px }
 .docs-announce:has(span) {
-  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px; margin-bottom:var(--iu-space-3);
-  border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1); background:var(--iu-surface-panel); overflow-wrap:anywhere;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; padding: 10px 14px;
+  border: 1px solid var(--jam-divider); border-radius: 8px; background: var(--iu-surface-panel); font-size: 13px; overflow-wrap: anywhere;
 }
-.my-documents .docs-list { max-height:none; overflow:visible }
-.my-documents .docs-list li { flex-wrap:wrap; align-items:center; padding:4px 0 }
-/* The page sits inside .jam, which fixes button heights. Rows and cards grow with their content in both places. */
-.my-documents .iu-button.doc-open { flex:1 1 220px; min-width:0; min-height:48px; height:auto; text-align:left; padding:8px 10px; white-space:normal }
-.my-documents .doc-open .iu-button-label {
-  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px; width:100%;
-}
-.my-documents .doc-open { color:var(--iu-text-1) }
-.my-documents .doc-title { font:600 14px var(--iu-font-ui); overflow-wrap:anywhere }
-.my-documents .doc-badge { font-size:11px; color:var(--iu-text-2) }
-.my-documents .doc-meta { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:2px 14px; font:11px var(--iu-font-data); color:var(--iu-text-2) }
-.my-documents .doc-flag {
-  grid-column:1 / -1; display:inline-flex; align-items:center; gap:6px; font:600 11px var(--iu-font-ui);
-  color:var(--iu-state-caution);
-}
-.my-documents .doc-flag[data-tone=warning] { color:var(--iu-state-warning) }
-.my-documents .doc-flag svg { width:14px; height:14px; flex:none }
-.my-documents .doc-actions { display:flex; gap:var(--iu-space-1); flex:0 0 auto }
-.my-documents .doc-actions .iu-button { min-height:44px; font-size:12px; color:var(--iu-text-2) }
-.my-documents li[data-unavailable] .doc-title { color:var(--iu-text-2); text-decoration:line-through; text-decoration-thickness:1px }
-.my-documents .doc-rename { flex:1; display:flex; align-items:flex-end; gap:var(--iu-space-2); padding:4px 0 }
-.my-documents .doc-rename .iu-field { flex:1; min-width:0 }
-.my-documents p.doc-error, .my-documents [role=alert].doc-error { flex-basis:100%; margin:0 0 6px 10px; font-size:12px; color:var(--iu-state-warning) }
-.docs-more { margin:var(--iu-space-2) 0 }
-.docs-sub { margin-top:var(--iu-space-3) !important; font-size:12px; color:var(--iu-text-2) }
-.docs-add { margin-top:var(--iu-space-3); border-top:1px solid var(--iu-line-hairline) }
-.docs-add summary { padding:10px 4px; cursor:pointer; font-weight:600; font-size:13px }
-.docs-link { display:flex; align-items:flex-start; gap:var(--iu-space-2) }
-.docs-link .iu-field { flex:1; min-width:0 }
-.docs-link .iu-button { margin-top:22px }
-.docs-import { margin-top:var(--iu-space-3); padding:10px 12px; border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1); background:var(--iu-surface-panel) }
-.docs-import p { margin:0 0 var(--iu-space-2); font-size:12px }
-.my-documents .iu-notice { margin-bottom:var(--iu-space-3) }
-.my-documents :is(summary, .iu-button, input, select):focus-visible { outline:var(--iu-focus-ring); outline-offset:calc(-1 * var(--iu-focus-width)) }
-.my-documents .action-menu-trigger { min-width:44px; min-height:44px }
+.my-documents .iu-notice { margin-bottom: 20px; border-radius: 8px }
+.my-documents .iu-input-control:focus-visible { outline: 0 }
+.my-documents .doc-error { flex-basis: 100%; padding: 6px 0; font-size: 13px; color: var(--iu-state-warning) }
 
-.docs-view { display:flex; gap:2px }
-.docs-view .iu-button { min-height:36px }
-.my-documents[data-view=gallery] { width:min(920px,calc(100vw - 28px)) }
-.my-documents.docs-page[data-view=gallery] { width:min(1080px,100%) }
-.my-documents .docs-list[data-view=gallery] { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:var(--iu-space-3) }
-.my-documents .docs-list[data-view=gallery] li {
-  position:relative; display:flex; flex-flow:column nowrap; align-items:stretch; min-width:0; padding:0;
-  border:1px solid var(--iu-line-control); border-radius:var(--iu-radius-1);
-}
-.my-documents .docs-list[data-view=gallery] .iu-button.doc-open { flex:1 0 auto; align-items:flex-start; padding:8px }
-/* The third column keeps text and the Current badge clear of the menu button. */
-.my-documents .docs-list[data-view=gallery] .doc-open .iu-button-label { align-content:start; grid-template-columns:minmax(0,1fr) auto 36px }
-.my-documents .docs-list[data-view=gallery] .doc-preview { grid-column:1 / -1; margin-bottom:4px }
-.my-documents .docs-list[data-view=gallery] :is(.doc-meta, .doc-flag) { grid-column:1 / 3 }
-.my-documents .docs-list[data-view=gallery] .doc-actions { position:absolute; right:4px; bottom:4px; padding:0 }
-.my-documents .docs-list[data-view=gallery] .doc-rename { flex-direction:column; align-items:stretch; padding:12px }
+.my-documents .docs-matches { margin: -8px 0 14px; color: var(--iu-text-2); font-size: 13px }
+.docs-matches:empty { display: none }
 
-@media(max-width:560px) {
-  .docs-head { flex-wrap:wrap }
-  .docs-view { order:3; flex:1 0 100% }
-  .docs-view .iu-button { flex:1; min-height:44px }
-  .my-documents .docs-list[data-view=gallery] { grid-template-columns:1fr }
-  .docs-group-head h3 { flex:1 1 auto; white-space:nowrap }
-  .docs-sync { order:3; flex:1 0 100% }
-  .docs-tools { grid-template-columns:1fr }
-  .docs-link { flex-direction:column; align-items:stretch }
-  .docs-link .iu-button { margin-top:0 }
+/* Drawings. Rows and cards grow with their content. */
+.docs-list { list-style: none; margin: 0; padding: 0 }
+.docs-list li { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-width: 0 }
+.my-documents .iu-button.doc-open { flex: 1; min-width: 0; height: auto; text-align: left; white-space: normal; color: var(--iu-text-1); opacity: 1 }
+.my-documents .doc-open .iu-button-label { display: grid; align-items: center; width: 100%; line-height: 1.4; white-space: normal }
+.doc-title { font: 600 15px/1.4 var(--iu-font-ui); overflow-wrap: anywhere }
+.doc-badge { padding: 2px 8px; border-radius: 5px; background: var(--jam-selected); color: var(--jam-on-selected); font: 600 12px var(--iu-font-ui) }
+.doc-about { color: var(--iu-text-2); font: 13px/1.4 var(--iu-font-ui) }
+.doc-flag { display: inline-flex; align-items: center; gap: 6px; color: var(--iu-state-caution); font-weight: 500 }
+.doc-flag[data-tone=warning] { color: var(--iu-state-warning) }
+.doc-flag svg { flex: none; width: 14px; height: 14px }
+.docs-list li[data-unavailable] .doc-title { color: var(--iu-text-2) }
+.my-documents .action-menu-trigger { width: 44px; height: 44px; color: var(--iu-text-2) }
+.my-documents form.doc-rename { flex: 1; align-items: center; gap: 8px; padding: 10px 0 }
+
+.docs-list[data-view=list] { border-top: 1px solid var(--jam-divider) }
+.docs-list[data-view=list] li { border-bottom: 1px solid var(--jam-divider) }
+.docs-list[data-view=list] .iu-button.doc-open { margin: 4px 0; min-height: 48px; padding: 8px 10px }
+.docs-list[data-view=list] .doc-open .iu-button-label { grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 14px }
+.docs-list[data-view=list] .doc-about { grid-column: 3; display: flex; gap: 2px 20px }
+.doc-times { display: grid; grid-template-columns: repeat(2, 136px) }
+
+/* The picture is the card. Its edge carries hover and Current, so nothing else needs a frame. */
+.docs-list[data-view=gallery] { display: grid; grid-template-columns: repeat(auto-fill, minmax(244px, 1fr)); align-items: start; gap: 26px 20px }
+.docs-list[data-view=gallery] li { flex-flow: column nowrap; align-items: stretch }
+.docs-list[data-view=gallery] .iu-button.doc-open { padding: 0; border: 0; border-radius: 10px; background: none }
+.docs-list[data-view=gallery] .iu-button.doc-open:enabled:not([data-loading])::before { content: none }
+.my-documents .docs-list[data-view=gallery] .iu-button.doc-open:enabled:hover { background: none }
+.my-documents .docs-list[data-view=gallery] .doc-open:focus-visible { outline-offset: 5px }
+.docs-list[data-view=gallery] .doc-open .iu-button-label { grid-template-columns: minmax(0, 1fr) 40px; gap: 2px 0 }
+.docs-list[data-view=gallery] .doc-preview { grid-column: 1 / -1; margin-bottom: 8px }
+.docs-list[data-view=gallery] :is(.doc-title, .doc-about) { grid-column: 1 }
+.docs-list[data-view=gallery] .doc-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2 }
+.docs-list[data-view=gallery] .doc-badge { position: absolute; top: 10px; left: 10px }
+.docs-list[data-view=gallery] .doc-about { display: flex }
+.docs-list[data-view=gallery] .doc-actions { position: absolute; right: -12px; bottom: 0 }
+.docs-list[data-view=gallery] .doc-open:enabled:hover .doc-preview { border-color: var(--jam-focus) }
+.docs-list[data-view=gallery] .doc-open[aria-current] .doc-preview { border-color: var(--jam-selected); box-shadow: inset 0 0 0 2px var(--jam-selected) }
+.docs-list[data-view=gallery] form.doc-rename { flex-wrap: wrap; padding: 2px 0 0 }
+.docs-list[data-view=gallery] form.doc-rename .iu-field { flex: 1 0 100% }
+
+.docs-more { margin-top: 24px }
+.my-documents h4 { margin: 24px 0 8px; font-size: 15px; font-weight: 600 }
+.docs-more-section { margin-top: 28px; border-top: 1px solid var(--jam-divider) }
+.docs-list[data-view=list] ~ .docs-more-section { border-top: 0; margin-top: 12px }
+.docs-more-section summary { width: fit-content; padding: 14px 4px 14px 0; cursor: pointer; font-size: 15px; font-weight: 500 }
+.docs-more-section > p, .docs-import p { margin-bottom: 14px; color: var(--iu-text-2); font-size: 13px; line-height: 1.5 }
+.my-documents summary:focus-visible { outline: 2px solid var(--jam-focus); outline-offset: 1px; border-radius: 5px }
+.my-documents form.docs-link { align-items: flex-start; max-width: 620px; padding: 0 }
+.docs-link .iu-button { margin-top: 24px }
+.docs-import { max-width: 620px; margin-top: 16px; padding: 14px; border: 1px solid var(--jam-divider); border-radius: 8px; background: var(--iu-surface-panel) }
+
+@media (max-width: 860px) {
+  .docs-list[data-view=list] .doc-open .iu-button-label { grid-template-columns: minmax(0, 1fr) auto }
+  .docs-list[data-view=list] .doc-about { grid-column: 1 / -1; flex-wrap: wrap }
+  .doc-times { display: flex; gap: 20px }
+}
+@media (max-width: 660px) {
+  .my-documents { height: calc(100dvh - 24px) }
+  .my-documents:is([open], .docs-page) { grid: "title head" 56px "tabs tabs" auto "place place" auto "pane pane" minmax(0, 1fr) / minmax(0, 1fr) auto }
+  .docs-title { padding: 0 0 0 18px }
+  .docs-title, .docs-place { border-right: 0 }
+  .my-documents > header { gap: 6px }
+  .my-documents .docs-new { width: 36px; padding: 0 }
+  .my-documents .docs-new .iu-button-label { display: none }
+  .my-documents .settings-tabs { padding: 0 12px; border-bottom: 0 }
+  .my-documents .settings-tabs .iu-button { flex: 1 1 0; flex-direction: row; gap: 6px; height: 44px; padding: 0 8px; font-size: 14px }
+  .my-documents .settings-tabs .iu-button-label { gap: 5px }
+  .docs-place { padding: 8px 18px 10px; border-bottom: 1px solid var(--jam-divider); font-size: 12px }
+  .my-documents > .settings-pane { padding-top: 14px }
+}
+@media (max-width: 560px) {
+  .docs-list[data-view=gallery] { grid-template-columns: minmax(0, 1fr) }
+  .docs-tools { gap: 8px }
+  .docs-tools .iu-field:nth-child(2) { flex-basis: 128px }
+}
+
+@media (max-width: 380px) {
+  .my-documents .settings-tabs .iu-button-icon { display: none }
+  .my-documents .settings-tabs .iu-button { font-size: 13px }
+}
+@media (max-width: 340px) {
+  .my-documents .docs-title { padding-left: 14px }
+  .my-documents .docs-title > :is(h1, h2) { font-size: 15px }
+  .my-documents > header { gap: 4px; padding: 0 6px 0 4px }
+  .my-documents > header .iu-segments > label > span { min-width: 32px }
+  .my-documents .settings-tabs { padding: 0 8px }
+  .my-documents .settings-tabs .iu-button { padding: 0 6px; font-size: 12px }
 }
 
 .registration-notice[data-floating] { position:fixed; z-index:30; top:64px; right:16px; width:min(380px,calc(100vw - 24px)) }
-.my-documents .registration-notice { margin-bottom:var(--iu-space-3) }
