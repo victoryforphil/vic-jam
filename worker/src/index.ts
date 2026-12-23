@@ -6,6 +6,7 @@ import { maxBeatBytes, readBeat } from "../../app/src/board/presence.ts";
 import { webBoardId } from "../../app/src/board/web-board-path.ts";
 import { accountId, bearerGrant, boardGrantPattern, digest, hasSiteAccess, siteIdentity } from "./auth.ts";
 import type { AuthSettings } from "./auth.ts";
+import { maxMcpAccessBytes, readMcpScope } from "./mcp-access.ts";
 import { httpAgentBatch, submitAgentBatch } from "./agent.ts";
 import { maxBytes, payload, safeBoardId } from "./http.ts";
 import { handleLibrary } from "./library.ts";
@@ -25,24 +26,25 @@ type Bindings = Env & AuthSettings & NotionSettings;
 
 async function route(request: Request, env: Bindings) {
   const url = new URL(request.url);
-  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/presence|\/comments|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
+  const match = /^\/api\/boards\/([A-Za-z0-9_-]{1,128})(\/edit)?(\/viewer|\/graph|\/agent|\/presence|\/comments|\/mcp-access|\/images\/([a-f0-9]{64}))?$/.exec(url.pathname);
   if (!match) return { status: 404, error: "Unknown board route." };
   const [, id, edit, action, asset] = match;
-  const viewer = action === "/viewer", presence = action === "/presence", live = presence || action === "/comments";
-  if (live && !webBoardId.test(id)) return { status: 404, error: "Unknown board route." };
+  const viewer = action === "/viewer", presence = action === "/presence", live = presence || action === "/comments", consent = action === "/mcp-access";
+  if ((live || consent) && !webBoardId.test(id)) return { status: 404, error: "Unknown board route." };
   if (edit && (!webBoardId.test(id) || (action && !asset))) return { status: 404, error: "Unknown board route." };
   const deletion = !!edit && !action && request.method === "DELETE";
-  if (!deletion && !(live ? ["POST"] : asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
+  if (!deletion && !(live ? ["POST"] : consent ? ["GET", "POST"] : asset ? ["GET", "PUT"] : ["GET", "PUT", viewer ? "DELETE" : "POST"]).includes(request.method)) {
     return { status: 405, error: "Method not allowed." };
   }
-  // Presence and comments are for signed-in editors of link boards. A private or viewer grant never reaches them.
-  const token = edit || live ? undefined : bearerGrant(request);
+  // Presence, comments and MCP access are for signed-in editors of link boards. A private or viewer grant never reaches them.
+  const token = edit || live || consent ? undefined : bearerGrant(request);
   let access: EditorAccess;
-  if (edit || live) {
+  if (edit || live || consent) {
     const origin = request.headers.get("Origin");
     if (origin && origin !== url.origin) return { status: 403, error: "Origin denied." };
-    // A destructive request, a beat or a comment must come from this site's own page. A missing Origin is not enough.
-    if ((deletion || live) && origin !== url.origin) return { status: 403, error: "Origin denied." };
+    // A destructive request, a beat, a comment or a change of MCP access must come from this site's own page. A missing
+    // Origin is not enough.
+    if ((deletion || live || (consent && request.method === "POST")) && origin !== url.origin) return { status: 403, error: "Origin denied." };
     const identity = await siteIdentity(request, env);
     if (!identity) return { status: 403, error: "Sign in to open this board." };
     access = { identity: await digest(identity) };
@@ -55,6 +57,16 @@ async function route(request: Request, env: Bindings) {
   }
   const grant = typeof access === "string" ? access : undefined;
   const room = env.BOARDS.getByName(id);
+  if (consent && typeof access !== "string") {
+    if (request.method === "GET") return room.mcpAccess(access.identity);
+    if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
+    const bytes = await payload(request, maxMcpAccessBytes);
+    if (!bytes) return { status: 413, error: "Expected a small MCP access message." };
+    let input: unknown;
+    try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { /* Refused below. */ }
+    const scope = readMcpScope(input);
+    return scope ? room.mcpAccess(access.identity, scope) : { status: 400, error: 'Send { "scope": "off" }, "read" or "edit".' };
+  }
   if (live) {
     if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return { status: 415, error: "Send an application/json document." };
     const bytes = await payload(request, presence ? maxBeatBytes : maxCommentBytes);
