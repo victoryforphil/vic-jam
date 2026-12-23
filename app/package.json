@@ -22,7 +22,8 @@
     "test:notes": "node test/notes.mjs",
     "test:presence": "node test/presence.mjs",
     "test:comments": "node test/comments.mjs",
-    "test:tasks": "node test/tasks.mjs"
+    "test:tasks": "node test/tasks.mjs",
+    "test:dialogs": "node test/dialogs.mjs"
   },
   "dependencies": {
     "@blocknote/core": "^0.58.0",

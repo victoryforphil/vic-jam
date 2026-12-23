@@ -76,7 +76,7 @@ export function SectionExport({ board, section, action, close }: {
   }
 
   return createPortal(
-    <dialog ref={dialog} className="board-settings section-export" aria-labelledby="export-heading"
+    <dialog ref={dialog} className="section-export" aria-labelledby="export-heading"
       onClose={close} onKeyDown={event => {
         event.stopPropagation();
         if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {

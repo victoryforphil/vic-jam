@@ -13,6 +13,7 @@
 .share p { color:var(--iu-text-2); margin:6px 0 8px }
 .share-row,.share-actions { display:flex; align-items:center; gap:8px }
 .share-actions { flex-wrap:wrap; gap:5px }
+.share input + .share-actions { margin-top:8px }
 .share-target,.share-file { border-top:1px solid var(--iu-line-control); margin-top:12px; padding-top:8px }
 .share-target { margin-bottom:6px }
 .share-target h4 span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
