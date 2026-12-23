@@ -2,6 +2,7 @@ import type { Board } from "../../app/src/board/model.ts";
 import { readGraph, type GraphV1 } from "../../app/src/board/graph-export.ts";
 import { agentBatch, batchObject, type AgentBatch } from "./agent-input.ts";
 import { boardGrantPattern, digest } from "./auth.ts";
+import type { McpSession } from "./mcp-access.ts";
 import type { BoardRoom } from "./room.ts";
 
 export { agentBatch, type AgentBatch } from "./agent-input.ts";
@@ -20,6 +21,14 @@ export async function submitAgentBatch(room: DurableObjectStub<BoardRoom>, grant
     baseRevision: batch.baseRevision, requestId: batch.requestId, actor: batch.actor, edits: batch.edits, reviewGrant,
   }));
   return room.agent(grant, reviewGrant, batch, fingerprint);
+}
+
+/** The same batch from a signed-in MCP session. The account is in the fingerprint, so nobody else can replay its receipt. */
+export async function submitSessionBatch(room: DurableObjectStub<BoardRoom>, session: McpSession, batch: AgentBatch) {
+  const fingerprint = await digest(JSON.stringify({
+    baseRevision: batch.baseRevision, requestId: batch.requestId, actor: batch.actor, edits: batch.edits, account: session.identity,
+  }));
+  return room.agent(session, undefined, batch, fingerprint);
 }
 
 export interface AgentAcknowledgment {

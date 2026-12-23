@@ -6,6 +6,7 @@ import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.
 import type { Beat } from "../../app/src/board/presence.ts";
 import type { CommentRequest } from "../../app/src/board/comments.ts";
 import { Discussions } from "./comments.ts";
+import { McpConsents, type McpScope, type McpSession } from "./mcp-access.ts";
 import { Roster } from "./presence.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
@@ -28,6 +29,7 @@ const conflict = { status: 409, error: "The saved board changed. Reopen it befor
 export class BoardRoom extends DurableObject {
   private roster = new Roster();
   private discussions = new Discussions(this.ctx.storage);
+  private consents = new McpConsents(this.ctx.storage);
 
   // Rooms created before libraries have no stamp. A missing time means unknown, never "now".
   private stamp() {
@@ -151,6 +153,25 @@ export class BoardRoom extends DurableObject {
     return this.discussions.handle(access.identity, request, Date.now());
   }
 
+  // One account's own MCP access to this link board. Without a scope it only reads. The caller has verified the identity.
+  mcpAccess(identity: string, scope?: McpScope) {
+    if (this.deleted()) return gone;
+    const current = this.header();
+    if (!current) return { status: 404 as const, error: "Board not found." };
+    if (!isLink(current.owner)) return { ...denied, status: 403 as const };
+    if (scope === "off") this.roster.dismissAgents(identity);
+    const now = Date.now();
+    return { status: 200 as const, ...(scope ? this.consents.set(identity, scope, now) : this.consents.read(identity, now)) };
+  }
+
+  // Runs in the same turn as the read or write it guards, so access that ended a moment ago can't be used.
+  private refuseSession(owner: string, { identity }: McpSession, edit: boolean) {
+    if (!isLink(owner)) return denied;
+    const { scope } = this.consents.read(identity, Date.now());
+    if (scope === "off") return { status: 403, error: "MCP access is off or has expired.", code: "MCP_ACCESS_REQUIRED" as const };
+    if (edit && scope !== "edit") return { status: 403, error: "MCP access is read only.", code: "EDIT_ACCESS_REQUIRED" as const };
+  }
+
   // A separate table works for rooms created before review links existed.
   setViewer(owner: string, viewer: string | null): Result {
     if (this.deleted()) return gone;
@@ -184,15 +205,27 @@ export class BoardRoom extends DurableObject {
     return !!row && (ownsPrivate(row.owner, grant) || this.hasViewerGrant(grant));
   }
 
-  graph(grant: string, section?: string) {
+  graph(access: string | McpSession, section?: string) {
     if (this.deleted()) return gone;
     const current = this.snapshot();
-    if (!current || (!ownsPrivate(current.owner, grant) && !this.hasViewerGrant(grant))) return denied;
+    if (!current) return denied;
+    if (typeof access === "string") {
+      if (!ownsPrivate(current.owner, access) && !this.hasViewerGrant(access)) return denied;
+    } else {
+      const refused = this.refuseSession(current.owner, access, false);
+      if (refused) return refused;
+    }
     const board: Board = JSON.parse(current.document);
     if (section !== undefined && !board.nodes.some(node => node.id === section && node.type === "section")) {
       return { status: 404, error: "Section not found. Read the whole graph to select a current section ID." };
     }
-    return { status: 200, graph: readGraph(board, section) };
+    const graph = readGraph(board, section);
+    this.attend(access, false);
+    return { status: 200, graph };
+  }
+
+  private attend(access: string | McpSession, editing: boolean) {
+    if (typeof access !== "string") this.roster.attend(access.identity, access.agent, editing, Date.now());
   }
 
   private agentReceipts() {
@@ -214,12 +247,19 @@ export class BoardRoom extends DurableObject {
     return { status: 200, records };
   }
 
-  agent(grant: string, reviewGrant: string, batch: AgentBatch, fingerprint: string) {
+  // A private board needs its owner and an independent review grant. A link board needs the account's own edit access.
+  agent(access: string | McpSession, reviewGrant: string | undefined, batch: AgentBatch, fingerprint: string) {
     if (this.deleted()) return gone;
     const current = this.snapshot();
-    if (!current || !ownsPrivate(current.owner, grant)) return denied;
-    if (reviewGrant === grant || !this.hasViewerGrant(reviewGrant)) {
-      return { status: 403, error: "Review grant is invalid or revoked. Ask the owner for an active review link." };
+    if (!current) return denied;
+    if (typeof access === "string") {
+      if (!ownsPrivate(current.owner, access)) return denied;
+      if (!reviewGrant || reviewGrant === access || !this.hasViewerGrant(reviewGrant)) {
+        return { status: 403, error: "Review grant is invalid or revoked. Ask the owner for an active review link." };
+      }
+    } else {
+      const refused = this.refuseSession(current.owner, access, true);
+      if (refused) return refused;
     }
     const sql = this.ctx.storage.sql;
     const receipt = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'agent_receipts'").toArray().length
@@ -229,6 +269,7 @@ export class BoardRoom extends DurableObject {
     if (receipt) {
       if (receipt.fingerprint !== fingerprint) return { status: 409, error: "Request ID already used for a different batch. Keep retries identical or use a new ID." };
       const response = JSON.parse(receipt.response) as AgentAcknowledgment;
+      this.attend(access, !batch.preview);
       return { status: 200, ...response, preview: batch.preview, replayed: true };
     }
     if (batch.baseRevision !== current.revision) {
@@ -246,7 +287,10 @@ export class BoardRoom extends DurableObject {
     }
     for (const id of imageIds(board)) if (!this.hasImage(id)) return missing;
     const response = agentResult(board, batch);
-    if (batch.preview) return { status: 200, ...response, replayed: false };
+    if (batch.preview) {
+      this.attend(access, false);
+      return { status: 200, ...response, replayed: false };
+    }
     // Synchronous validation, revision check, document and attributed receipt share one turn.
     this.ctx.storage.transactionSync(() => {
       this.agentReceipts();
@@ -255,6 +299,8 @@ export class BoardRoom extends DurableObject {
       sql.exec("INSERT INTO agent_receipts VALUES (?, ?, ?, ?)", batch.requestId, fingerprint, board.revision, JSON.stringify(response));
       sql.exec("DELETE FROM agent_receipts WHERE id IN (SELECT id FROM agent_receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");
     });
+    this.followComments(current, board);
+    this.attend(access, true);
     return { status: 200, ...response, replayed: false };
   }
 
@@ -321,8 +367,12 @@ export class BoardRoom extends DurableObject {
       sql.exec("INSERT INTO receipts VALUES (?, ?, ?)", requestId, fingerprint, board.revision);
       sql.exec("DELETE FROM receipts WHERE id IN (SELECT id FROM receipts ORDER BY revision DESC LIMIT -1 OFFSET 64)");
     });
-    // The save is done. A problem with the comments must not turn it into a failure.
-    try { this.discussions.follow(() => JSON.parse(current.document), board); } catch { /* Pins keep their older place. */ }
+    this.followComments(current, board);
     return { status: 200, board };
+  }
+
+  // The save is done. A problem with the comments must not turn it into a failure.
+  private followComments(before: Snapshot, after: Board) {
+    try { this.discussions.follow(() => JSON.parse(before.document), after); } catch { /* Pins keep their older place. */ }
   }
 }

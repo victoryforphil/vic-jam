@@ -37,7 +37,7 @@ Use `newOwnerToken()` to generate the initial grant and `boardService()` to crea
 
 [Issue #115](https://github.com/victoryforphil/vic-jam/issues/115) delivers the protected web slice of [#10](https://github.com/victoryforphil/vic-jam/issues/10), independently of packaged desktop sign-in [#57](https://github.com/victoryforphil/vic-jam/issues/57). **New board** allocates the canonical `/b/<uuid>` before writing. `POST /api/boards/:id/edit` reserves a revision-zero board with no nodes or edges and the [shared default title](portable-files.md#new-drawing-titles). The journal keeps the reservation title separately so retrying does not reroll it or drop title edits made before the reservation is acknowledged. Only the verified creator's identity can retry that reservation; retries never reset the document. The room records an explicit `access-link` mode with a digest of the verified issuer and subject. Unmarked rooms keep their private owner and viewer grants.
 
-The same-origin edit API verifies the Access assertion on every `GET` and conditional `PUT` at `/edit` and every image `GET` or `PUT` at `/edit/images/:assetId`. Any verified site identity with the canonical URL can edit a link board. The Worker does not grant MCP or private API credentials through this mode. Existing `#view` links still use the private viewer endpoint and never open an edit session.
+The same-origin edit API verifies the Access assertion on every `GET` and conditional `PUT` at `/edit` and every image `GET` or `PUT` at `/edit/images/:assetId`. Any verified site identity with the canonical URL can edit a link board. This mode gives no private API credentials, and MCP stays off until an account [turns it on](#allow-mcp-on-a-drawing). Existing `#view` links still use the private viewer endpoint and never open an edit session.
 
 The web editor journals unsynced snapshots and the exact revision/request ID for an in-flight save in browser storage. Image bytes are cached separately in IndexedDB. It debounces network writes and uploads referenced images before committing the snapshot. Reload retries an unacknowledged request unchanged; a stale write keeps the draft without overwriting the cloud version. My documents (and its On this device group) keeps local drafts, cloud links and unsynced recovery copies distinct. Live merging ([#11](https://github.com/victoryforphil/vic-jam/issues/11)) and full offline sync ([#26](https://github.com/victoryforphil/vic-jam/issues/26)) are out of scope.
 
@@ -75,6 +75,19 @@ A comment has at most 2,000 characters, a conversation 200 comments and a drawin
 **Limits.** You cannot edit or delete a comment, drag a pin or mention a person. Connectors do not hold pins. Pins at one place overlap. Words that are not posted stay only until the page closes. Read marks belong to one browser profile, and the desktop app forgets them when it closes. Reviewer roles stay in [#12](https://github.com/victoryforphil/vic-jam/issues/12).
 
 After you build the app, `npm --prefix app run test:comments` runs two synthetic accounts and a synthetic desktop against a local Worker.
+
+### Allow MCP on a drawing
+
+[Issue #299](https://github.com/victoryforphil/vic-jam/issues/299) lets a signed-in person give their own MCP agents access to one cloud drawing for 24 hours. Private boards keep their grants, and neither kind of access works on the other kind of board.
+
+- **Route.** `GET /api/boards/:id/mcp-access` answers `{ scope, expiresAt }`. `scope` is `off`, `read` or `edit`. `expiresAt` is Unix milliseconds, or 0 when access is off. `POST` with `{ "scope": … }` gives the same answer and starts a new 24 hours. It uses the same verified identity as `/edit`. A change needs an `Origin` equal to the site.
+- **One account, one drawing.** The room stores the verified digest, the scope and the end time. Nobody can turn on access for another account. Deleting the drawing deletes the row.
+- **Every call.** The room checks the scope in the same turn as each read, preview or commit. Turning access off, a lower scope or the end time therefore also stops open connections and retries. `read` allows `board_graph` only.
+- **Presence.** A successful `board_graph`, `board_preview` or `board_commit` lists the session as kind `agent`, named `MCP`, for 30 seconds. `board_guide` doesn't. A presence request can't use this kind. Turning access off removes that account's agents at once.
+
+**Limit.** The `Origin` check stops other websites. It can't stop a local program that already holds the person's Access session, because such a program can send any header.
+
+The [MCP contract](agent-interface.md#signed-in-drawings) lists the headers and errors.
 
 ### My documents
 

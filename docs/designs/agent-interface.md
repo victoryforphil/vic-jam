@@ -50,7 +50,7 @@ Supply headers from trusted client configuration or a secret store **on every re
 | `Authorization` | `Bearer <board-grant>` (64 lowercase hex characters): active viewer for read-only, owner for writes. Distinct from Access. |
 | `X-Vic-Jam-Review-Grant` | Active independent viewer grant for the same board (raw 64 lowercase hex characters), needed for preview and commit. Omit for read-only use. |
 
-All three tools target the single board configured in those headers:
+These headers are for a private board. A cloud drawing uses [signed-in access](#signed-in-drawings) instead. All three tools target the single board configured in those headers:
 
 | Tool | Arguments and result |
 | --- | --- |
@@ -62,6 +62,25 @@ All tools are listed for an authorized board reader, but discovery doesn't grant
 
 Tool failures set `isError` and return a stable `{ code, message }`, with `revision` on `STALE_REVISION`. Read the latest graph and reconcile on stale revisions; don't blindly rebase. `CONFLICT` can mean the request ID was reused for different edits or images need uploading. For a lost response or `SERVICE_UNAVAILABLE` on commit, retry the exact same batch. Auth and transport failures are HTTP errors with `{ code, message }` when returned by the Worker, not tool results; an Access challenge can occur before the Worker.
 
+### Signed-in drawings
+
+A cloud drawing at `/b/<uuid>` has no grants. Its user [turns on MCP access](board-service.md#allow-mcp-on-a-drawing) for their own account, and the connector sends that account's Access token with:
+
+| Header | Value |
+| --- | --- |
+| `X-Vic-Jam-Board-ID` | The drawing's UUID, or exactly `https://jam.victoryfor.dev/b/<uuid>`. |
+| `X-Vic-Jam-Agent` | A random lowercase UUIDv4 for this agent session. It names the session for presence and gives no access. |
+
+Send no `Authorization` header. Any value there selects the private grant route, which never falls back to signed-in access. The three board tools keep their arguments and results. `board_guide({})` also returns a short guide as text. No review grant is needed.
+
+| Code | Where | Meaning |
+| --- | --- | --- |
+| `ACCESS_REQUIRED` | HTTP 403 | No verified person. A service identity can't use this route. |
+| `AGENT_ID_REQUIRED`, `BOARD_ID_REQUIRED` | HTTP 400 | The named header is missing or malformed. |
+| `BOARD_ACCESS_DENIED` | HTTP 403 | There is no such cloud drawing, or the board is private. |
+| `MCP_ACCESS_REQUIRED` | HTTP 403, or a tool error if it ends during a call | Access is off or expired for this account and drawing. |
+| `EDIT_ACCESS_REQUIRED` | Tool error | Access is read only, so preview and commit are refused. |
+
 The focused test starts local Wrangler with isolated Durable Object storage and loops through a real SDK client against a synthetic board. No credentials or test data from the hosted app are needed. From the repo root:
 
 ```sh
@@ -69,7 +88,7 @@ npm --prefix app ci
 npm --prefix app run build
 npm --prefix worker ci
 npm --prefix worker run check
-(cd worker && node --experimental-strip-types --test --test-reporter=spec test/mcp.test.ts)
+(cd worker && node --experimental-strip-types --test --test-reporter=spec test/mcp.test.ts test/mcp-access.test.ts)
 ```
 
 Local verification covers negotiation, tool discovery/calls, API parity and shared receipts, auth/origin denial, preview isolation, commit/replay, stale revisions, board isolation, redaction and revocation. The local missing-Access check runs with the loopback override off. For install recipes and the separate hosted probe result, see [MCP client setup](../agent-clients/README.md).
