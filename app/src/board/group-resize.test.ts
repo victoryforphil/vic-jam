@@ -152,3 +152,10 @@ test("moving or resizing one member leaves the rest and its membership alone", (
   assert.deepEqual(result.nodes[1], start.nodes[1]);
   assert.equal(result.nodes[0].width, 140);
 });
+
+test("a shape in a scaled group keeps the room its label needs", () => {
+  const node: BoardNode = { id: "a", type: "box", x: 0, y: 0, width: 200, height: 200, label: "Long" };
+  const placed = scaleMembers([node], new Set(["a"]), { x: 0, y: 0, width: 200, height: 200 }, { x: -100, y: -100 }, "se", undefined,
+    shape => shape.height < 150 ? { width: shape.width, height: 150 } : undefined);
+  assert.deepEqual(placed.get("a"), { x: 0, y: 0, width: 100, height: 150 });
+});

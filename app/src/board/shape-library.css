@@ -5,7 +5,6 @@
 .shape-library header { display:flex; align-items:center; justify-content:space-between; padding-left:4px }
 .shape-library strong { font-size:15px; font-weight:600 }
 .jam .shape-library[data-side=right] { left:auto; right:var(--library-right) }
-.jam .shape-library .iu-input-control:focus-visible { outline:none }
 .library-count { position:absolute; right:56px; top:20px; color:var(--iu-text-2); font-size:12px }
 .library-list { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
 .library-list h3 { margin:10px 4px 4px; color:var(--iu-text-2); font-size:12px; font-weight:500 }
@@ -28,7 +27,8 @@
 .library-item[data-family=drawing] { grid-template-rows:30px 14px; font-size:11px }
 .library-item[data-family=drawing] span { display:block; max-width:100%; padding:0 3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .drawing-art { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none }
-.library-item .drawing-art { width:calc(100% - 12px); height:24px }
+.drawing-art[data-ink] { background:currentColor; mask-repeat:no-repeat; mask-position:center; mask-size:contain; -webkit-mask-repeat:no-repeat; -webkit-mask-position:center; -webkit-mask-size:contain }
+.library-item .drawing-art { width:calc(100% - 12px); height:28px }
 .jam .shape.drawing { outline:1px solid transparent }
 .jam .shape.drawing:is(.selected, :focus-visible) { outline-color:var(--jam-focus) }
 .jam .library-star {

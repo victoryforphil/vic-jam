@@ -180,6 +180,44 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     }
   }
 
+  // The focused control can leave the page. Move to a related one, unless the person already went elsewhere.
+  function refocus(from: Element | null, ...selectors: string[]) {
+    requestAnimationFrame(() => {
+      const root = pageRoot.current ?? dialog.current, now = document.activeElement;
+      if (now !== from && now !== document.body && now !== root) return;
+      selectors.map(selector => root?.querySelector<HTMLElement>(selector)).find(Boolean)?.focus();
+    });
+  }
+  // A card's Open button, or its menu when that drawing can't be opened.
+  const card = (row: string) => [`${row} .doc-open:enabled`, `${row} .action-menu-trigger`];
+
+  function cancelRename(id: string) {
+    refocus(document.activeElement, `[data-doc="${id}"] .action-menu-trigger`);
+    setEditing(undefined);
+  }
+
+  async function undoRemoval(id: string) {
+    const from = document.activeElement;
+    await library.undo();
+    // A failed Undo keeps its button. A restored card can be beyond the first page, so search is the fallback.
+    if (!library.state().notice?.undo) refocus(from, ...card(`[data-doc="${id}"]`), ".docs-tools input");
+  }
+
+  async function showMore() {
+    const from = document.activeElement, count = library.state().rows.length;
+    await library.more();
+    const next = library.state().rows[count];
+    refocus(from, ...(next ? card(`[data-doc="${next.id}"]`) : []), ".docs-more", ".docs-tools input");
+  }
+
+  async function hideDraft(row: Extract<BoardChoice, { kind: "local" }>) {
+    const from = document.activeElement, shown = [...recovery, ...local];
+    const at = shown.indexOf(row), next = shown[at + 1] ?? shown[at - 1];
+    setRemoved(row, true);
+    await loadDevice();
+    refocus(from, ...(next ? card(`[data-row="${CSS.escape(boardChoiceKey(next))}"]`) : []), ".docs-more-section summary");
+  }
+
   async function submitRename(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
@@ -322,9 +360,9 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
             <form className="doc-rename" onSubmit={submitRename}>
               <TextInput label={`New title for ${name}`} hideLabel autoFocus value={editing!.value} maxLength={libraryLimits.title}
                 onChange={value => setEditing({ id: row.id, value })}
-                onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setEditing(undefined); } }} />
+                onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); cancelRename(row.id); } }} />
               <Button variant="primary" type="submit" loading={row.busy === "rename" ? true : undefined}>Save</Button>
-              <Button variant="ghost" onClick={() => { library.dismiss(); setEditing(undefined); }}>Cancel</Button>
+              <Button variant="ghost" onClick={() => { library.dismiss(); cancelRename(row.id); }}>Cancel</Button>
             </form>
           </>
         ) : (
@@ -363,7 +401,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     const actions: MenuAction[] = [];
     if (row.kind === "local") {
       if (!removed) actions.push({ label: "Hide from this list", icon: <EyeOff />, disabled: busy,
-        run: () => { setRemoved(row, true); void loadDevice(); } });
+        run: () => void hideDraft(row) });
       actions.push({ label: "Delete drawing…", icon: <Trash2 />, danger: true, disabled: busy || corrupt,
         reason: corrupt ? "This version can’t read it, so it is kept. A newer version may open it." : undefined,
         run: trigger => setDeleting({ document: { kind: "local", id: row.id }, title: row.title, trigger, onScreen: active ? editor?.board : undefined }) });
@@ -373,7 +411,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
         run: trigger => setDeleting({ document: { kind: "recovery", id: row.id, key: row.key }, title: row.title, trigger }) });
     }
     return (
-      <li key={boardChoiceKey(row)}>
+      <li key={boardChoiceKey(row)} data-row={boardChoiceKey(row)}>
         <Button variant="ghost" className="doc-open" aria-current={active ? "true" : undefined} disabled={(active && !removed) || corrupt || busy}
           aria-label={removed && !corrupt ? `Reopen ${name} and return it to Recents` : undefined}
           onClick={() => void choose(row)}>
@@ -437,7 +475,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
         {view.notice && <>
           <span>{view.notice.text}</span>
           {view.notice.undo && <Button variant="secondary" ref={undoButton} aria-label={`Undo removal: ${view.notice.undo.title}`}
-            onClick={() => void library.undo()}>Undo</Button>}
+            onClick={() => void undoRemoval(view.notice!.undo!.id)}>Undo</Button>}
         </>}
       </div>
 
@@ -453,11 +491,15 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
       )}
       {live && !view.rows.length && searching && (
         <EmptyState title="No documents match" detail={<>Nothing in your cloud documents matches “{view.query}”.</>}
-          action={<Button variant="secondary" onClick={() => { setQuery(""); void library.load({ query: "" }); }}>Clear search</Button>} />
+          action={<Button variant="secondary" onClick={() => {
+            refocus(document.activeElement, ".docs-tools input");
+            setQuery("");
+            void library.load({ query: "" });
+          }}>Clear search</Button>} />
       )}
       {view.rows.length > 0 && <ul className="docs-list" data-view={layout} aria-label="Cloud documents" aria-busy={view.loadingMore}>{view.rows.map(cloudRow)}</ul>}
       {view.hasMore && <Button variant="secondary" className="docs-more" loading={view.loadingMore ? true : undefined}
-        onClick={() => void library.more()}>Show more ({view.total - view.rows.length})</Button>}
+        onClick={() => void showMore()}>Show more ({view.total - view.rows.length})</Button>}
       {showBrowserCloud && (
         <>
           <h4>Opened in this browser</h4>
