@@ -102,9 +102,9 @@ VIC_JAM_BUILD_CHANNEL=release \
 npm --prefix app run tauri -- build
 ```
 
-About this build also lists up to 25 non-merge commit titles, newest first, that the revision can reach. A checkout gives them to the build directly. CI checks out 100 commits of history for this list.
+About this build also lists the same 25 commits as `git log -25 --format='%h %s' <sha>`, merges included. The built revision is first. A checkout gives them to the build directly. CI checks out 100 commits of history for this list.
 
-A container image and a source archive have no `.git`. Write the titles to the ignored file `app/build-commits.json` before you build. The build uses the file only if its SHA matches `VIC_JAM_GIT_SHA`. Without a matching file or history, the revision and time still show.
+A container image and a source archive have no `.git`. Write the commits to the ignored file `app/build-commits.json` before you build. The build uses the file only if its SHA matches `VIC_JAM_GIT_SHA`. Without a matching file or history, the revision and time still show.
 
 For a Compose release from a checkout:
 

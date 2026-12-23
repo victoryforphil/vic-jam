@@ -123,6 +123,22 @@ The floating toolbar appeared far from the clicked item. Keep a compact set of t
 
 A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).
 
-### 2026-12-22 · F31 tables are easy to pick up
+### 2026-12-22 · F28 two-pane Settings and code indent
+
+The code editor's Tab moved too far. The user asked for a default of 2 spaces that can change in Settings, and for a clean Settings dialog with large category buttons on the left and one category's options on the right. The indent width is a device preference and never rewrites source. Direct links still open the matching pane. [#211 Two-pane Settings](https://github.com/victoryforphil/vic-jam/issues/211). Evidence: [wide](verification/settings.png) and [phone width](verification/settings-narrow.png).
+
+### 2026-12-22 · F29 tools always above the dock
+
+F26 keeps tools next to the selection. The user also wants the choice of a constant second row just above the drawing dock, for items, connectors and label editing. Near the selection stays the default. The row still leaves with the selection. [#212 Selection tool placement](https://github.com/victoryforphil/vic-jam/issues/212). Evidence: [both choices](verification/selection-tools-dock.png).
+
+### 2026-12-22 · F30 build history reads like git log
+
+The numbered list in About left out merges and hashes. The user asked for a compact table, **Hash** and **Commit message**, with the latest 25 commits in `git log` order. Merges are included and the built revision is first. This replaces the title list from #207. [#217 Build history](https://github.com/victoryforphil/vic-jam/issues/217). Evidence: [About pane](verification/settings.png).
+
+### 2026-12-22 · F31 gallery previews
+
+The hosted gallery showed Preview unavailable, and the user asked for Gallery by default. Documents now opens as a gallery unless the browser profile chose List. The preview renderer was a separate file that a deploy removed, so an open tab lost every preview. It now ships with the app. [#213 Gallery default and previews](https://github.com/victoryforphil/vic-jam/issues/213)
+
+### 2026-12-22 · F32 tables are easy to pick up
 
 The user found it hard to move a table on the canvas. Table and Sheet need a clear, generous place to drag, also with hidden controls or on a narrow panel, and a single drag must move a panel that is not selected. Cell ranges, editing, scrolling, resizing and header controls keep working. [#219 Table dragging](https://github.com/victoryforphil/vic-jam/issues/219). Evidence: [grip on a clean table and a small sheet](verification/table-move.png).

@@ -1,5 +1,5 @@
-import { Check, Copy, Info } from "lucide-react";
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { Check, Copy } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/instrument/button";
 import { build, buildCopyLine, localTime, shortSha, type Build } from "../build-info";
 import "./build-section.css";
@@ -14,8 +14,8 @@ export async function copyBuild(info: Build | undefined = build) {
   }
 }
 
-/** "About this build" in Settings. The line stays visible and selectable, so copy never has to work. */
-export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HTMLElement> }) {
+/** The About pane in Settings. The line stays visible and selectable, so copy never has to work. */
+export function BuildSection({ info = build }: { info?: Build }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -29,8 +29,7 @@ export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HT
   }
 
   return (
-    <section aria-label="About this build" className="build-section" ref={ref} tabIndex={-1}>
-      <h3><Info size={16} aria-hidden="true" />About this build</h3>
+    <div className="build-section">
       {info ? (
         <dl>
           <div><dt>Revision</dt><dd title={info.sha}>{shortSha(info) ?? "Unknown"}</dd></div>
@@ -53,11 +52,12 @@ export function BuildSection({ info = build, ref }: { info?: Build; ref?: Ref<HT
       {info?.sha && <>
         <h4 id={changes}>Recent changes</h4>
         {info.commits
-          ? <ol className="build-changes" tabIndex={0} aria-labelledby={changes}>
-              {info.commits.map((title, index) => <li key={index}>{title}</li>)}
-            </ol>
-          : <p>Commit titles weren’t recorded in this build.</p>}
+          ? <table className="build-changes" aria-labelledby={changes}>
+              <thead><tr><th scope="col">Hash</th><th scope="col">Commit message</th></tr></thead>
+              <tbody>{info.commits.map(({ hash, subject }) => <tr key={hash}><td>{hash}</td><td>{subject}</td></tr>)}</tbody>
+            </table>
+          : <p>Commits weren’t recorded in this build.</p>}
       </>}
-    </section>
+    </div>
   );
 }

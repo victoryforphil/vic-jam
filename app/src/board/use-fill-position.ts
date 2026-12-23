@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { useToolPlacement, type ToolPlacement } from "./tool-placement";
 
 const tools = ":scope > :is(.formatting, .colors, .link-actions, .image-actions, .align-actions), :scope > .inline-tools > .surface";
 const docked = ".tools, .compact-tools, .zoom, .undo, .text-hint";
@@ -6,7 +7,7 @@ const spacing = 6;
 const held = new WeakMap<HTMLElement, { at: string; x: number }>();
 
 // Screen pixels throughout: the board zooms, the tools do not.
-function place(root: HTMLElement) {
+function place(root: HTMLElement, placement: ToolPlacement) {
   const shapes = root.querySelectorAll<HTMLElement>(".canvas .shape.selected");
   // Connectors select no shape and keep their own placement.
   const bars = Array.from(root.querySelectorAll<HTMLElement>(tools)).filter(bar => bar.offsetHeight);
@@ -33,8 +34,10 @@ function place(root: HTMLElement) {
   let width = Math.max(...bars.map(bar => bar.offsetWidth));
   let height = bars.reduce((sum, bar) => sum + bar.offsetHeight + spacing, -spacing);
   const clamp = (x: number, size: number) => Math.max(size / 2 + 6, Math.min(across - size / 2 - 6, x));
+  const dock = placement === "dock";
+  // The row by choice clears every fixed bar, so it stays on one line whatever its width.
   const floor = (x: number) => Array.from(root.querySelectorAll(docked), item => item.getBoundingClientRect())
-    .filter(box => box.width && box.right > origin.left + x - width / 2 && box.left < origin.left + x + width / 2)
+    .filter(box => box.width && (dock || box.right > origin.left + x - width / 2 && box.left < origin.left + x + width / 2))
     .reduce((least, box) => Math.min(least, box.top - origin.top), end) - 8;
 
   let x = clamp((left + right) / 2, width);
@@ -45,8 +48,8 @@ function place(root: HTMLElement) {
     title => title.getBoundingClientRect()).some(box =>
     box.right > origin.left + x - width / 2 && box.left < origin.left + x + width / 2 &&
     box.bottom > origin.top + y && box.top < origin.top + y + height);
-  // Without room above, take a second row just over the bottom dock.
-  if (covers || y < header - origin.top + 8 || y + height > floor(x)) {
+  // By choice, or without room above, take a second row just over the bottom dock.
+  if (dock || covers || y < header - origin.top + 8 || y + height > floor(x)) {
     const row = bars.reduce((sum, bar) => sum + bar.offsetWidth + spacing, -spacing);
     inline = row <= across - 12;
     if (inline) {
@@ -56,7 +59,8 @@ function place(root: HTMLElement) {
     x = clamp(across / 2, width);
     y = floor(x) - height;
   }
-  const offscreen = right < 0 || left > across || bottom < 0 || top > end;
+  // The row by the dock belongs to the selection, wherever the item is. Tools beside an item leave with it.
+  const offscreen = !dock && (right < 0 || left > across || bottom < 0 || top > end);
   const at = `${Math.round(left)},${Math.round(top)}`;
   let edge = x - width / 2;
   for (const bar of bars) {
@@ -91,12 +95,13 @@ function aimFontMenu(bar: HTMLElement, left: number, top: number, across: number
   bar.style.setProperty("--menu-room", `${free - 16}px`);
 }
 
-/** Places the tools for the selected items just above them, after every render of the caller. */
+/** Places the tools for the selected items, just above them or over the dock, after every render of the caller. */
 export function useSelectionTools(root: () => HTMLElement | null | undefined) {
+  const placement = useToolPlacement();
   useLayoutEffect(() => {
     const board = root();
     if (!board) return;
-    const update = () => place(board);
+    const update = () => place(board, placement);
     update();
     const observer = new ResizeObserver(update);
     observer.observe(board);

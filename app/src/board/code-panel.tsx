@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Button } from "../components/instrument/button";
 import { codeLanguages, languageNames, type CodeLanguage } from "./code";
 import type { CodeEditorProps } from "./code-editor";
+import { useCodeIndent } from "./code-preference";
 import type { BoardNode } from "./model";
 import { ShowControls } from "./panel-float";
 import "./code-panel.css";
@@ -14,7 +15,7 @@ export const loadCodeEditor = () => loading ??= import("./code-editor")
   .then(module => { Loaded = module.default; })
   .catch(error => { loading = undefined; throw error; });
 
-type Props = Omit<CodeEditorProps, "name" | "language" | "onLeave"> & {
+type Props = Omit<CodeEditorProps, "name" | "language" | "indent" | "onLeave"> & {
   node: BoardNode;
   selected: boolean;
   /** Ends editing. `focus` returns the keyboard to the canvas. */
@@ -31,6 +32,7 @@ type Props = Omit<CodeEditorProps, "name" | "language" | "onLeave"> & {
 
 export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError, onClean, onCollapse, ...editor }: Props) {
   const { source, readOnly, active } = editor;
+  const indent = useCodeIndent();
   const [, setReady] = useState(!!Loaded);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -128,13 +130,13 @@ export function CodePanel({ node, selected, onLeave, onBlur, onLanguage, onError
     {!collapsed && <div className="code-body" data-code-scroll={active ? "editing" : selected ? "selected" : undefined}
       onPointerDown={event => { if (active && event.button === 0) event.stopPropagation(); }}
       onDoubleClick={event => { if (active) event.stopPropagation(); }}>
-      {Loaded ? <Loaded {...editor} name={name} language={language} onLeave={() => onLeave(true)} /> : <>
+      {Loaded ? <Loaded {...editor} name={name} language={language} indent={indent} onLeave={() => onLeave(true)} /> : <>
         {failed && <div className="code-failed" role="alert">
           The editor didn’t load. Your source is unchanged.
           <Button variant="ghost" {...control} onClick={() => setAttempt(count => count + 1)}>Retry</Button>
           <Button variant="ghost" {...control} onClick={() => location.reload()}>Reload</Button>
         </div>}
-        <pre className="code-fallback">{source}</pre>
+        <pre className="code-fallback" style={{ tabSize: indent }}>{source}</pre>
       </>}
     </div>}
     </div>

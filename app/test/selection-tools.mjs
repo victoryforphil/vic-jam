@@ -215,3 +215,118 @@ test("an image keeps its tools nearby and a narrow window keeps them on screen",
   for (const tool of tools) assert.ok(tool.x >= 0 && tool.x + tool.width <= 390);
   assertAbove(tools, await rect(item("note")));
 });
+
+test("tools can always sit in one row over the dock, for items, connectors and label editing", async t => {
+  const { page, item, rect, select, bars, frames } = await openBoard(t);
+  const saved = () => page.evaluate(() => localStorage.getItem("vic-jam:board:selection-tools"));
+  const command = async name => {
+    await page.locator(".canvas").focus();
+    await page.keyboard.press("k");
+    await page.keyboard.type(name);
+    await page.keyboard.press("Enter");
+    await frames();
+  };
+  const chrome = async () => Promise.all([".undo", ".zoom", ".compact-tools"].map(name => rect(name)));
+  const clearOfChrome = async tools => {
+    for (const tool of tools) for (const fixed of await chrome()) assert.ok(!overlaps(tool, fixed), JSON.stringify({ tool, fixed }));
+  };
+  const connector = page.getByText("submit for review", { exact: true });
+  const before = await saved();
+  await select("b");
+  assertAbove(await bars(), await rect(item("b")));
+  await command("selection tools above tool dock");
+  await assertDocked(await bars(), rect);
+  await command("selection tools near selection");
+  assertAbove(await bars(), await rect(item("b")));
+  await command("selection tools above tool dock");
+  assert.equal(await saved(), before, "the drawing is untouched");
+
+  await page.reload();
+  await page.getByText("Review", { exact: true }).waitFor();
+  const lines = [];
+  for (const id of ["b", "a", "note", "card", "sheet", "area"]) {
+    await select(id);
+    const tools = await bars();
+    await assertDocked(tools, rect);
+    await clearOfChrome(tools);
+    lines.push(Math.round(Math.max(...tools.map(bottom))));
+    assert.ok(Math.abs((Math.min(...tools.map(tool => tool.x)) + Math.max(...tools.map(tool => tool.x + tool.width))) / 2 - 720) < 2, `${id} centered`);
+  }
+  await select("b");
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Edit label" }).waitFor();
+  await frames();
+  await assertDocked(await bars(), rect);
+  await page.keyboard.press("Alt+F10");
+  assert.equal(await page.locator(".inline-tools :focus").count(), 1);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await frames();
+  assert.equal((await bars()).length, 0, "deselection removes the row");
+  assert.ok(await page.locator(".compact-tools").isVisible());
+
+  await connector.click();
+  await frames();
+  const inspector = await rect(".connector-inspector");
+  await assertDocked([inspector], rect);
+  await clearOfChrome([inspector]);
+  lines.push(Math.round(bottom(inspector)));
+  assert.equal(new Set(lines).size, 1, `one shared line: ${lines}`);
+  await page.getByRole("button", { name: /^Stroke/ }).click();
+  const panel = await rect(".connector-inspector :popover-open");
+  assert.ok(bottom(panel) <= inspector.y, "panels open upward");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit label" }).click();
+  await page.locator(".inline-tools .formatting").waitFor();
+  await frames();
+  await assertDocked(await bars(), rect);
+  await page.getByRole("button", { name: "Font and size" }).click();
+  const menu = await rect(page.getByRole("dialog", { name: "Font and size" }));
+  assert.ok(menu.x >= 0 && menu.y >= 0 && menu.x + menu.width <= 1440 && bottom(menu) <= 900);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(570, 390);
+  await frames();
+  assert.equal(await page.locator(".connector-inspector, .formatting").count(), 0);
+
+  await select("area");
+  await item("area").locator(".note-tab").click();
+  await page.locator(".notes").waitFor();
+  await frames();
+  // Beside notes, undo and zoom stack over the dock. The row clears them too.
+  const beside = await bars(), notes = await rect(".notes");
+  assert.ok(beside.length);
+  await clearOfChrome(beside);
+  for (const tool of beside) assert.ok(tool.x >= 0 && tool.x + tool.width <= notes.x);
+  await page.keyboard.press("Escape");
+
+  // The same stack in a smaller window. Every kind of bar still shares one line.
+  await page.setViewportSize({ width: 1120, height: 700 });
+  await page.reload();
+  await page.getByText("Review", { exact: true }).waitFor();
+  await select("b");
+  const shared = [Math.max(...(await bars()).map(bottom))];
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Edit label" }).waitFor();
+  await frames();
+  shared.push(Math.max(...(await bars()).map(bottom)));
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await connector.click();
+  await frames();
+  shared.push(bottom(await rect(".connector-inspector")));
+  assert.ok(Math.max(...shared) - Math.min(...shared) < 1.5, `one line: ${shared}`);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByText("Review", { exact: true }).waitFor();
+  await select("note");
+  const narrow = await bars();
+  assert.ok(narrow.length);
+  await clearOfChrome(narrow);
+  for (const tool of narrow) assert.ok(tool.x >= 0 && tool.x + tool.width <= 390);
+  assert.ok(Math.max(...narrow.map(bottom)) > 600, "over the dock");
+});
