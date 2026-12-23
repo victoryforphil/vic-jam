@@ -1,6 +1,6 @@
 # Shapes and symbols
 
-Original SVG artwork for the Vic Jam shape palette: 44 resizable shapes and 59 icons. Open [catalog.html](catalog.html) in a browser to search the set, switch appearance and fill, and copy IDs. It works from disk with no server.
+Original SVG artwork for the Vic Jam shape palette: 44 resizable shapes and 67 icons, including eight aircraft seen from above. Open [catalog.html](catalog.html) in a browser to search the set, switch appearance and fill, and copy IDs. It works from disk with no server.
 
 ![A sample order flow in light and dark](preview/board.png)
 
@@ -92,3 +92,5 @@ There are no packages to install. `validate.mjs` accepts only the markup describ
 The artwork was drawn for this repository and copies no third-party icons or logos. It falls under the repository's [GPL-3.0 license](../../LICENSE), as recorded in the manifest. That license has no exception for artwork embedded in exported boards, and the terms for exported boards are still undecided.
 
 AWS service names appear only as search terms, on neutral pictograms for the general concept. AWS and Amazon names are trademarks of Amazon.com, Inc. or its affiliates, which do not endorse this set. Do not add official AWS icons here without documented redistribution rights.
+
+`zipline` is likewise a search term only, on an original delivery drone. It is a trademark of Zipline International Inc., which does not endorse this set.
