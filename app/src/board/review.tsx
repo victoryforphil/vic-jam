@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "../components/instrument/button";
+import { useAppearance } from "./appearance";
 import { boardService, BoardServiceError } from "./cloud";
 import { parseReview } from "./sharing";
 import type { Board } from "./model";
@@ -10,6 +11,7 @@ export function Review() {
   const [section, setSection] = useState<string>();
   const [error, setError] = useState("");
   const [deleted, setDeleted] = useState(false);
+  useAppearance(); // The loading and error pages show before any editor applies the theme.
   useEffect(() => {
     const grant = parseReview(location.hash);
     if (!grant) {

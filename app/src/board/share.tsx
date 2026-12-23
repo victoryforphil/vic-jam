@@ -1,5 +1,5 @@
 import { Copy, Eye, Frame, Link2Off, NotebookText, RefreshCw, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
 import { linkCopier } from "./copy-link";
@@ -61,10 +61,11 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
 }
 
-export function SharePanel({ board, section, copyNow, close, save, progress }: {
-  board: Board; section?: BoardNode; copyNow: boolean; close: () => void; save: () => void; progress: Progress;
+/** The shell of both Share dialogs: one layout, and one way to close by button, Escape or a click outside. */
+export function ShareDialog({ title, close, children }: {
+  title: string; close: () => void; children: (dismiss: () => void) => ReactNode;
 }) {
-  const desktop = isTauri() && !(import.meta.env.DEV && import.meta.env.VITE_BOARD_SERVICE_ORIGIN === "http://127.0.0.1:8791");
+  const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
   useLayoutEffect(() => {
@@ -76,6 +77,28 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
     close();
   }
 
+  return (
+    <dialog ref={dialog} className="surface share" aria-labelledby={id}
+      onCancel={event => { event.preventDefault(); dismiss(); }}
+      onKeyDown={event => event.stopPropagation()}
+      onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
+      onClick={event => {
+        if (pressedBackdrop.current && isBackdrop(event)) dismiss();
+        pressedBackdrop.current = false;
+      }}>
+      <header className="share-header share-row">
+        <h2 id={id}>{title}</h2>
+        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close sharing" onClick={dismiss} />
+      </header>
+      <div className="share-body">{children(dismiss)}</div>
+    </dialog>
+  );
+}
+
+export function SharePanel({ board, section, copyNow, close, save, progress }: {
+  board: Board; section?: BoardNode; copyNow: boolean; close: () => void; save: () => void; progress: Progress;
+}) {
+  const desktop = isTauri() && !(import.meta.env.DEV && import.meta.env.VITE_BOARD_SERVICE_ORIGIN === "http://127.0.0.1:8791");
   const { phase, origin } = useDesktopSession();
   const connected = desktop && phase === "connected";
   // Copy only as the direct result of the menu command, never after a later sign-in.
@@ -85,35 +108,22 @@ export function SharePanel({ board, section, copyNow, close, save, progress }: {
   }, [desktop, phase]);
 
   return (
-    <dialog ref={dialog} className="surface share" aria-labelledby="share-heading"
-      onCancel={event => { event.preventDefault(); dismiss(); }}
-      onKeyDown={event => event.stopPropagation()}
-      onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
-      onClick={event => {
-        if (pressedBackdrop.current && isBackdrop(event)) dismiss();
-        pressedBackdrop.current = false;
-      }}>
-      <header className="share-header share-row">
-        <h2 id="share-heading">Share</h2>
-        <Button variant="ghost" iconOnly icon={<X />} aria-label="Close sharing" onClick={dismiss} />
-      </header>
-      <div className="share-body">
-        <h3>Review link</h3>
-        {desktop && !connected ? <DesktopSignIn
-          intro="Sign in through your browser to manage review links. Signing in doesn’t publish your draft."
-          ended="Session ended. Your draft is still local. Sign in again to check the review link." /> : <>
-          <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? origin : undefined} />
-          {connected && <div className="share-file">
-            <p role="status">Connected to {siteName(origin)}</p>
-            <DesktopSignOut />
-          </div>}
-        </>}
-        <div className="share-file share-row">
-          <span>{board.nodes.some(node => node.assetId) ? "JSON excludes images" : "Editable JSON"}</span>
-          <Button variant="ghost" onClick={() => { dismiss(); save(); }}>Save a copy</Button>
-        </div>
+    <ShareDialog title="Share" close={close}>{dismiss => <>
+      <h3>Review link</h3>
+      {desktop && !connected ? <DesktopSignIn
+        intro="Sign in through your browser to manage review links. Signing in doesn’t publish your draft."
+        ended="Session ended. Your draft is still local. Sign in again to check the review link." /> : <>
+        <ShareControls board={board} section={section} copyIntent={copyIntent} progress={progress} origin={connected ? origin : undefined} />
+        {connected && <div className="share-file">
+          <p role="status">Connected to {siteName(origin)}</p>
+          <DesktopSignOut />
+        </div>}
+      </>}
+      <div className="share-file share-row">
+        <span>{board.nodes.some(node => node.assetId) ? "JSON excludes images" : "Editable JSON"}</span>
+        <Button variant="ghost" onClick={() => { dismiss(); save(); }}>Save a copy</Button>
       </div>
-    </dialog>
+    </>}</ShareDialog>
   );
 }
 
