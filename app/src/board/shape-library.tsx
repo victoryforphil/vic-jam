@@ -73,8 +73,16 @@ export function pickerEntries(board: Board) {
   };
 }
 
-export function DrawingArt({ drawing }: { drawing: CustomDrawing }) {
-  const src = useMemo(() => `data:image/svg+xml,${encodeURIComponent(drawing.svg)}`, [drawing.svg]);
+/** `thumbnail` keeps lines readable at icon size. The canvas shows the stored SVG as it is. */
+export function DrawingArt({ drawing, thumbnail }: { drawing: CustomDrawing; thumbnail?: boolean }) {
+  // A drawing without colors of its own takes the theme ink, like the built-in shapes.
+  const ink = thumbnail && drawing.parts.every(part => part.type !== "symbol" && !part.fill && !part.stroke && !part.appearance);
+  const src = useMemo(() => {
+    const style = thumbnail ? `<style>*{vector-effect:non-scaling-stroke}[stroke]{stroke-width:1.5px}${ink ? "[fill]:not(text){fill:none}" : ""}</style>` : "";
+    // The first ">" closes the opening <svg> tag.
+    return `data:image/svg+xml,${encodeURIComponent(drawing.svg.replace(">", ">" + style))}`;
+  }, [drawing.svg, thumbnail, ink]);
+  if (ink) return <span className="drawing-art" data-ink style={{ maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")` }} />;
   return <img className="drawing-art" src={src} alt="" draggable={false} />;
 }
 
@@ -226,7 +234,7 @@ export function ShapeLibrary({ board, mode, side, right, current, fixedOrigin, p
                       setMenu({ at: { x: box.left, y: box.bottom }, origin: event.currentTarget, drawing });
                     } : undefined}>
                     {asset && <ShapeArt asset={asset} />}
-                    {drawing && <><DrawingArt drawing={drawing} /><span>{drawing.name}</span></>}
+                    {drawing && <><DrawingArt drawing={drawing} thumbnail /><span>{drawing.name}</span></>}
                   </button>
                   {mode === "place" && <Button className="library-star" size="sm" variant="ghost" iconOnly
                     icon={<Star fill={starred ? "currentColor" : "none"} />} pressed={starred} tabIndex={tile === focused ? 0 : -1}

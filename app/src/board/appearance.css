@@ -56,7 +56,7 @@
 .jam .welcome kbd { color: var(--ink); background: var(--paper); border-color: var(--dot) }
 .jam .welcome .sample { color: var(--accent) }
 .jam .surface.error { background: var(--iu-state-warning-wash); color: var(--iu-text-1); border-color: var(--iu-state-warning) }
-.jam .surface :is(input, button):focus-visible { outline: var(--iu-focus-ring); outline-offset: var(--iu-focus-offset) }
+.jam .surface :is(input:not(.iu-input-control), button):focus-visible { outline: var(--iu-focus-ring); outline-offset: var(--iu-focus-offset) }
 
 .appearance-control { position: relative; flex: none }
 .jam .appearance-control > .iu-button { width: 32px }
