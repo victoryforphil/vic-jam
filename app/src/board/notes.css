@@ -7,7 +7,7 @@
 .jam { --notes-width:0px }
 .jam[data-notes] { --notes-width:clamp(436px, 33vw, 540px) }
 .jam .canvas { width:calc(100% - var(--notes-width)) }
-.jam :is(.tools, .formatting, .edge-menu, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
+.jam :is(.tools, .formatting, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
 .jam .zoom { right:calc(18px + var(--notes-width)) }
 .jam[data-notes] .compact-status { display:none }
 @media (width > 860px) {
