@@ -5,9 +5,11 @@ import { Button } from "../components/instrument/button";
 import { SegmentedControl } from "../components/instrument/controls";
 import { Switch, TextInput } from "../components/instrument/fields";
 import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./appearance";
-import { codeIndents, setCodeIndent, type CodeIndent, useCodeIndent } from "./code-preference";
+import { codeIndents, setCodeIndent, useCodeIndent, type CodeIndent } from "./code-preference";
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { setSnap, useSnapOptions } from "./snap-preference";
+import { setLabelMode, useLabelMode, type LabelMode } from "./label-preference";
+import { setToolPlacement, useToolPlacement, type ToolPlacement } from "./tool-placement";
 import type { Board } from "./model";
 import { BuildSection } from "./build-section";
 import "./settings.css";
@@ -17,6 +19,9 @@ const themes = appearanceOptions.map(({ value, label, icon: Icon }) => ({
   label: <><Icon size={16} aria-hidden="true" />{label}</>,
 }));
 const indents = codeIndents.map(width => ({ value: String(width), label: String(width) }));
+const labelModes: { value: LabelMode; label: string }[] = [{ value: "fixed", label: "Fixed" }, { value: "movable", label: "Movable" }];
+const toolPlacements: { value: ToolPlacement; label: string }[] =
+  [{ value: "near", label: "Near selection" }, { value: "dock", label: "Above tool dock" }];
 
 const sections = [
   { id: "document", label: "Document", icon: FileText },
@@ -58,8 +63,16 @@ function AppearancePane({ choice, choose }: AppearanceSettings) {
 
 function CanvasPane() {
   const yarn = useYarnPhysics();
+  const labelMode = useLabelMode();
+  const placement = useToolPlacement();
   return <>
     <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
+    <ChoiceRow label="Selection tools" help="Where the tools for a selected item appear.">
+      <SegmentedControl label="Selection tools" choices={toolPlacements} value={placement} onChange={setToolPlacement} />
+    </ChoiceRow>
+    <ChoiceRow label="New shape labels" help="Movable labels can be dragged away from their shape.">
+      <SegmentedControl label="New shape labels" choices={labelModes} value={labelMode} onChange={setLabelMode} />
+    </ChoiceRow>
     <Switch className="settings-switch" label="Yarn physics" layout="inline" checked={yarn.physics} onChange={setYarnPhysics}
       help={yarn.reduced && yarn.physics
         ? "Your system asks for reduced motion, so yarn stays still."
@@ -187,7 +200,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
               </form>
               <dl>
                 <div><dt>File format</dt><dd>JSON v{board.formatVersion}</dd></div>
-                <div><dt>Shapes</dt><dd>{board.nodes.length}</dd></div>
+                <div><dt>Shapes</dt><dd>{board.nodes.filter(node => !node.labelFor).length}</dd></div>
                 <div><dt>Connectors</dt><dd>{board.edges.length}</dd></div>
               </dl>
             </>}

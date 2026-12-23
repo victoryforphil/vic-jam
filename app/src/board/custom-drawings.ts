@@ -29,8 +29,13 @@ export function drawableType(type: BoardNode["type"]): type is DrawingPart["type
 }
 
 export function drawingSources(nodes: BoardNode[], selection: ReadonlySet<string>) {
-  const members = nodes.filter(node => selection.has(node.id));
-  if (members.length !== selection.size || !members.length) return [];
+  const chosen = nodes.filter(node => selection.has(node.id));
+  if (chosen.length !== selection.size || !chosen.length) return [];
+  // A movable label is never a part of its own. Its words go back into its shape for the snapshot.
+  const members = chosen.filter(node => !node.labelFor || !selection.has(node.labelFor)).map(node => {
+    const label = chosen.find(item => item.labelFor === node.id)?.label;
+    return label ? { ...node, label } : node;
+  });
   if (members.length === 1) return members[0].type === "path" ? members : [];
   const { groupId } = members[0];
   return groupId && members.every(node => node.groupId === groupId && drawableType(node.type) &&

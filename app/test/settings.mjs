@@ -68,9 +68,11 @@ test("each entry point opens its own pane and the keyboard reaches every categor
   await focused(tab(page, "Canvas"));
   await pane(page).getByLabel("Snap to grid").check();
   await pane(page).getByLabel("Yarn physics").uncheck();
+  await pane(page).getByRole("radio", { name: "Above tool dock" }).check({ force: true });
+  await pane(page).getByRole("radio", { name: "Movable" }).check({ force: true });
   await page.keyboard.press("Escape");
   await focused(magnet);
-  assert.deepEqual(await page.evaluate(() => ["snap-grid", "yarn-physics"].map(key => localStorage.getItem("vic-jam:" + key))), ["on", "off"]);
+  assert.deepEqual(await page.evaluate(() => ["snap-grid", "yarn-physics", "selection-tools", "shape-labels"].map(key => localStorage.getItem("vic-jam:" + key))), ["on", "off", "dock", "movable"]);
 
   await page.locator(".canvas").focus();
   await page.keyboard.press("k");

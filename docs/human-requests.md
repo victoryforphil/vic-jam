@@ -44,6 +44,7 @@ This is the authoritative product baseline from the brief and clarifications thr
 | H33 | Show when the web and desktop builds were made and which Git revision they contain, so people can tell when updates land. Make the full revision and UTC build time easy to copy. | [#188](https://github.com/victoryforphil/vic-jam/issues/188) |
 | H34 | Keep the spreadsheet as **Sheet** and add a simpler document-style **Table** view of the same data, with a few readable styles. Let code panels, sheets and tables hide their controls and show clean content, with an easy way back. | [#186](https://github.com/victoryforphil/vic-jam/issues/186) |
 | H35 | Let people delete drawings, not only remove them from a list, and offer a gallery view with real pictures of each drawing. | [#178](https://github.com/victoryforphil/vic-jam/issues/178) |
+| H36 | Let a user move a shape label on its own, or keep it fixed. A preference chooses the default for new labels, and Fixed stays the default. | [#180](https://github.com/victoryforphil/vic-jam/issues/180) |
 
 ## Under consideration
 

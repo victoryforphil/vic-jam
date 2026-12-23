@@ -114,3 +114,19 @@ The user asked for color and style changes to take effect from the gesture, with
 ### 2026-12-22 · F25 connector controls stay compact and near the line
 
 The user found the connector controls too large. A font bar sat above an almost full-width strip with a palette and three select fields, and the two bars hid nearby work. They asked for one compact bar immediately above the selected item. If that cannot fit, a selection-only row just above the bottom tool dock is preferred over detached controls at the top center. The bar must stay clear of the item and its handles, and it must disappear with the selection. Text controls appear only while the label is edited. Routes, colors, yarn, stroke, weight, all four arrowhead pairs and undo must keep working. [#199 Connector bar](https://github.com/victoryforphil/vic-jam/issues/199) covers connectors, and [#201](https://github.com/victoryforphil/vic-jam/issues/201) covers shapes. Evidence: [before and after](verification/connector-inspector.png) and [narrow window](verification/connector-inspector-narrow.png).
+
+### 2026-12-22 · F26 tools next to the clicked item
+
+The floating toolbar appeared far from the clicked item. Keep a compact set of tools just above the selection. Without room there, use a selection-only row just above the bottom tool dock, not a detached bar at top center. Remove it on deselection and keep the item and its handles clear. This replaces the F21 rule only in form: the tools still stay off other section title rows. Connectors keep their own inspector. [#201 Tools next to the clicked item](https://github.com/victoryforphil/vic-jam/issues/201)
+
+### 2026-12-22 · F27 movable shape labels
+
+A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).
+
+### 2026-12-22 · F28 two-pane Settings and code indent
+
+The code editor's Tab moved too far. The user asked for a default of 2 spaces that can change in Settings, and for a clean Settings dialog with large category buttons on the left and one category's options on the right. The indent width is a device preference and never rewrites source. Direct links still open the matching pane. [#211 Two-pane Settings](https://github.com/victoryforphil/vic-jam/issues/211). Evidence: [wide](verification/settings.png) and [phone width](verification/settings-narrow.png).
+
+### 2026-12-22 · F29 tools always above the dock
+
+F26 keeps tools next to the selection. The user also wants the choice of a constant second row just above the drawing dock, for items, connectors and label editing. Near the selection stays the default. The row still leaves with the selection. [#212 Selection tool placement](https://github.com/victoryforphil/vic-jam/issues/212). Evidence: [both choices](verification/selection-tools-dock.png).

@@ -317,6 +317,11 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
   }
 
   function finishNodeLabel(id: string, patch: Partial<Omit<BoardNode, "id">> | undefined, cancel: boolean) {
+    return finishFirstLabel(id, patch ? [{ type: "updateNode", id, patch }] : [], cancel);
+  }
+
+  /** The first label of a shape that a connector just created joins that creation. Canceling it takes both back. */
+  function finishFirstLabel(id: string, edits: Edit[], cancel: boolean) {
     const pending = extension.current;
     extension.current = undefined;
     const initial = pending?.edge.to === id;
@@ -327,7 +332,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
       restore(pending.board);
       if (typeof pending.edge.from === "string") return pending.edge.from;
     }
-    if (patch) apply([{ type: "updateNode", id, patch }], initial);
+    if (edits.length) apply(edits, initial);
   }
 
   function history(redo = false) {
@@ -445,6 +450,7 @@ export function useDocument(review?: Board, cloud?: CloudSync) {
     commit,
     createConnected,
     finishNodeLabel,
+    finishFirstLabel,
     history,
     save,
     open,

@@ -28,7 +28,7 @@ Paste a Notion page URL to add a resizable card, or choose **Link Notion page** 
 
 Choose [**Export ZIP**](docs/verification/section-markdown/sidebar.png) in the notes sidebar to download the section PNG and a [Markdown file](docs/verification/section-markdown/validation.md) that shows the diagram first, followed by your notes. Extract into a new folder and keep the two files together when moving them into a repository. The ZIP works without hosting or clipboard permissions. If the notes reference an unavailable image, an unbundled file, or a private review link, export stops without changing your notes.
 
-Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** cancels a reconnect. A canvas end can also be repositioned on blank canvas; an end attached to an object needs a target. On [narrow diagrams](docs/verification/connector-narrow.png), the fill palette moves to keep connector labels visible when space permits.
+Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** cancels a reconnect. A canvas end can also be repositioned on blank canvas; an end attached to an object needs a target. Tools for selected shapes, text, images and link cards sit just above the selection and follow pan and zoom. Without room there, they wait in a row just above the bottom tool dock. [Before and after](docs/verification/selection-tools.jpg) To keep these tools and the connector bar in that row all the time, open **Settings → Canvas** and set **Selection tools** to **Above tool dock**. [Both choices](docs/verification/selection-tools-dock.png)
 
 Select a connector to show [one compact bar](docs/verification/connector-inspector.png) above it. If there is no room above, the bar moves to a row over the tool dock. Choose **Straight**, **Bent** or **Yarn** directly. **Color**, **Stroke** and **Arrowheads** show the current look, and each opens a small panel. Every choice applies immediately and is one undo step. Choose **Label** or press **Enter** to edit the label. The text controls replace the bar until you finish. **Alt + F10** moves focus to the bar, the arrow keys move along it, and **Esc** goes back one level. [Narrow window](docs/verification/connector-inspector-narrow.png)
 
@@ -40,7 +40,7 @@ Choose **Pen** (**P**). Click for a corner or drag to pull Bézier handles. The 
 
 In **Select** (**V**), [drag from empty canvas](docs/verification/selection-layers.gif) to select shapes whose bounds you touch and connectors whose paths you cross. Enclose a whole section frame to select it, or drag inside it to select individual contents. **Shift + click** toggles one item; **Shift + drag** adds to the selection. Drag any corner of a single selected item to resize around its opposite corner. Drag a selected item to move the set, or use the arrow keys to nudge it (**Shift** for 10-unit steps). Click empty canvas or press **Esc** to clear; **Esc** during a marquee cancels it without changing the previous selection.
 
-Dragged items [snap to nearby objects](docs/verification/snap-guides-dark.png) and show a guide on each axis that lines up. Hold **Ctrl/⌘** while dragging to move freely. The magnet beside Undo turns **Snap to objects** and **Snap to grid** on or off, as does **Settings**. Both choices stay on this device. Select two or more shapes, groups or sections to align their edges or centers from the toolbar at the top.
+Dragged items [snap to nearby objects](docs/verification/snap-guides-dark.png) and show a guide on each axis that lines up. Hold **Ctrl/⌘** while dragging to move freely. The magnet beside Undo turns **Snap to objects** and **Snap to grid** on or off, as does **Settings → Canvas**. Both choices stay on this device. Select two or more shapes, groups or sections to align their edges or centers from the toolbar above the selection.
 
 Connectors also attach to a [section’s border](docs/verification/section-anchors-dark.png). Draw to or from any point along it, or drag an existing end there. A shape near the border takes priority, and the section’s interior stays open.
 
@@ -49,6 +49,8 @@ With the canvas focused, press **Ctrl/⌘ + A** to select every object and conne
 To paste into another editable drawing, switch boards in the **same browser tab or desktop window** without reloading. Shapes, Pen paths, bundled symbols, sections, groups, and internal connectors keep their layout and formatting. Code panels copy with their source, and sheets and tables with their cells, view and style. Cross-board paste skips section notes, images, link cards, custom drawing instances, and connectors to excluded objects. It removes hyperlink targets and blanks labels containing recognizable links or Vic Jam grants. Copy only visible text you intend to share. The cross-board limit is 256 objects and 1 MiB; nothing but a marker goes onto the system clipboard. In the original open board, local notes and asset-backed objects still copy as before, without linked Notion sources.
 
 Select multiple shapes or Pen paths, then right-click and choose **Group** or press **Ctrl/⌘ + G**. Clicking any member selects the group. Drag a member to move the whole group without changing the stack or disconnecting arrows. **Ungroup** (**Ctrl/⌘ + Shift + G**) restores independent editing. Group, move and ungroup each take one undo step. Save JSON keeps group membership.
+
+A shape label can move on its own. Right-click a box, diamond, ellipse or symbol and choose **Make label movable**. Drag the shape or its words to move both. Double-click the words to select them alone, then drag them. **Re-center label** puts them back and **Fix label** returns them to the shape. To make new labels movable, open **Settings → Canvas** and set **New shape labels** to **Movable**. See [movable shape labels](docs/designs/board-format.md#movable-shape-labels) for the rules and keys. [Example](docs/verification/movable-labels.png) · [Dark](docs/verification/movable-labels-dark.png) · [Selected](docs/verification/movable-labels-selected.png) · [Narrow](docs/verification/movable-labels-narrow.png)
 
 Right-click a finished Pen path or a group of vector shapes and choose **Save as custom drawing…**. Find it by name under **Custom Drawings** in the picker. Right-click its tile (or press **Shift + F10** on it) to rename it. Each placed copy stays linked to the drawing’s name, but the original remains editable and unchanged. Star built-in or custom shapes to keep them in **Faves**. **Recents** updates only after placement. Drawings, favorites and recents stay with this board, including in Save/Open JSON.
 
@@ -102,7 +104,9 @@ Select a shape to format its whole label, or double-click and select just a few 
 
 Mixed selection: [desktop light](docs/verification/labels-mixed.png) · [desktop dark](docs/verification/labels-mixed-dark.png) · [narrow light](docs/verification/labels-mixed-narrow.png) · [narrow dark](docs/verification/labels-mixed-narrow-dark.png)
 
-Edit the name directly or choose **File menu → Settings**. Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name. Under **Preferences**, choose System, Light or Dark. The same choices appear under **Appearance** in the file menu. Appearance changes immediately on this device and stays out of shared files and undo history.
+Edit the name directly or choose **File menu → Settings**. Under **Document**, change the board name and press **Enter** or **Rename**. **Esc** discards the draft name. The arrow keys move between the categories. Under **Appearance**, choose System, Light or Dark. The same choices appear under **Appearance** in the file menu. Appearance changes immediately on this device and stays out of shared files and undo history.
+
+In a code panel, **Tab** indents by 2 spaces. To use 4 or 8, open **Settings → Code editor** and choose an **Indent width**. The width applies to open panels at once and also sets how wide a tab character looks. It never changes existing source. Code already indented with tabs keeps tabs.
 
 Select one or more shapes or text boxes and open **Appearance**. Every choice applies as you make it, so there is no Apply or Cancel. **Fill** and **Stroke** each take a style (none, solid, hatch or dashed and dotted), a preset swatch, a recent color or a custom color, and a stroke weight. **Layer** fades the object and its label. Clicking a swatch or style is one undo step. Dragging a slider or the color plane previews live and writes one undo step on release. **Esc** while dragging, or on text that is not valid, restores the original. Otherwise **Esc** closes the panel and keeps what you applied, and **Ctrl/⌘ Z** works while it is open. With a mixed selection the controls read **Mixed** and change only the property you touch. Open Pen paths have no background; icons and placed custom drawings still support layer opacity.
 
@@ -117,13 +121,11 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 <details>
 <summary>Settings, night canvas, narrow layout and desktop views</summary>
 
-![Document settings and appearance preferences](docs/verification/settings.png)
+![Document, Canvas, Code editor and About panes in light and dark](docs/verification/settings.png)
 
-[Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
+[Settings at phone width](docs/verification/settings-narrow.png)
 
 On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available. **Recent changes** lists up to 25 commit titles from that revision. For container and archive builds, see [Build identity](docs/delivery.md#build-identity).
-
-[Recent changes at phone width](docs/verification/build-changes-narrow.jpg)
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
 

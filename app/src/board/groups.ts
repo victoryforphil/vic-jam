@@ -1,4 +1,5 @@
 import type { BoardNode, Edit } from "./model.ts";
+import { withCompanions } from "./label-companion.ts";
 
 /** Selecting one member selects its whole group. */
 export function withGroups(nodes: BoardNode[], ids: ReadonlySet<string>) {
@@ -19,15 +20,30 @@ export function groupCandidates(nodes: BoardNode[], selection: ReadonlySet<strin
 
 /** Membership only. Order, geometry, sections and connectors do not change. */
 export function groupEdits(nodes: BoardNode[], selection: ReadonlySet<string>): Edit[] {
-  const members = groupCandidates(nodes, selection);
+  // A shape's movable label always goes where the shape goes.
+  const members = groupCandidates(nodes, withCompanions(nodes, selection));
   if (!members.length) return [];
   const groupId = crypto.randomUUID();
   return members.map(node => ({ type: "updateNode", id: node.id, patch: { groupId } }));
 }
 
+/** The shape a grouped node belongs to as a movable label pair: the shape itself, or the shape it labels. */
+const pairKey = (nodes: BoardNode[], node: BoardNode) =>
+  node.labelFor ?? (nodes.some(other => other.labelFor === node.id) ? node.id : undefined);
+
+/**
+ * Ungroup frees every member, except that a shape and its movable label stay a two-member group of their own.
+ * A group that is only such a pair has nothing to ungroup. Fix the label instead.
+ */
 export function ungroupEdits(nodes: BoardNode[], selection: ReadonlySet<string>): Edit[] {
-  return nodes.filter(node => node.groupId && selection.has(node.id))
-    .map(node => ({ type: "updateNode", id: node.id, patch: { groupId: undefined } }));
+  const pairs = new Map<string, string>();
+  return nodes.filter(node => node.groupId && selection.has(node.id)).flatMap((node): Edit[] => {
+    const key = pairKey(nodes, node);
+    if (key === undefined) return [{ type: "updateNode", id: node.id, patch: { groupId: undefined } }];
+    if (nodes.filter(other => other.groupId === node.groupId).length === 2) return [];
+    if (!pairs.has(key)) pairs.set(key, crypto.randomUUID());
+    return [{ type: "updateNode", id: node.id, patch: { groupId: pairs.get(key) } }];
+  });
 }
 
 /** Transient UI state, never stored: one member of a group is selected alone, and the group stays its context. */
