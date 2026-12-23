@@ -19,6 +19,8 @@ export interface NotesEditorProps {
   sessions: Map<string, { state: EditorState; top: number }>;
   /** Set before opening to move focus into the document. Switching sections alone never does. */
   takeFocus: RefObject<boolean>;
+  /** What an empty document asks for. */
+  hint: string;
   onChange: (id: string, source: string) => void;
   onBlur: () => void;
   onExit: () => void;
@@ -60,7 +62,7 @@ export default function NotesEditor(props: NotesEditorProps) {
       EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
       history(),
       drawSelection(),
-      placeholder("Why does this section exist? Add decisions, tradeoffs and links."),
+      placeholder(latest.current.hint),
       naming.current.of(identity()),
       // Pasted line endings follow the document instead of mixing two styles.
       EditorView.clipboardInputFilter.of((text, state) => text.replace(/\r\n?|\n/g, state.lineBreak)),

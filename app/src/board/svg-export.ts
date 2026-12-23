@@ -11,6 +11,8 @@ import { isTableView, tableName } from "./item-view.ts";
 import { imageId, pngSize } from "./image-data.ts";
 import { localImage } from "./images.ts";
 import type { Board, BoardEdge, BoardNode, LabelRun } from "./model.ts";
+import { noteName, plainLine } from "./board-note.ts";
+import { hideUrls } from "./links.ts";
 import { labelRuns } from "./runs.ts";
 import { sectionBounds, sectionDepths, sectionHasEndpoint, subtree } from "./sections.ts";
 import { detailInk, readableInk } from "./theme.ts";
@@ -37,7 +39,7 @@ const fonts = {
 
 // Only labels become XML text. Never copy markup, links, styles or DOM attributes.
 export function svgLabel(text: string) {
-  return text.replace(/(?:[a-z][\w+.-]*:\/\/|www\.)[^\s<>]+/gi, "[link]")
+  return hideUrls(text)
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu, "�");
 }
 
@@ -261,6 +263,33 @@ function codePicture(node: BoardNode) {
     (note ? text(`… ${note}`, y + height - 8, `${caption} font-size="11" font-style="italic"`) : "") + "</g>";
 }
 
+// A floating note in the view it shows. A document draws the lines that fit and counts the rest.
+function notePicture(node: BoardNode) {
+  const { x, y, width, height } = node, title = svgLabel(noteName(node));
+  const card = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="8" fill="#ffffff" stroke="${wire}" stroke-width="1.25"/>`;
+  const glyph = (left: number, top: number) =>
+    `<path d="M${left} ${top}h16v11l-5 5h-11zM${left + 16} ${top + 11}h-5v5M${left + 3.5} ${top + 5}h9M${left + 3.5} ${top + 9}h5" fill="none" stroke="#5f6670" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (node.view === "icon") return `<title>${escapeText(title)}</title>${card}${glyph(x + 12, y + 12)}`;
+  const text = (value: string, left: number, top: number, extra: string) =>
+    `<text xml:space="preserve" x="${left}" y="${top}" font-family="${fonts.Simple}" fill="#222833" ${extra}>${escapeText(value)}</text>`;
+  const cut = (value: string, room: number) => {
+    const [first, ...rest] = wrapText(value, room, true);
+    return rest.length ? `${first}…` : first;
+  };
+  if (node.view === "title") return card + glyph(x + 12, y + 12) + text(cut(title, width - 60), x + 38, y + 24.5, 'font-size="13" font-weight="600"');
+  const lines = (node.notes ?? "").slice(0, 64 * 1024).split(/\r\n?|\n/).flatMap(line => {
+    const shown = svgLabel(plainLine(line)), heavy = /^\s*#{1,6}\s/.test(line);
+    return shown ? wrapText(shown, width - 40, heavy).map(value => ({ value, heavy })) : [];
+  });
+  const room = Math.max(1, Math.floor((height - 20) / 20)), over = lines.length > room;
+  const shown = lines.slice(0, over ? Math.max(1, room - 1) : room), hidden = lines.length - shown.length;
+  const clip = `note-${stableId(node.id)}`;
+  return `${card}<clipPath id="${clip}"><rect x="${x + 1}" y="${y + 1}" width="${width - 2}" height="${height - 2}" rx="7"/></clipPath><g clip-path="url(#${clip})">` +
+    (lines.length ? "" : text("Empty note", x + 16, y + 26, 'font-size="13" font-style="italic"')) +
+    shown.map(({ value, heavy }, i) => text(value, x + 16, y + 26 + i * 20, `font-size="13"${heavy ? ' font-weight="600"' : ""}`)).join("") +
+    (hidden ? text(`… ${hidden} more ${hidden === 1 ? "line" : "lines"}`, x + 16, y + height - 9, 'font-size="11" font-style="italic"') : "") + "</g>";
+}
+
 // The Table view as a picture. It draws the same layout the board shows, so every cell is there in full.
 function tableViewPicture(node: BoardNode) {
   const { x, y, width, height, header, tableStyle } = node, cells = node.cells!;
@@ -431,6 +460,8 @@ export async function exportSvg(board: Board, sectionId?: string, options: Expor
       content = codePicture(node);
     } else if (node.type === "table") {
       content = tablePicture(node);
+    } else if (node.type === "note") {
+      content = notePicture(node);
     } else if (node.type === "drawing") {
       const drawing = drawings.get(node.drawingId!);
       if (!drawing) throw new Error("Missing custom drawing for SVG export.");

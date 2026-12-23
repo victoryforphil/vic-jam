@@ -3,6 +3,7 @@ import { checkCells, cellBytes, maxBoardTableBytes, tableAligns, tableLooks, typ
 import { fitTable } from "./table-layout.ts";
 import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
+import { fitNote, noteViews, type NoteView } from "./board-note.ts";
 import { subtree } from "./sections.ts";
 import { previewText, storedImage, website, type LinkPreview } from "./links.ts";
 import { drawingKey, drawingSvg, drawingTypes, maxDrawingName, maxDrawingParts, maxDrawingPoints, type CustomDrawing, type DrawingPart } from "./custom-drawings.ts";
@@ -12,7 +13,7 @@ import { readBlocks, type TextBlock } from "./text-blocks.ts";
 import { backgrounds, canStyle, frames, hexColor, maxFrameWidth, type ShapeAppearance } from "./shape-appearance.ts";
 import { lineMarkers, lineStyles, maxLineWidth, minLineWidth, normalizeLine, type LineMarker, type LineStyleName } from "./line-style.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text", "table", "note"] as const;
 export const maxTextLength = 16_384;
 const recentLimit = 20;
 const drawingLimit = 128;
@@ -68,8 +69,9 @@ export interface BoardNode extends Label {
   cells?: Cells;
   /** The first row of a table is a header. */
   header?: true;
-  /** A table drawn as a compact document table. Absent means the Sheet. Cells and header are the same either way. */
-  view?: "table";
+  /** A table drawn as a compact document table. Absent means the Sheet. Cells and header are the same either way.
+   * A floating note always names one of its three views. The Markdown is the same in each. */
+  view?: "table" | NoteView;
   /** Presentation of the Table view. Kept while the Sheet is showing. */
   tableStyle?: TableStyle;
   /** The Sheet's size, kept while the Table view shows so switching back restores it. */
@@ -78,8 +80,12 @@ export interface BoardNode extends Label {
   clean?: true;
   /** A code panel or Sheet folded to its title bar. The value is the height that Expand restores. */
   collapsed?: number;
-  /** Exact Markdown source. Only sections carry notes today. */
+  /** Exact Markdown source of a section's notes or of a floating note. */
   notes?: string;
+  /** The size of a floating note's document, kept while its icon or title shows. */
+  document?: { width: number; height: number };
+  /** Notes only. The note moves with this node. It never changes the note's group or section. */
+  pinnedTo?: string;
   /** Standalone text only: headings, lists and quotes for lines of `label`. A line without an entry is a paragraph. */
   blocks?: TextBlock[];
   /** Pen geometry in fractions of the box. */
@@ -327,7 +333,7 @@ function readTableStyle(value: unknown, cells: Cells, path: string): TableStyle 
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "labelFor", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "view", "tableStyle", "sheet", "clean", "collapsed", "appearance", "blocks", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "labelFor", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "view", "tableStyle", "sheet", "clean", "collapsed", "appearance", "blocks", "document", "pinnedTo", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -385,7 +391,23 @@ function readNode(value: unknown, index: number): BoardNode {
       node.sheet = { width: coordinate(sheet.width, path + ".sheet.width"), height: coordinate(sheet.height, path + ".sheet.height") };
       if (node.sheet.width <= 0 || node.sheet.height <= 0) throw new Error(`${path}.sheet needs positive width and height`);
     }
-  } else if (["cells", "header", "view", "tableStyle", "sheet"].some(key => raw[key] !== undefined)) throw new Error(`${path} is not a table`);
+  } else if (["cells", "header", "tableStyle", "sheet"].some(key => raw[key] !== undefined)) throw new Error(`${path} is not a table`);
+  if (node.type === "note") {
+    // The first line of the Markdown is the title, and the colors come from the theme.
+    if (node.label || ["fill", "marks", "typeface", "fontSize", "runs"].some(key => raw[key] !== undefined)) {
+      throw new Error(`${path} notes take their title from the first line. Leave the label empty and unstyled.`);
+    }
+    node.view = raw.view === undefined ? "title" : choice(raw.view, path + ".view", noteViews);
+    if (raw.document !== undefined) {
+      if (node.view === "document") throw new Error(`${path}.document only belongs to a note that shows its icon or title`);
+      const size = record(raw.document, path + ".document", ["width", "height"]);
+      node.document = { width: coordinate(size.width, path + ".document.width"), height: coordinate(size.height, path + ".document.height") };
+      if (node.document.width <= 0 || node.document.height <= 0) throw new Error(`${path}.document needs positive width and height`);
+    }
+    if (raw.pinnedTo !== undefined) node.pinnedTo = identifier(raw.pinnedTo, path + ".pinnedTo");
+    Object.assign(node, fitNote(node.view, node));
+  } else if (raw.document !== undefined || raw.pinnedTo !== undefined) throw new Error(`${path} is not a floating note`);
+  else if (raw.view !== undefined && node.type !== "table") throw new Error(`${path} is not a table`);
   if (raw.clean !== undefined) {
     if (node.type !== "code" && node.type !== "table") throw new Error(`${path}.clean only applies to code panels and tables`);
     if (typeof raw.clean !== "boolean") throw new Error(`${path}.clean must be true or false`);
@@ -430,7 +452,7 @@ function readNode(value: unknown, index: number): BoardNode {
   const appearance = readAppearance(raw.appearance, node, `${path}.appearance`);
   if (appearance) node.appearance = appearance;
   if (raw.notes !== undefined) {
-    if (node.type !== "section") throw new Error(`${path} cannot carry notes. Only sections do.`);
+    if (node.type !== "section" && node.type !== "note") throw new Error(`${path} cannot carry notes. Only sections and floating notes do.`);
     // Never trim or normalize. Line endings and trailing spaces belong to the author.
     const notes = text(raw.notes, path + ".notes");
     if (notes) node.notes = notes;
@@ -587,6 +609,17 @@ function checkLabels(nodes: Map<string, BoardNode>) {
   }
 }
 
+// Nothing is inside a note and no note carries another, so pins cannot form a cycle.
+function checkPins(nodes: Map<string, BoardNode>) {
+  for (const node of nodes.values()) {
+    if (!node.pinnedTo) continue;
+    const host = nodes.get(node.pinnedTo);
+    if (!host) throw new Error(`Note ${node.id} is pinned to missing item ${node.pinnedTo}`);
+    if (host.type === "note") throw new Error(`Note ${node.id} cannot be pinned to another note`);
+    if (host.labelFor) throw new Error(`Note ${node.id} cannot be pinned to label ${host.id}. Pin it to its shape.`);
+  }
+}
+
 function drawingNumber(value: unknown, at: string) {
   const number = coordinate(value, at);
   if (Math.abs(number) > 1e7) throw new Error(`${at} is outside the supported drawing size`);
@@ -698,6 +731,7 @@ export function validateBoard(value: unknown): Board {
   const byId = new Map(nodes.map(node => [node.id, node]));
   checkParents(byId);
   checkLabels(byId);
+  checkPins(byId);
   for (const edge of edges) {
     for (const endpoint of [edge.from, edge.to]) {
       if (typeof endpoint === "string" && !byId.has(endpoint)) throw new Error(`Edge ${edge.id} has missing endpoint ${endpoint}`);
@@ -778,6 +812,8 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
           return host && !ids.has(host.id) ? [host] : [];
         });
         for (const id of ids) nodes.delete(id);
+        // A pinned note outlives its host. It stays where it is, with its text, group and section.
+        for (const node of nodes.values()) if (node.pinnedTo && ids.has(node.pinnedTo)) nodes.set(node.id, { ...node, pinnedTo: undefined });
         for (const host of lone) {
           if (host.groupId && ![...nodes.values()].some(node => node.id !== host.id && node.groupId === host.groupId)) {
             nodes.set(host.id, { ...host, groupId: undefined });
@@ -816,11 +852,11 @@ export function applyBatch(board: Board, batch: EditBatch): Board {
   });
 }
 
-// Section notes and code text are independent of canvas undo, which has no record of typing.
-// A section or code panel that still exists keeps its own document.
+// Notes and code text are independent of canvas undo, which has no record of typing.
+// A section, floating note or code panel that still exists keeps its own document.
 export function keepDocuments(restored: Board, current: Board): Board {
   const documents = new Map(current.nodes.flatMap(({ id, type, notes, notion, source }): [string, Partial<BoardNode>][] =>
-    type === "section" ? [[id, { notes, notion }]] : type === "code" ? [[id, { source }]] : []));
+    type === "section" ? [[id, { notes, notion }]] : type === "note" ? [[id, { notes }]] : type === "code" ? [[id, { source }]] : []));
   return {
     ...restored,
     nodes: restored.nodes.map(node => documents.has(node.id) ? { ...node, ...documents.get(node.id) } : node),

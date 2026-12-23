@@ -143,10 +143,19 @@ export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "w
   return node.type === "section" ? keepLabels(board, edits) : edits;
 }
 
-export function movingNodes(board: Board, selection: ReadonlySet<string>) {
+/** The chosen items with their movable labels and everything inside them. */
+export function carriedNodes(board: Board, selection: ReadonlySet<string>) {
   // A shape's movable label travels with it, even when the shape is the only member selected.
   const chosen = board.nodes.filter(node => selection.has(node.id) || (node.labelFor && selection.has(node.labelFor)));
   return withDescendants(board.nodes, chosen.map(node => node.id));
+}
+
+/** Everything that travels when the selection moves, with the notes pinned to any of it. */
+export function movingNodes(board: Board, selection: ReadonlySet<string>) {
+  const ids = carriedNodes(board, selection);
+  // A note holds nothing and carries no note, so one pass finds them all.
+  for (const node of board.nodes) if (node.pinnedTo && ids.has(node.pinnedTo)) ids.add(node.id);
+  return ids;
 }
 
 // Only moving roots change ownership. Exclude the whole moving set from drop targets.

@@ -65,6 +65,16 @@ export function scaleMembers(nodes: BoardNode[], ids: ReadonlySet<string>, box: 
     const after = host && placed.get(host.id);
     if (node.labelFor && after && ids.has(node.id)) placed.set(node.id, relayout(node, host, after, height));
   }
+  // A pinned note that is not being scaled keeps its size and follows the middle of its host.
+  for (const node of nodes) {
+    const host = node.pinnedTo && !ids.has(node.id) ? nodes.find(item => item.id === node.pinnedTo) : undefined;
+    const after = host && placed.get(host.id);
+    if (!host || !after) continue;
+    placed.set(node.id, {
+      x: node.x + after.x + after.width / 2 - host.x - host.width / 2, y: node.y + after.y + after.height / 2 - host.y - host.height / 2,
+      width: node.width, height: node.height,
+    });
+  }
   return placed;
 }
 

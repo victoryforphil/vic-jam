@@ -1,5 +1,6 @@
 import { bounds, type Point } from "./geometry.ts";
 import { linkCardHeight } from "./links.ts";
+import { fitNote, type NoteView } from "./board-note.ts";
 import type { BoardNode } from "./model.ts";
 import { isIcon, shapeAsset } from "./shapes.ts";
 import { tableSize } from "./table.ts";
@@ -33,6 +34,7 @@ function resizeSize(node: BoardNode, dx: number, dy: number) {
     const { width, height } = fitTable({ ...node, cells: node.cells!, width: node.width + dx });
     return { width, height };
   }
+  if (node.type === "note") return fitNote(node.view as NoteView, { width: node.width + dx, height: node.height + dy });
   if (node.collapsed !== undefined) return { width: Math.max(node.type === "code" ? 240 : tableSize.minWidth, node.width + dx), height: node.height };
   const minWidth = node.type === "path" ? 1 : node.type === "link" ? 160 : node.type === "code" ? 240 : node.type === "table" ? tableSize.minWidth : 64;
   const minHeight = node.type === "path" ? 1 : node.type === "link" ? node.notion ? 112 : linkCardHeight(node.preview)

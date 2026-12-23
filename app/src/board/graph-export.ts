@@ -1,5 +1,7 @@
 import { validateBoard, type Board, type BoardNode, type BoardEdge, type Label } from "./model.ts";
 import { threadColor } from "./yarn.ts";
+import { noteTitle } from "./board-note.ts";
+import { hideUrls } from "./links.ts";
 import { shapeAsset } from "./shapes.ts";
 import type { TextBlock } from "./text-blocks.ts";
 import { sectionBounds, sectionHasEndpoint, subtree } from "./sections.ts";
@@ -9,7 +11,7 @@ export interface GraphV1 {
   boardId: string;
   revision: number;
   section: { id: string; bounds: Pick<BoardNode, "x" | "y" | "width" | "height"> } | null;
-  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "labelFor" | "drawingId" | "source" | "language" | "cells" | "view" | "tableStyle" | "clean"> &
+  nodes: (Pick<BoardNode, "id" | "type" | "x" | "y" | "width" | "height" | "assetId" | "symbol" | "path" | "groupId" | "labelFor" | "drawingId" | "source" | "language" | "cells" | "view" | "tableStyle" | "clean" | "pinnedTo"> &
     Pick<Label, "label" | "runs"> & { blocks?: TextBlock[]; header?: boolean; collapsed?: true; parentId: string | null; symbolName?: string | null; drawingName?: string })[];
   edges: Pick<BoardEdge, "id" | "from" | "to" | "fromSide" | "toSide" | "route" | "label" | "runs" | "color" | "fromPin" | "toPin" |
     "lineWidth" | "lineStyle" | "startMarker" | "endMarker" | "bend" | "bendAt" | "fromAt" | "toAt">[];
@@ -45,17 +47,20 @@ export function readGraph(snapshot: Board, sectionId?: string): GraphV1 {
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing.name]));
   const nodes = board.nodes.filter(node => !members || members.has(node.id)).map(node => {
     const { id, type, parentId, x, y, width, height, assetId, symbol, path, groupId, labelFor, drawingId, source, language, cells, header,
-      view, tableStyle, clean, collapsed } = node;
+      view, tableStyle, clean, collapsed, pinnedTo } = node;
     if (parentId && members && !members.has(parentId)) external.add(parentId);
+    if (pinnedTo && members && !members.has(pinnedTo)) external.add(pinnedTo);
     if (assetId) assets.add(assetId);
     return {
       id, type, parentId: parentId ?? null, x, y, width, height,
-      ...graphLabel(node, type), ...(node.blocks && { blocks: node.blocks }), ...(assetId && { assetId }), ...(path && { path }), ...(groupId && { groupId }), ...(labelFor && { labelFor }),
+      ...(type === "note" ? { label: hideUrls(noteTitle(node.notes)) } : graphLabel(node, type)), ...(node.blocks && { blocks: node.blocks }), ...(assetId && { assetId }), ...(path && { path }), ...(groupId && { groupId }), ...(labelFor && { labelFor }),
       // The name explains the ID without this library. Null means the ID is not in it.
       ...(symbol && { symbol, symbolName: shapeAsset(node)?.name ?? null }),
       ...(drawingId && { drawingId, drawingName: drawings.get(drawingId)! }),
       ...(type === "code" && { source, language }),
       ...(type === "table" && { cells, header: header === true, ...(view && { view }), ...(tableStyle && { tableStyle }) }),
+      // The label above is the first line. As with section notes, the rest of the text stays on the board.
+      ...(type === "note" && { view, ...(pinnedTo && { pinnedTo }) }),
       // How a panel presents itself. The content above is complete either way.
       ...(clean && { clean }), ...(collapsed !== undefined && { collapsed: true as const }),
     };

@@ -115,7 +115,7 @@
       "required": ["id", "type", "parentId", "x", "y", "width", "height", "label"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
-        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] },
+        "type": { "enum": ["section", "box", "diamond", "ellipse", "image", "link", "symbol", "path", "drawing", "code", "text", "table", "note"] },
         "parentId": { "anyOf": [{ "type": "null" }, { "$ref": "#/definitions/id" }] },
         "x": { "type": "number" }, "y": { "type": "number" },
         "width": { "$ref": "#/definitions/size" }, "height": { "$ref": "#/definitions/size" },
@@ -133,7 +133,8 @@
         "language": { "enum": ["plain", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "python", "rust", "sql", "yaml", "shell", "protobuf", "toml"] },
         "cells": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "maxLength": 4096 } } },
         "header": { "type": "boolean" },
-        "view": { "description": "A table drawn as a fitted document table. Absent means the Sheet.", "const": "table" },
+        "view": { "description": "A table drawn as a fitted document table, where absent means the Sheet. Or how a floating note shows itself.", "enum": ["table", "icon", "title", "document"] },
+        "pinnedTo": { "description": "The item a floating note moves with.", "$ref": "#/definitions/id" },
         "tableStyle": {
           "type": "object", "additionalProperties": false, "minProperties": 1,
           "properties": {
@@ -163,8 +164,15 @@
         "else": { "properties": { "source": false, "language": false } }
       }, {
         "if": { "properties": { "type": { "const": "table" } } },
-        "then": { "required": ["cells", "header"] },
-        "else": { "properties": { "cells": false, "header": false, "view": false, "tableStyle": false } }
+        "then": { "required": ["cells", "header"], "properties": { "view": { "const": "table" } } },
+        "else": { "properties": { "cells": false, "header": false, "tableStyle": false } }
+      }, {
+        "if": { "properties": { "type": { "const": "note" } } },
+        "then": { "required": ["view"], "properties": { "view": { "enum": ["icon", "title", "document"] }, "runs": false } },
+        "else": { "properties": { "pinnedTo": false } }
+      }, {
+        "if": { "properties": { "type": { "enum": ["table", "note"] } } },
+        "else": { "properties": { "view": false } }
       }],
       "if": { "properties": { "type": { "const": "image" } } },
       "then": { "required": ["assetId"] },

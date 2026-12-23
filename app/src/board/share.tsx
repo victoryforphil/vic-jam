@@ -1,4 +1,4 @@
-import { Copy, Eye, Frame, Link2Off, RefreshCw, X } from "lucide-react";
+import { Copy, Eye, Frame, Link2Off, NotebookText, RefreshCw, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { boardService } from "./cloud";
@@ -8,6 +8,7 @@ import { AppMark } from "../components/app-mark";
 import { Button } from "../components/instrument/button";
 import { AppearanceButton, type AppearanceSettings } from "./appearance";
 import { sectionLink, sharing, type Published, type ImageUpload } from "./sharing";
+import { noteName } from "./board-note";
 import type { Board, BoardNode } from "./model";
 import "./share.css";
 
@@ -25,15 +26,18 @@ export function ReviewBar({ board, appearance }: { board: Board; appearance: App
   );
 }
 
+const targetKind = (node: BoardNode) => node.type === "note" ? "note" : "section";
+const targetName = (node: BoardNode) => node.type === "note" ? noteName(node) : node.label || "Section";
+
 // The grant opened the whole board. This only says where the link points.
 export function LinkTarget({ target, revision, fitTarget, fitBoard }: {
   target?: BoardNode; revision: number; fitTarget: () => void; fitBoard: () => void;
 }) {
   const [dismissed, setDismissed] = useState(false);
   if (target) return (
-    <div className="surface link-target" role="group" aria-label="Linked section">
-      <Button variant="ghost" title="Return to the linked section" onClick={fitTarget}>
-        <Frame /> <span>{target.label || "Section"}</span>
+    <div className="surface link-target" role="group" aria-label={`Linked ${targetKind(target)}`}>
+      <Button variant="ghost" title={`Return to the linked ${targetKind(target)}`} onClick={fitTarget}>
+        {target.type === "note" ? <NotebookText /> : <Frame />} <span>{targetName(target)}</span>
       </Button>
       <Button variant="ghost" onClick={fitBoard}>Whole board</Button>
     </div>
@@ -41,7 +45,7 @@ export function LinkTarget({ target, revision, fitTarget, fitBoard }: {
   if (dismissed) return null;
   return (
     <div className="surface link-target">
-      <p role="status">The linked section isn’t in revision {revision}. Showing the whole board.</p>
+      <p role="status">The linked item isn’t in revision {revision}. Showing the whole board.</p>
       <Button variant="ghost" aria-label="Dismiss" onClick={() => setDismissed(true)}><X /></Button>
     </div>
   );
@@ -217,7 +221,7 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
     const checked = run(() => access().active());
     if (copyIntent.current && section) {
       const { id } = section;
-      void copy(checked.then(next => next?.sections.includes(id) ? sectionLink(next.url, id) : undefined), "section");
+      void copy(checked.then(next => next?.targets.includes(id) ? sectionLink(next.url, id) : undefined), targetKind(section));
     }
     copyIntent.current = false;
     return () => {
@@ -226,24 +230,24 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
     };
   }, [board.id, origin]);
 
-  async function copy(url: string | Promise<string | undefined>, kind: "board" | "section") {
+  async function copy(url: string | Promise<string | undefined>, kind: "board" | "section" | "note") {
     setMessage("");
     setFallback("");
     const result = await copier.copy(url);
     if (!result) return;
     setMessage(!result.ok ? "Copy the review link from this field."
-      : kind === "section" ? "Section review link copied." : "Review link copied.");
+      : kind === "section" ? "Section review link copied." : kind === "note" ? "Note review link copied." : "Review link copied.");
     setFallback(result.ok ? "" : result.url);
   }
 
   const blank = !board.nodes.length && !board.revision;
   const changed = published && published.revision !== board.revision;
-  const linkable = published && section && published.sections.includes(section.id);
+  const linkable = published && section && published.targets.includes(section.id);
   return (
     <>
       <p>
         Anyone with site access and the link can view revision {published?.revision ?? board.revision}. They can’t edit.
-        {board.nodes.some(node => node.notes) && " Includes section notes."}
+        {board.nodes.some(node => node.notes) && (board.nodes.some(node => node.type === "note") ? " Includes notes." : " Includes section notes.")}
       </p>
       {(origin === mainOrigin || location.origin === mainOrigin) && <p>Site access is owner-only.</p>}
       {published && !published.url.startsWith("https:") && <p>Local link · works on this computer only.</p>}
@@ -260,16 +264,16 @@ function ShareControls({ board, section, copyIntent, origin, progress }: {
           onClick={() => copy(published.url, "board")}>Copy review link</Button>}
       </div>
       {section && <div className="share-target">
-        <h4 className="share-row"><Frame size={16} aria-hidden="true" /><span>{section.label || "Section"}</span></h4>
-        <p>Section links open here, but reviewers can still see the whole board.</p>
+        <h4 className="share-row">{section.type === "note" ? <NotebookText size={16} aria-hidden="true" /> : <Frame size={16} aria-hidden="true" />}<span>{targetName(section)}</span></h4>
+        <p>{section.type === "note" ? "Note" : "Section"} links open here, but reviewers can still see the whole board.</p>
         {linkable ? <Button variant="secondary" disabled={busy} icon={<Copy />}
-          onClick={() => copy(sectionLink(published.url, section.id), "section")}>Copy section review link</Button>
-          : published && <p>Publish revision {board.revision} to link to this section.</p>}
+          onClick={() => copy(sectionLink(published.url, section.id), targetKind(section))}>Copy {targetKind(section)} review link</Button>
+          : published && <p>Publish revision {board.revision} to link to this {targetKind(section)}.</p>}
       </div>}
       {published && <Button variant="ghost" disabled={busy} icon={<Link2Off />} onClick={() => void run(async () => {
         await access().revoke();
         return null;
-      }, "Link revoked, including section links. Already-open copies may stay visible.")}>Revoke review link</Button>}
+      }, "Link revoked, including section and note links. Already-open copies may stay visible.")}>Revoke review link</Button>}
       {(message || busy) && <p role="status">{busy ? upload?.state === "uploading" ? "Uploading image…" : "Checking sharing…" : message}</p>}
       {fallback && <input aria-label="Review link URL" readOnly onFocus={event => event.currentTarget.select()} value={fallback} />}
       {error && <p role="alert">{error}</p>}

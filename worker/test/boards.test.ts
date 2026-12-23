@@ -236,7 +236,7 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
       { type: "create", node: { ...frame(target, 50, 300, "Processing"), y: 50, height: 200 } });
     const panel = sharing(board.id, client, storage);
     const published = await panel.publish(board, null);
-    assert.deepEqual(published.sections, ["Processing", "Archive", target]);
+    assert.deepEqual(published.targets, ["Processing", "Archive", target]);
     const before = JSON.stringify([...store]);
     const url = new URL(sectionLink(published.url, target));
     assert.equal(url.search, "");
@@ -257,9 +257,9 @@ test("local Worker and SQLite Durable Objects", { timeout: 60_000 }, async t => 
 
     // A draft-only section is not linkable until its revision is published.
     board = edit(board, { type: "delete", id: target }, { type: "create", node: frame("Draft", 1400, 300) });
-    assert.ok(!(await panel.active())!.sections.includes("Draft"));
+    assert.ok(!(await panel.active())!.targets.includes("Draft"));
     const updated = await panel.publish(board, moved);
-    assert.deepEqual(updated.sections, ["Processing", "Archive", "Draft"]);
+    assert.deepEqual(updated.targets, ["Processing", "Archive", "Draft"]);
     assert.ok(!(await client.view(grant.id, grant.token)).nodes.some(item => item.id === target));
 
     // Denial precedes any target lookup and reads the same for live, deleted and invented sections.
