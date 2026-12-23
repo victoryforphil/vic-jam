@@ -1,3 +1,5 @@
+/* The kit clips letters that hang below the line, such as the g in Agents. */
+.board-settings :is(.agents, .settings-tabs) .iu-button-label { line-height:1.4 }
 .agents { padding-top:12px; font-size:14px; line-height:1.5 }
 .agents p { margin:0; color:var(--iu-text-2); font-size:13px }
 .agents [role=alert] { color:var(--iu-state-warning) }
