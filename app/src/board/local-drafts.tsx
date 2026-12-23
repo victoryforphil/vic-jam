@@ -12,7 +12,11 @@ import "./local-drafts.css";
 
 export type RecentBoard = (Draft & { kind: "local" }) |
   { kind: "cloud"; id: string; title: string; removed?: boolean };
-export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string; revision?: number; deleted?: boolean };
+export type BoardChoice = RecentBoard | { kind: "recovery"; id: string; key: string; title: string; revision?: number; deleted?: boolean;
+    /** False while the drawing exists only in this draft. */
+    created?: boolean;
+    /** A tab has it open, maybe this one. */
+    open?: boolean };
 export type DraftControls = { show: (remove?: RecentBoard) => void };
 
 export function boardChoiceKey(choice: BoardChoice) {

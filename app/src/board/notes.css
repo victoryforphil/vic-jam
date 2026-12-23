@@ -200,6 +200,16 @@
   .jam[data-notes] :is(.colors, .formatting) { display:none }
   .jam .notes .notes-tools { padding:4px 8px }
 }
+/* Short windows and high zoom. The text keeps a few lines, and the panel scrolls before anything overlaps. */
+@media (max-height:520px) {
+  .jam .notes { overflow-y:auto }
+  .notes-live { min-height:160px }
+  .notes > .notes-doc { min-height:88px }
+  .notes .notes-blocks-scroll { padding-block:8px 16px }
+}
+@media (max-width:860px) and (max-height:520px) {
+  .jam .notes { top:0; border-radius:0 }
+}
 @media (max-width:420px) {
   .jam .notes .notes-tools .iu-button[data-icon-only] { width:26px; min-width:26px }
   .jam .notes-tools .iu-toolbar-start { gap:1px }

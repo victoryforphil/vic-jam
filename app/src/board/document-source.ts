@@ -4,7 +4,7 @@ import { localImage } from "./images.ts";
 import type { Board } from "./model.ts";
 
 /** A drawing listed in Documents. Recovery copies are found by their journal key. */
-export type DocumentRef = { kind: "cloud"; id: string } | { kind: "local"; id: string } | { kind: "recovery"; id: string; key: string };
+export type DocumentRef = { kind: "cloud"; id: string } | { kind: "local"; id: string } | { kind: "recovery"; id: string; key: string; revision?: number };
 
 // Reads a listed drawing for a preview or a JSON copy, without opening it, adding it to Recents or taking over the
 // baseline this tab saves against. Cloud drawings come only from the signed-in, no-store board routes.

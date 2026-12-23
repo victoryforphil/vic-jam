@@ -2,7 +2,7 @@ import { BoardServiceError, type boardService } from "./cloud.ts";
 import type { CommentRequest } from "./comments.ts";
 import { imageIds, type Board } from "./model.ts";
 import type { Beat } from "./presence.ts";
-import type { Journal } from "./web-board-store.ts";
+import { JournalTaken, type Journal } from "./web-board-store.ts";
 
 type EditService = ReturnType<typeof boardService>["edit"];
 // Sync can never delete a drawing, so it is not given the means to. Without presence or comments it still saves as usual.
@@ -59,8 +59,10 @@ export function cloudSync(options: {
     try {
       persist(held ? { ...pending, baseRevision, board: held } : pending);
       return true;
-    } catch {
-      show("Sync error", "Couldn’t store recovery data in this profile. Save JSON before leaving.", true);
+    } catch (error) {
+      show("Sync error", error instanceof JournalTaken
+        ? "Another tab changed this tab’s recovery draft, so new edits here aren’t being stored. Save JSON before leaving."
+        : "Couldn’t store recovery data in this profile. Save JSON before leaving.", true);
       return false;
     }
   }
@@ -225,7 +227,7 @@ export function cloudSync(options: {
     // An edit made over a waiting version is based on the old one. The save finds that out and keeps both.
     incoming = held = undefined;
     state = { ...state, board, waiting: undefined };
-    pending = { ...pending, baseRevision, board };
+    pending = { ...pending, baseRevision, board, setAside: undefined };
     const stored = store();
     if (deleted) return showDeleted(stored);
     if (!stored) return;
@@ -256,12 +258,20 @@ export function cloudSync(options: {
     /** Journals an unfinished edit without showing or sending it. Undefined goes back to the board as it stands. */
     keep(board?: Board) {
       held = board;
+      // New typing in a draft that was set aside makes it current again, as a finished edit does.
+      if (board && pending?.setAside) pending = { ...pending, setAside: undefined };
       const stored = store();
       if (deleted) showDeleted(stored);
     },
     /** This profile just deleted the board, so there is no need to wait for the next save to find out. */
     markDeleted: gone,
     discard() { stop(); persist(undefined); },
+    /** The user chose the cloud version. The edits stay in their recovery draft, but don't open by themselves again. */
+    setAside() {
+      if (!pending) return;
+      pending = { ...pending, setAside: true };
+      store();
+    },
     snapshot: () => state,
     settle,
     /** While `check` is true, a newer save waits instead of replacing the board. */
