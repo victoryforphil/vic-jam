@@ -123,7 +123,7 @@ import { BoardSettings, SnapSwitches, type SettingsControls } from "./settings";
 import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useSelectionTools } from "./use-fill-position";
 import { setToolPlacement, useToolPlacement } from "./tool-placement";
-import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
+import { labelRoom, resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
 import { draftText, textEdits } from "./text-box";
 import { appearanceTargets, canHostLabel, companionOf, draftLabel, fixBlocker, fixEdits, followEdits, hostOf, isPairHost,
   labelAppearanceEdits, labelInk, labelIsOff, labelPair, labelTextEdits, movableEdits, recenterEdits, relayout, resizeWithLabelEdits,
@@ -320,8 +320,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
   const [textDraft, setTextDraft] = useState<BoardNode>();
-  // The height of the text being typed. It only shapes what is on screen. The board changes when the edit finishes.
-  const [typed, setTyped] = useState<{ id: string; height: number }>();
+  // The box of the text being typed. It only shapes what is on screen. The board changes when the edit finishes.
+  const [typed, setTyped] = useState<{ id: string; height: number } & Partial<Rect>>();
   // Where a double click opened a code panel, to put the caret there.
   const codeEntry = useRef<Point>(undefined);
   const [drag, setDrag] = useState<Drag>();
@@ -391,7 +391,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const drilled = activeDrill(board.nodes, selection, drill);
   // A group's members scale together, so the preview and the commit share one placement.
   const scaling = drag?.kind === "scale" && moved
-    ? scaleMembers(board.nodes, drag.ids, drag.box, by, drag.corner, textHeight) : undefined;
+    ? scaleMembers(board.nodes, drag.ids, drag.box, by, drag.corner, textHeight, labelRoom) : undefined;
   const depths = useMemo(() => sectionDepths(board.nodes), [board.nodes]);
   const committedNode = board.nodes.find(node => node.id === selected);
   const pathPaint = committedNode?.path?.closed ? painting : "stroke";
@@ -410,7 +410,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const grown = (n: BoardNode) => {
     if (typed?.id !== n.id || editing !== n.id) return n;
     const host = n.labelFor ? board.nodes.find(node => node.id === n.labelFor) : undefined;
-    return { ...n, height: typed.height, ...(host && { y: grownY(host, n, typed.height) }) };
+    return { ...n, ...typed, ...(host && { y: grownY(host, n, typed.height) }) };
   };
   const nodes = board.nodes.map((n) => {
     if (drag?.kind === "move" && moved && drag.ids.has(n.id)) return { ...n, x: n.x + by.x, y: n.y + by.y };
@@ -438,6 +438,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // Another session's save waits for these. A code panel or table being edited is busy only while its text has the caret.
   const edited = byId.get(editing)?.type;
   const labeling = !!editing && edited !== "code" && edited !== "table";
+  // Text in an open edit reaches the board when the edit finishes, so nothing is fully saved before that.
+  const status = labeling && doc.status.startsWith("Saved") ? "Editing…" : doc.status;
+  // However an edit ends, its unfinished text no longer belongs in storage.
+  useEffect(() => { doc.holdLabel(); }, [editing]);
   const gesturing = () => captured.current !== undefined || doc.holdsText() || labeling ||
     !!(drag || picker || textDraft || context || fillPreview || appearancePreview || fontPreview || pathBeingEdited);
   useRemoteHold(cloud, gesturing);
@@ -726,6 +730,29 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return true;
   }
 
+  /** Keeps unfinished text in storage and sizes its box, without touching the board or its history. */
+  function typeLabel(item: BoardNode | BoardEdge, text: (Label & { blocks?: BoardNode["blocks"] }) | undefined) {
+    if (!text) {
+      setTyped(undefined);
+      doc.holdLabel();
+      return;
+    }
+    if (!("width" in item)) return doc.holdLabel([{ type: "updateEdge", id: item.id, patch: text }]);
+    // `item` carries the typed size. Growth starts from what the board holds.
+    const node = committed(item), next = { ...node, ...text };
+    if (node.type === "text") {
+      const height = textHeight(next);
+      setTyped({ id: node.id, height });
+      doc.holdLabel((node.labelFor ? labelTextEdits : textEdits)(doc.current, node, text, height));
+      return;
+    }
+    const room = labelRoom(next);
+    setTyped(room && { id: node.id, ...room });
+    doc.holdLabel([{ type: "updateNode", id: node.id, patch: { ...text, ...room } }]);
+  }
+
+  const committed = (item: BoardNode) => doc.current.nodes.find(node => node.id === item.id) ?? textDraft ?? item;
+
   function placeShape(type: string, at: Point, size?: Pick<BoardNode, "width" | "height">, instant = false) {
     add(draftShape(type, at, size), undefined, instant);
   }
@@ -796,8 +823,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         value={item}
         defaultSize={labelSize(item)}
         multiline={"type" in item && item.type === "text"}
-        onType={"type" in item && item.type === "text" ? text =>
-          setTyped(text && { id: item.id, height: textHeight({ ...item, ...text }) }) : undefined}
+        grows={"type" in item && item.type !== "section" && !isIcon(shapeAsset(item))}
+        onType={text => typeLabel(item, text)}
+        onSave={() => void doc.save()}
         boxHeight={typed?.id === item.id ? typed.height : undefined}
         onBelow={distance => setCam(camera => ({ ...camera, y: camera.y - distance }))}
         dock={"type" in item ? undefined : connectorBar.dock}
@@ -805,13 +833,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         onFinish={(patch, reason) => {
           if ("type" in item && item.type === "text") {
             // `item` carries the typed height. The edit compares against what the board holds.
-            if (!finishText(doc.current.nodes.find(node => node.id === item.id) ?? textDraft ?? item, patch, reason === "cancel")) return false;
+            if (!finishText(committed(item), patch, reason === "cancel")) return false;
             setTyped(undefined);
             edit("");
             if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
             return;
           }
-          const source = applyLabel(item, patch, reason === "cancel");
+          const source = applyLabel("type" in item ? committed(item) : item, patch, reason === "cancel");
+          setTyped(undefined);
           edit("");
           if (reason === "extend" && source && source.type !== "section") extend(source, "right");
           else if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
@@ -1364,10 +1393,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const asset = libraryAsset(type === "box" && category ? "rectangle" : type);
       const art = drawing ? <DrawingArt drawing={drawing} /> : asset ? <ShapeArt asset={asset} /> : undefined;
       const label = name ?? asset!.name;
+      const thumbnail = drawing ? <DrawingArt drawing={drawing} thumbnail /> : art;
       const Icon = type === "section" ? tools.find(tool => tool[0] === type)![1] : type === "code" ? CodeXml : type === "table" ? Sheet : type === "document-table" ? Table2 : type === "floating-note" ? NotebookPen : undefined;
       return {
         id: type, label, action: `Place ${label}`,
-        icon: Icon ? <Icon /> : art,
+        icon: Icon ? <Icon /> : thumbnail,
         ghost: <div className={"create-ghost" + (Icon ? " section-ghost" : "")}
           style={{ left: draft.x, top: draft.y, width: draft.width, height: draft.height }}>
           {art}
@@ -1872,12 +1902,13 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         keywords: "new canvas text typing", icon: <Type />,
       });
       for (const group of searchShapes("")) for (const asset of group.assets) {
-        place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
+        // Box has its own row above. A second one repeats its ID, and React then keeps stale rows.
+        if (asset.id !== "box") place(group.name, asset.id, asset.name, ["shape symbol", ...asset.aliases, ...asset.aws ?? []].join(" "),
           <ShapeArt asset={asset} className="command-shape" />);
       }
 
       for (const drawing of pickerEntries(board).drawings) {
-        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} />);
+        if ("drawing" in drawing) place("Custom Drawings", drawing.id, drawing.name, "shape", <DrawingArt drawing={drawing.drawing} thumbnail />);
       }
 
       // Unavailable exports stay listed, so it is clear what they need.
@@ -2373,7 +2404,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (box) setDrag({ kind: "scale", start, ids, box, corner, scene: {
         box, still: leftBehind(board.nodes, movingNodes(board, ids)), corner, fit: "group",
         place: by => {
-          const placed = scaleMembers(members, ids, box, by, corner, textHeight);
+          const placed = scaleMembers(members, ids, box, by, corner, textHeight, labelRoom);
           return groupBox(members.map(node => ({ ...node, ...placed.get(node.id) })), ids)!;
         },
       } });
@@ -2488,7 +2519,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     if (drag.kind === "scale" && moved) {
       const { delta } = snapped(drag.scene, { x, y }, e.ctrlKey || e.metaKey, matches);
       // One batch, so one undo step. Nothing is committed when the box did not change.
-      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, delta, drag.corner, textHeight));
+      const edits = scaleEdits(doc.current, scaleMembers(doc.current.nodes, drag.ids, drag.box, delta, drag.corner, textHeight, labelRoom));
       if (edits.length) commit(...edits);
     }
     if (drag.kind === "resize" && moved) {
@@ -3203,9 +3234,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           onSelect={id => openNotes(id)} onLeave={leaveNotes} />
       )}
       {compact && !review ? (
-        <span role="status" className="compact-status">{doc.status}</span>
+        <span role="status" className="compact-status">{status}</span>
       ) : (
-        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
+        <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : status}</StatusBarSegment>}>
           <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
           <StatusBarSegment label="Shapes" numeric>
             {nodes.filter(node => !node.labelFor).length}

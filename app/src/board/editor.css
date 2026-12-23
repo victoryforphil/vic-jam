@@ -4,7 +4,8 @@ html,body,#root,.jam,.canvas { width:100%; height:100%; margin:0; overflow:hidde
 button,input,textarea { font:inherit; color:inherit }
 .port { display:inline-flex; align-items:center; justify-content:center }
 button svg { width:17px; height:17px; stroke-width:1.8 }
-button:focus-visible,input:focus-visible,.shape:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+/* A kit field draws its own ring around its input. */
+button:focus-visible,input:not(.iu-input-control):focus-visible,.shape:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 .jam { position:relative; user-select:none }
 /* Clip, not hidden: focus on an item outside the view must not scroll the canvas under the camera. */
 .canvas { position:absolute; inset:0; overflow:clip; touch-action:none; outline:none }

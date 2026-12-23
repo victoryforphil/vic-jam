@@ -2,15 +2,18 @@ import type { BoardNode } from "./model";
 import { lineElements, runSpan } from "./label-state";
 import { isIcon, labelArea, shapeAsset } from "./shapes";
 import { resized, type Corner } from "./resize";
+import type { Rect } from "./label-companion";
 import { textInset, textLineHeight, textMinHeight } from "./text-box";
 import type { Point } from "./model";
 
-// Measure only on a formatting or label commit. Keep existing bounds whenever
-// the text fits, and grow around the center in the same undo operation.
-export function spaceForLabel(node: BoardNode) {
+const labeled = new Set<BoardNode["type"]>(["box", "ellipse", "diamond", "symbol"]);
+
+// Keep existing bounds whenever the text fits, and grow around the center. The label
+// and the growth are one patch, so they are one undo step.
+export function spaceForLabel(node: BoardNode): Partial<Rect> {
   if (node.type === "text") return { height: textHeight(node) };
-  // An icon's label hangs below it, free to grow.
-  if (node.type === "section" || isIcon(shapeAsset(node)) || (!node.fontSize && !node.typeface && !node.runs)) return {};
+  // An icon's label hangs below it, free to grow. Other items use their label as a title or a name.
+  if (!labeled.has(node.type) || isIcon(shapeAsset(node)) || !node.label.trim()) return {};
   const size = node.runs?.reduce((max, run) => Math.max(max, run.fontSize ?? 16), 16) ?? node.fontSize ?? 16;
   const sample = labelSample(node);
   const area = labelArea(node);
@@ -26,9 +29,23 @@ export function spaceForLabel(node: BoardNode) {
   return { width, height, x: node.x - (width - node.width) / 2, y: node.y - (height - node.height) / 2 };
 }
 
+/** The box a shape needs for its label. Undefined when the label already fits. */
+export function labelRoom(node: BoardNode): Rect | undefined {
+  const { x = node.x, y = node.y, width = node.width, height = node.height } = node.type === "text" ? {} : spaceForLabel(node);
+  return width === node.width && height === node.height ? undefined : { x, y, width, height };
+}
+
+/** A shape stops shrinking where its label would no longer fit. The corner across from the pointer stays put. */
 export function resizeWithLabel(node: BoardNode, delta: Point, corner: Corner) {
   const next = resized(node, delta, corner);
-  if (node.type !== "text" || node.width === next.width) return next;
+  if (node.width === next.width && (node.type === "text" || node.height === next.height)) return next;
+  if (node.type !== "text") {
+    const room = labelRoom({ ...node, ...next });
+    if (!room) return next;
+    const { width, height } = room;
+    return { width, height, x: corner.endsWith("w") ? next.x + next.width - width : next.x,
+      y: corner.startsWith("n") ? next.y + next.height - height : next.y };
+  }
   const height = textHeight({ ...node, width: next.width });
   return { ...next, height, y: corner.startsWith("n") ? node.y + node.height - height : node.y };
 }
@@ -39,8 +56,6 @@ export function textHeight(node: BoardNode) {
   const sample = labelSample(node);
   Object.assign(sample.style, { display: "block", width: node.width + "px",
     padding: `${textInset.y}px ${textInset.x}px`, lineHeight: String(textLineHeight) });
-  // Preserve the last empty line, which plain pre-wrapped DOM text otherwise collapses.
-  if (node.label.endsWith("\n") && !node.blocks) sample.append("\u200b");
   document.body.append(sample);
   const height = Math.max(textMinHeight, sample.offsetHeight);
   sample.remove();
@@ -62,6 +77,8 @@ function labelSample(node: BoardNode) {
     }
     sample.append(line);
   } else sample.textContent = node.label || "M";
+  // Preserve the last empty line, which plain pre-wrapped DOM text otherwise collapses.
+  if (node.label.endsWith("\n") && !node.blocks) sample.append("\u200b");
   Object.assign(sample.style, {
     position: "fixed", visibility: "hidden", height: "auto",
     fontSize: (node.fontSize ?? 16) + "px", fontWeight: node.marks?.includes("Bold") ? "700" : "500",
