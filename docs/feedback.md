@@ -122,3 +122,15 @@ The floating toolbar appeared far from the clicked item. Keep a compact set of t
 ### 2026-12-22 · F27 movable shape labels
 
 A shape label sat in one place. The user asked to drag a label or keep it fixed, with a preference for new shapes. The label is a normal text node in the group of its shape, so a shape and its label act as one object until the user selects the label alone. [#180 Movable shape labels](https://github.com/victoryforphil/vic-jam/issues/180). Evidence: [moved and centered labels](verification/movable-labels.png).
+
+### 2026-12-22 · F28 two-pane Settings and code indent
+
+The code editor's Tab moved too far. The user asked for a default of 2 spaces that can change in Settings, and for a clean Settings dialog with large category buttons on the left and one category's options on the right. The indent width is a device preference and never rewrites source. Direct links still open the matching pane. [#211 Two-pane Settings](https://github.com/victoryforphil/vic-jam/issues/211). Evidence: [wide](verification/settings.png) and [phone width](verification/settings-narrow.png).
+
+### 2026-12-22 · F29 tools always above the dock
+
+F26 keeps tools next to the selection. The user also wants the choice of a constant second row just above the drawing dock, for items, connectors and label editing. Near the selection stays the default. The row still leaves with the selection. [#212 Selection tool placement](https://github.com/victoryforphil/vic-jam/issues/212). Evidence: [both choices](verification/selection-tools-dock.png).
+
+### 2026-12-22 · F30 build history reads like git log
+
+The numbered list in About left out merges and hashes. The user asked for a compact table, **Hash** and **Commit message**, with the latest 25 commits in `git log` order. Merges are included and the built revision is first. This replaces the title list from #207. [#217 Build history](https://github.com/victoryforphil/vic-jam/issues/217). Evidence: [About pane](verification/settings.png).

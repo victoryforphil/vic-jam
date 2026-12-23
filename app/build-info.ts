@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** What a build records about itself. Every field is optional because a source archive may know nothing. */
-export type BuildInfo = { sha?: string; dirty?: true; time?: string; channel?: string; commits?: string[] };
+export type BuildInfo = { sha?: string; dirty?: true; time?: string; channel?: string; commits?: Commit[] };
+export type Commit = { hash: string; subject: string };
 export type GitState = { sha: string; dirty: boolean };
 
 const full = /^[0-9a-f]{40}$/i;
@@ -13,8 +14,7 @@ export const channels = ["main", "preview", "release", "local"];
 export const commitLimit = 25;
 /** Written by write-build-commits.ts, for builds that have no `.git`. */
 export const commitsFile = "build-commits.json";
-const titleLimit = 200;
-const wrapper = /^Merge (pull request #\d+\b|(remote-tracking )?(branch|branches|tag) '|[0-9a-f]{40} into [0-9a-f]{40}$)/;
+const subjectLimit = 200;
 
 function explicit(env: Record<string, string | undefined>, name: string) {
   const value = env[name]?.trim();
@@ -80,27 +80,26 @@ export function readGit(root: string): GitState | undefined {
   }
 }
 
-/** At most 25 one-line titles, without generic merge wrappers. */
-export function commitTitles(subjects: unknown[]) {
-  return subjects
-    .map(subject => typeof subject === "string" ? subject.replace(/\p{Cc}+/gu, " ").trim() : "")
-    .filter(title => title && !wrapper.test(title))
-    .slice(0, commitLimit)
-    .map(title => {
-      const points = Array.from(title);
-      return points.length > titleLimit ? points.slice(0, titleLimit - 1).join("") + "…" : title;
-    });
+/** At most 25 commits in the given order, each with a bounded one-line subject. The first must be `sha` itself. */
+export function commitList(commits: unknown[], sha: string): Commit[] {
+  const list = commits.slice(0, commitLimit).map(commit => {
+    const { hash, subject } = (commit ?? {}) as Record<string, unknown>;
+    if (typeof hash !== "string" || !/^[0-9a-f]{4,40}$/.test(hash) || typeof subject !== "string") throw new Error("not a list of commits");
+    const points = Array.from(subject.replace(/\p{Cc}+/gu, " ").trim());
+    return { hash, subject: points.length > subjectLimit ? points.slice(0, subjectLimit - 1).join("") + "…" : points.join("") };
+  });
+  if (!list.length || !sha.startsWith(list[0].hash)) throw new Error("does not start at this revision");
+  return list;
 }
 
-/**
- * Newest-first non-merge titles reachable from `sha`. Reads a bounded slice, larger than the list so that
- * skipped wrappers do not leave it short. A shallow clone gives what it has.
- */
+/** The same commits and order as `git log -25 --format='%h %s' <sha>`, merges included. A shallow clone gives what it has. */
 export function readCommits(root: string, sha: string) {
   try {
-    const log = checkout(root)?.("log", "--no-merges", "--no-show-signature", `--max-count=${commitLimit * 4}`,
-      "--format=%s", sha, "--");
-    return log === undefined ? undefined : commitTitles(log.split("\n"));
+    const log = checkout(root)?.("log", "--no-show-signature", `--max-count=${commitLimit}`, "--format=%h %s", sha, "--");
+    return log === undefined ? undefined : commitList(log.trimEnd().split("\n").map(line => {
+      const [hash] = line.split(" ", 1);
+      return { hash, subject: line.slice(hash.length + 1) };
+    }), sha);
   } catch {
     return undefined;
   }
@@ -113,7 +112,7 @@ function suppliedCommits(app: string, sha: string) {
     if (statSync(file).size > 64 * 1024) throw new Error("too large");
     const given = JSON.parse(readFileSync(file, "utf8"));
     if (given.sha !== sha || !Array.isArray(given.commits)) throw new Error("not for this revision");
-    return commitTitles(given.commits);
+    return commitList(given.commits, sha);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`Ignoring ${commitsFile}: ${(error as Error).message}`);
     return undefined;
@@ -125,5 +124,5 @@ export function currentBuildInfo(app = path.dirname(fileURLToPath(import.meta.ur
   const info = resolveBuildInfo(env, () => readGit(root));
   if (!info?.sha) return info;
   const commits = suppliedCommits(app, info.sha) ?? readCommits(root, info.sha);
-  return commits?.length ? { ...info, commits } : info;
+  return commits ? { ...info, commits } : info;
 }

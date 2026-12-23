@@ -44,6 +44,11 @@ function samples(line: readonly Point[], area: Box) {
   return points;
 }
 
+/** A row just over the bottom tool dock, centered in the open canvas. */
+export function placeOverDock(size: { width: number; height: number }, area: Box, key: string): Placement {
+  return { key, center: (area.left + area.right) / 2, top: area.bottom - size.height };
+}
+
 /**
  * Where a bar sits for a connector. First choice is just above the middle of the line, clear of the label
  * and every drag handle. If nothing above fits, it becomes a row over the bottom tool dock. Only when that
@@ -83,7 +88,8 @@ export function placeBeside(size: { width: number; height: number }, area: Box, 
   const onScreen = middle.x >= area.left && middle.x <= area.right && middle.y >= area.top && middle.y <= area.bottom;
   const above = !onScreen ? [] : reaches.map(reach => reach.top - height).filter(top => top >= area.top)
     .flatMap(top => shifts.map(center => place(center, top)));
-  const docked = [place((area.left + area.right) / 2, area.bottom - height)];
+  const over = placeOverDock(size, area, spot.key);
+  const docked = [place(over.center, over.top)];
   const others = reaches.flatMap(reach => [
     ...shifts.map(center => place(center, reach.bottom)),
     place(reach.right + width / 2, middle.y - height / 2), place(reach.left - width / 2, middle.y - height / 2),

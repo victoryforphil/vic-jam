@@ -4,8 +4,6 @@
 .snap-guides :is(line, path) { fill: none; stroke: var(--snap-guide); stroke-width: 1 }
 .snap-guides line { shape-rendering: crispEdges }
 .snap-guides path { stroke-width: 1.5 }
-.board-settings .settings-switch { margin-top: 14px }
-.board-settings .settings-switch .iu-field-help { margin: 4px 0 0 }
 .jam .undo .iu-toolbar-popover { padding: 8px 14px; border-color: var(--jam-divider); border-radius: 11px; background: var(--iu-surface-chrome) }
 .jam .snap-options { display: grid; gap: 10px; min-width: 190px; font-size: 13px }
 
