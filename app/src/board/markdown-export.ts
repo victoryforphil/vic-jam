@@ -9,6 +9,7 @@ import { safeLink, type Board, type BoardNode } from "./model.ts";
 import { fitsPng, rasterizePng, sectionPicture } from "./png-export.ts";
 import { exportSvg, sectionExportFrame, svgLabel } from "./svg-export.ts";
 import { languageNames } from "./code.ts";
+import { tableMarkdown } from "./table.ts";
 import { subtree } from "./sections.ts";
 
 const encoder = new TextEncoder();
@@ -125,13 +126,22 @@ export function withCodePanels(notes: string, panels: readonly BoardNode[]) {
   }, notes);
 }
 
+/** Each table in the section as a pipe table with every cell. Line breaks in a cell become <br>. */
+export function withTables(notes: string, tables: readonly BoardNode[]) {
+  return tables.reduce((text, table) => {
+    const title = escapeMarkdown(table.label) || "Table";
+    return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${text ? "\n" : ""}## ${title}\n\n${tableMarkdown(table.cells!, !!table.header)}`;
+  }, notes);
+}
+
 export async function sectionMarkdownBundle(board: Board, sectionId: string) {
   const section = board.nodes.find(node => node.id === sectionId && node.type === "section");
   if (!section) throw new Error("This section is no longer on the board.");
   const stem = bundleStem(board, sectionId);
   const members = subtree(board, sectionId);
-  const source = withCodePanels(section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "",
-    board.nodes.filter(node => node.type === "code" && members.has(node.id)));
+  const source = withTables(withCodePanels(section.notion ? "Notion page linked. Content isn’t included in this export." : section.notes ?? "",
+    board.nodes.filter(node => node.type === "code" && members.has(node.id))),
+    board.nodes.filter(node => node.type === "table" && members.has(node.id)));
   const markdown = encoder.encode(sectionMarkdown(stem, section.label, source));
   if (markdown.length > 16 * 1024 * 1024) throw new Error("The Markdown is too large to export.");
   const frame = sectionExportFrame(board, section);

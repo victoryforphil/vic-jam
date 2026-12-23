@@ -1,4 +1,5 @@
 import { codeBytes, codeLanguages, maxBoardCodeBytes, maxCodeBytes, type CodeLanguage } from "./code.ts";
+import { checkCells, cellBytes, maxBoardTableBytes, type Cells } from "./table.ts";
 import { drawingTitle } from "./drawing-title.ts";
 import type { VectorPath } from "./paths.ts";
 import { subtree } from "./sections.ts";
@@ -8,7 +9,7 @@ import { libraryAsset, shapeId } from "./shapes.ts";
 import { isNotionHost, notionModes, notionRef, type NotionMode } from "./notion.ts";
 import { backgrounds, canStyle, frames, hexColor, maxFrameWidth, type ShapeAppearance } from "./shape-appearance.ts";
 
-const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text"] as const;
+const nodeTypes = ["box", "diamond", "ellipse", "section", "image", "link", "symbol", "path", "drawing", "code", "text", "table"] as const;
 export const maxTextLength = 16_384;
 const recentLimit = 20;
 const drawingLimit = 128;
@@ -60,6 +61,10 @@ export interface BoardNode extends Label {
   /** Exact text of a code panel. Inert: never executed or rendered as markup. */
   source?: string;
   language?: CodeLanguage;
+  /** A table's rows of plain-text cells, all the same length. Inert: never evaluated or rendered as markup. */
+  cells?: Cells;
+  /** The first row of a table is a header. */
+  header?: true;
   /** Exact Markdown source. Only sections carry notes today. */
   notes?: string;
   /** Pen geometry in fractions of the box. */
@@ -265,7 +270,7 @@ function readAppearance(value: unknown, node: Parameters<typeof canStyle>[0], pa
 
 function readNode(value: unknown, index: number): BoardNode {
   const path = `nodes[${index}]`;
-  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "appearance", ...labelFields]);
+  const raw = record(value, path, ["id", "type", "x", "y", "width", "height", "parentId", "fill", "assetId", "symbol", "drawingId", "path", "stroke", "groupId", "framed", "notes", "preview", "notion", "source", "language", "cells", "header", "appearance", ...labelFields]);
   const node: BoardNode = {
     id: identifier(raw.id, path + ".id"),
     type: choice(raw.type, path + ".type", nodeTypes),
@@ -305,6 +310,16 @@ function readNode(value: unknown, index: number): BoardNode {
     }
     node.language = choice(raw.language, path + ".language", codeLanguages);
   } else if (raw.source !== undefined || raw.language !== undefined) throw new Error(`${path} is not a code panel`);
+  if (node.type === "table") {
+    if (["fill", "marks", "typeface", "fontSize", "runs"].some(key => raw[key] !== undefined)) {
+      throw new Error(`${path} tables take a plain label and no fill`);
+    }
+    node.cells = checkCells(raw.cells, path + ".cells");
+    if (raw.header !== undefined) {
+      if (typeof raw.header !== "boolean") throw new Error(`${path}.header must be true or false`);
+      if (raw.header) node.header = true;
+    }
+  } else if (raw.cells !== undefined || raw.header !== undefined) throw new Error(`${path} is not a table`);
   if (raw.groupId !== undefined) node.groupId = identifier(raw.groupId, path + ".groupId");
   if (raw.framed !== undefined) {
     if (node.type !== "image" || typeof raw.framed !== "boolean") throw new Error(`${path}.framed must be true or false on an image`);
@@ -509,6 +524,9 @@ export function validateBoard(value: unknown): Board {
   const edges = Array.from(raw.edges, readEdge);
   if (nodes.reduce((sum, node) => sum + (node.source === undefined ? 0 : codeBytes(node.source)), 0) > maxBoardCodeBytes) {
     throw new Error("Code panels are limited to 512 KiB per board");
+  }
+  if (nodes.reduce((sum, node) => sum + (node.cells === undefined ? 0 : cellBytes(node.cells)), 0) > maxBoardTableBytes) {
+    throw new Error("Tables are limited to 512 KiB per board");
   }
   const drawings = raw.customDrawings === undefined ? [] : raw.customDrawings;
   if (!Array.isArray(drawings) || drawings.length > drawingLimit) {
