@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Light airplane</title>
+  <path d="M16 4H32M24 4V7" fill="none"/>
+  <path d="M24 7C26.5 7 28 9 28 12V15H43Q45 15 45 17V21Q45 23 43 23H28L26 36H33Q35 36 35 38V42H26L24 44L22 42H13V38Q13 36 15 36H22L20 23H5Q3 23 3 21V17Q3 15 5 15H20V12C20 9 21.5 7 24 7z"/>
+  <path d="M22 12H26" fill="none" stroke="currentColor"/>
+</svg>

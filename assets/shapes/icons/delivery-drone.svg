@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Delivery drone</title>
+  <path d="M13 15V9M8.5 9H17.5M35 15V9M30.5 9H39.5" fill="none"/>
+  <path d="M24 4C27.3 4 29 7 29 10.5V15H43Q45 15 45 17V19Q45 21 43 21H29V25C29 28 27.5 30 25.5 31V38H32Q34 38 34 40V42Q34 44 32 44H16Q14 44 14 42V40Q14 38 16 38H22.5V31C20.5 30 19 28 19 25V21H5Q3 21 3 19V17Q3 15 5 15H19V10.5C19 7 20.7 4 24 4z"/>
+  <rect x="20.5" y="14.5" width="7" height="7" rx="1" fill="none" stroke="currentColor"/>
+</svg>

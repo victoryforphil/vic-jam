@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="#ffffff" stroke="#414e5b" color="#414e5b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Fixed-wing UAV</title>
+  <path d="M24 4C26.8 4 28 6.5 28 9.5C28 12.5 26.5 14 26.5 17V19L45 21V24L26 24.5L25.5 35L34 40.5V43.5L24 40L14 43.5V40.5L22.5 35L22 24.5L3 24V21L21.5 19V17C21.5 14 20 12.5 20 9.5C20 6.5 21.2 4 24 4z"/>
+  <path d="M24 40V45M20 45H28" fill="none"/>
+  <circle cx="24" cy="9.5" r="2" fill="currentColor" stroke="none"/>
+</svg>
