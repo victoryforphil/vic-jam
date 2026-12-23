@@ -3,6 +3,8 @@ import { applyBatch, imageIds, validateBoard, type Board } from "../../app/src/b
 import { matchesGrant } from "./auth.ts";
 import { readGraph } from "../../app/src/board/graph-export.ts";
 import { agentResult, type AgentBatch, type AgentAcknowledgment } from "./agent.ts";
+import type { Beat } from "../../app/src/board/presence.ts";
+import { Roster } from "./presence.ts";
 
 type Result = { status: number; board: Board } | { status: number; error: string };
 type Snapshot = { owner: string; document: string; revision: number };
@@ -22,6 +24,8 @@ const missing = { status: 409, error: "Upload missing images before publishing."
 const conflict = { status: 409, error: "The saved board changed. Reopen it before saving again." };
 
 export class BoardRoom extends DurableObject {
+  private roster = new Roster();
+
   // Rooms created before libraries have no stamp. A missing time means unknown, never "now".
   private stamp() {
     const sql = this.ctx.storage.sql;
@@ -64,6 +68,7 @@ export class BoardRoom extends DurableObject {
       sql.exec("CREATE TABLE tombstone (id INTEGER PRIMARY KEY CHECK (id = 1), deleted_at INTEGER NOT NULL)");
       sql.exec("INSERT INTO tombstone VALUES (1, ?)", Date.now());
     });
+    this.roster.clear();
     return { status: 200 as const, deleted: true as const };
   }
 
@@ -115,6 +120,17 @@ export class BoardRoom extends DurableObject {
     if (!current) return typeof access === "string" ? denied : { status: 404, error: "Board not found." };
     if (!canEdit(current.owner, access)) return denied;
     return { status: 200, board: storedBoard(current) };
+  }
+
+  // Who else has this link board open, and which revision is saved. It never reads the document and stores nothing.
+  presence(access: EditorAccess, beat: Beat) {
+    if (this.deleted()) return gone;
+    const sql = this.ctx.storage.sql;
+    const current = sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'board'").toArray().length
+      ? sql.exec<{ owner: string; revision: number }>("SELECT owner, revision FROM board WHERE id = 1").toArray()[0] : undefined;
+    if (!current) return { status: 404, error: "Board not found." };
+    if (typeof access === "string" || !canEdit(current.owner, access)) return denied;
+    return { status: 200, revision: current.revision, ...this.roster.beat(access.identity, beat, Date.now()) };
   }
 
   // A separate table works for rooms created before review links existed.

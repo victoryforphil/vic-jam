@@ -41,6 +41,24 @@ The same-origin edit API verifies the Access assertion on every `GET` and condit
 
 The web editor journals unsynced snapshots and the exact revision/request ID for an in-flight save in browser storage. Image bytes are cached separately in IndexedDB. It debounces network writes and uploads referenced images before committing the snapshot. Reload retries an unacknowledged request unchanged; a stale write keeps the draft without overwriting the cloud version. My documents (and its On this device group) keeps local drafts, cloud links and unsynced recovery copies distinct. Live merging ([#11](https://github.com/victoryforphil/vic-jam/issues/11)) and full offline sync ([#26](https://github.com/victoryforphil/vic-jam/issues/26)) are out of scope.
 
+### See who is here
+
+[Issue #240](https://github.com/victoryforphil/vic-jam/issues/240) shows every window that has a cloud board open and brings each saved revision to the others without a reload. It is a step toward live editing ([#11](https://github.com/victoryforphil/vic-jam/issues/11)), not a replacement for it: whole revisions still move, and edits are never merged.
+
+- **Route.** `POST /api/boards/:id/presence` uses the same verified identity as `/edit`. It needs an `Origin` equal to the site and a JSON body of at most 2 KiB. Private boards, viewer links and local drafts have no presence.
+- **Body.** `client` (a random UUID for this visit), `kind` (`web` or `desktop`), `name`, `visible`, `editing`, `cursor`, `trail` and optional `leave`. The Worker refuses unknown fields.
+- **Answer.** `{ revision, self, peers }`. It never contains the document, an account or an email address. `mine` is true if the verified identity is the same. The room makes that comparison and does not send the identity.
+- **Room memory.** `BoardRoom` keeps at most 32 windows for 30 seconds each, in memory only. Nothing is written to storage. A closed window says goodbye. A window that crashes disappears after 30 seconds.
+- **Pace.** The interval is 1 second with company, 4 seconds alone, 10 seconds after two quiet minutes alone and 20 seconds in the background. Beats stop offline. Failures wait up to 30 seconds and never block a save.
+
+`cloudSync` reads the document only if the room reports a newer revision and nothing here is unsaved. The new version then waits for a drag, an open label or a text field with the caret. When it appears, undo starts over, because an older snapshot can remove the other person's work. An edit made over a waiting version keeps its old base, so the room refuses that save. The recovery draft keeps the local edits.
+
+**Names.** `app/src/board/display-name.ts` holds the California place names, `cleanName()` and the `Attribution` type `{ name, mine }`. A name is untrusted display text of at most 40 characters. It gives no access and does not identify a person. Any feature that credits an author stores the verified digest on the Worker, answers with `attribute()` and never sends the digest.
+
+**Pointers.** Each beat carries the pointer and up to eight points of its path in board coordinates. The other window replays that path over the next second. Pointers are therefore smooth but one to two seconds behind. With reduced motion, they jump.
+
+Regular beats keep a room active while a board is open, which counts toward Durable Object duration.
+
 ### My documents
 
 [Issue #176](https://github.com/victoryforphil/vic-jam/issues/176) adds a per-person library of link boards so a fresh browser or machine finds its cloud boards without a copied URL. **File → My documents** lists **Cloud documents** and, separately, **On this device** (local drafts and unsynced recovery drafts). The decision record is in [Human Requests](../human-requests.md#my-documents-identity-decision-176).

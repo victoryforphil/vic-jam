@@ -140,7 +140,10 @@ export default function NotesBlocks({ id, label, source, readOnly, takeFocus, on
         return;
       }
       const blocks = editor.tryParseMarkdownToBlocks(source);
-      editor.replaceBlocks(editor.document, blocks.length ? blocks : [{ type: "paragraph" }]);
+      editor.transact(tr => {
+        tr.setMeta("addToHistory", false); // Undo starts from the loaded text, never from an empty note.
+        editor.replaceBlocks(editor.document, blocks.length ? blocks : [{ type: "paragraph" }]);
+      });
       const markdown = editor.blocksToMarkdownLossy(editor.document);
       shown.current = { editor, source, markdown };
       setMode(blockMarkdown(markdown) === original ? "live" : "lossy");

@@ -19,6 +19,7 @@
     "test:settings": "node test/settings.mjs",
     "test:documents": "node test/documents.mjs",
     "test:notes": "node test/notes.mjs",
+    "test:presence": "node test/presence.mjs",
     "test:tasks": "node test/tasks.mjs"
   },
   "dependencies": {

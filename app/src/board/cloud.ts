@@ -2,6 +2,7 @@
 
 import { createBoard, validateBoard } from "./model.ts";
 import type { Board } from "./model.ts";
+import { readPresence, type Beat, type Presence } from "./presence.ts";
 
 export function newOwnerToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -57,6 +58,7 @@ export function boardService(
       return await fetch(origin + route, {
         method, headers, body,
         signal: limited(signal), redirect: "error", cache: "no-store",
+        keepalive: path === "/presence", // A closing window can still say goodbye.
       });
     } catch {
       throw new BoardServiceError(0, "Board service unreachable. Keep your local copy and retry.");
@@ -96,6 +98,12 @@ export function boardService(
       uploadImage: (id: string, asset: string, blob: Blob) => image(id, undefined, asset, blob, "/edit"),
       readImage: async (id: string, asset: string, signal?: AbortSignal) =>
         (await image(id, undefined, asset, undefined, "/edit", signal)).blob(),
+      // Says this window is open and learns who else is, plus the saved revision number. Never the document.
+      async presence(id: string, beat: Beat, signal?: AbortSignal): Promise<Presence> {
+        const response = await send("POST", id, undefined, beat, "/presence", signal);
+        if (!response.ok) throw new BoardServiceError(response.status, "Presence unavailable.");
+        return readPresence(await response.json());
+      },
       // Permanent. The Worker deletes only for the verified creator. 410 means it was already deleted, which is the
       // outcome the caller wanted, so a retry after a lost response succeeds.
       async delete(id: string) {

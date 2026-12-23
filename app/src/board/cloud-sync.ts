@@ -1,11 +1,19 @@
 import { BoardServiceError, type boardService } from "./cloud.ts";
 import { imageIds, type Board } from "./model.ts";
+import type { Beat } from "./presence.ts";
 import type { Journal } from "./web-board-store.ts";
 
-// Sync can never delete a drawing, so it is not given the means to.
-type Service = Omit<ReturnType<typeof boardService>["edit"], "delete">;
+type EditService = ReturnType<typeof boardService>["edit"];
+// Sync can never delete a drawing, so it is not given the means to. Without presence it still saves as usual.
+type Service = Omit<EditService, "delete" | "presence"> & Partial<Pick<EditService, "presence">>;
 type Status = "Pending" | "Saving…" | "Saved to cloud" | "Offline" | "Sync error" | "Conflict" | "Deleted";
-type Snapshot = { board: Board; status: Status; message?: string; unsafe?: boolean };
+type Snapshot = {
+  board: Board; status: Status; message?: string; unsafe?: boolean;
+  /** How many times another session's save has replaced the board here. Undo never crosses one. */
+  remote: number;
+  /** A newer save is ready and waits for the edit in progress here to finish. */
+  waiting?: boolean;
+};
 const SAVE_DELAY = 650;
 const deletedMessage = (unsynced: boolean) => "Its creator deleted it for everyone, so it can’t be saved or reopened. "
   + (unsynced ? "Your edits that hadn’t saved are in a recovery copy on this device. " : "")
@@ -24,7 +32,7 @@ export function cloudSync(options: {
   const { service, persist, loadImage, online } = options;
   let pending = options.journal;
   const id = options.board.id;
-  let state: Snapshot = { board: options.board, status: pending ? "Pending" : "Saved to cloud" };
+  let state: Snapshot = { board: options.board, status: pending ? "Pending" : "Saved to cloud", remote: 0 };
   let baseRevision = pending ? pending.baseRevision : options.board.revision;
   let savedBoard = pending ? undefined : options.board;
   const uploaded = pending ? new Set<string>() : imageIds(options.board);
@@ -33,6 +41,10 @@ export function cloudSync(options: {
   let active = false, saving = false, generation = 0, retries = 0;
   // Terminal. A deleted board is never created, saved or retried again, however the request arrives.
   let deleted = false;
+  // Another session's newer save, read but not on screen yet.
+  let incoming: Board | undefined;
+  let reading = false;
+  let busy = () => false;
 
   function show(status: Status, message?: string, unsafe?: boolean) {
     state = { ...state, status, message, unsafe };
@@ -70,19 +82,78 @@ export function cloudSync(options: {
 
   function conflict() {
     pending!.conflict = true;
-    if (store()) show("Conflict", "Someone saved a newer version. Your edits are in a recovery draft.");
+    if (store()) show("Conflict", "Another session saved a newer version first. Your edits here weren’t sent over it. They are in a recovery draft.");
+  }
+
+  // Unsaved work, a save on its way or a deletion always comes before someone else's version.
+  const clean = () => active && !deleted && !saving && !pending;
+
+  /** Shows a newer save from another session once nothing here is unsaved or in the middle of an edit. */
+  function settle() {
+    if (!incoming || !clean()) return;
+    if (busy()) {
+      if (state.waiting) return;
+      state = { ...state, waiting: true };
+      return show(state.status, state.message, state.unsafe);
+    }
+    const board = incoming;
+    incoming = undefined;
+    baseRevision = board.revision;
+    savedBoard = board;
+    for (const asset of imageIds(board)) uploaded.add(asset);
+    state = { ...state, board, remote: state.remote + 1, waiting: undefined };
+    show("Saved to cloud");
+  }
+
+  /** The room holds this revision. Read the document only if it is newer and nothing here is unsaved. */
+  async function noticed(revision: number) {
+    settle();
+    if (reading || !clean() || revision <= Math.max(baseRevision!, incoming?.revision ?? 0)) return;
+    reading = true;
+    const turn = generation;
+    try {
+      const board = await service.read(id);
+      // Anything edited or saved here during the read wins its turn. The usual revision check then decides.
+      if (turn !== generation || !clean() || board.revision <= baseRevision!) return;
+      incoming = board;
+      settle();
+    } catch (error) {
+      if (turn === generation) lost(error);
+    } finally {
+      reading = false;
+    }
+  }
+
+  // Only a deletion matters. Text still being typed first joins the board, and its save then finds the same answer.
+  function lost(error: unknown) {
+    if (error instanceof BoardServiceError && error.status === 410 && active && !deleted && !busy()) gone();
+  }
+
+  async function presence(beat: Beat, signal?: AbortSignal) {
+    try {
+      const { revision, ...company } = await service.presence!(id, beat, signal);
+      if (!beat.leave) void noticed(revision);
+      return company;
+    } catch (error) {
+      if (!beat.leave) lost(error);
+      throw error;
+    }
   }
 
   function accept(saved: Board, submitted: number) {
-    if (pending!.board.revision > submitted && saved.revision > submitted) return conflict();
-    baseRevision = saved.revision;
-    savedBoard = saved;
-    for (const asset of imageIds(saved)) uploaded.add(asset);
+    const ahead = saved.revision > submitted;
+    if (pending!.board.revision > submitted && ahead) return conflict();
+    // A retry can learn that its save landed and that someone has saved since. Theirs then arrives like any other.
+    const mine = ahead ? pending!.board : saved;
+    if (ahead) incoming = saved;
+    baseRevision = mine.revision;
+    savedBoard = mine;
+    for (const asset of imageIds(mine)) uploaded.add(asset);
     if (pending!.board.revision > submitted) {
       pending = { board: pending!.board, baseRevision };
     } else {
       pending = undefined;
-      state = { ...state, board: saved };
+      state = { ...state, board: mine };
     }
     if (store()) show(pending ? "Pending" : "Saved to cloud");
   }
@@ -137,13 +208,16 @@ export function cloudSync(options: {
     } finally {
       if (turn === generation) {
         saving = false;
+        settle();
         if (state.status === "Pending" || delay > SAVE_DELAY) schedule(delay);
       }
     }
   }
 
   function stage(board: Board) {
-    state = { ...state, board };
+    // An edit made over a waiting version is based on the old one. The save finds that out and keeps both.
+    incoming = undefined;
+    state = { ...state, board, waiting: undefined };
     pending = { ...pending, baseRevision, board };
     const stored = store();
     if (deleted) return showDeleted(stored);
@@ -164,6 +238,8 @@ export function cloudSync(options: {
 
   function stop() {
     active = saving = false;
+    incoming = undefined;
+    if (state.waiting) state = { ...state, waiting: undefined };
     generation++;
     clearTimeout(timer);
   }
@@ -174,6 +250,15 @@ export function cloudSync(options: {
     markDeleted: gone,
     discard() { stop(); persist(undefined); },
     snapshot: () => state,
+    settle,
+    /** While `check` is true, a newer save waits instead of replacing the board. */
+    hold(check: () => boolean) {
+      busy = check;
+      return () => { if (busy === check) busy = () => false; };
+    },
+    presence: service.presence && presence,
+    /** Presence needs a board that exists in the cloud and a connection. */
+    reachable: () => active && !deleted && baseRevision !== null && online(),
     hasNotionRef: (id: string, ref: string) => savedBoard?.nodes.find(node => node.id === id)?.notion?.ref === ref,
     subscribe(listener: () => void) {
       listeners.add(listener);
