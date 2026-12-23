@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { Editor } from "./board/editor";
 import { Review } from "./board/review";
 import { Desktop } from "./board/desktop";
+import { DocumentsPage } from "./board/documents-page";
 import { resumeWebBoard, WebBoard, webNavigation } from "./board/web-board";
 import { webBoardRoute } from "./board/web-board-path";
 
@@ -25,6 +26,7 @@ function renderRoute(explicitOpen = false) {
   if (location.pathname === "/desktop") root.render(<Desktop />);
   else if (route.kind === "review") root.render(<Review key={++navigation} />);
   else if (isTauri()) root.render(<Editor compact />);
+  else if (route.kind === "documents") root.render(<DocumentsPage key={++navigation} navigate={navigate} />);
   else if (route.kind === "cloud") root.render(<WebBoard key={++navigation} id={route.id}
     journalKey={history.state?.webJournal} explicitOpen={explicitOpen} navigate={navigate} />);
   else if (location.pathname !== "/" || location.search || !resumeWebBoard(navigate)) {

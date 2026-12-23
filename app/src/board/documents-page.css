@@ -1,0 +1,14 @@
+.jam.docs-shell {
+  overflow:auto; user-select:text; background:var(--paper); color:var(--ink);
+  padding:0 var(--iu-space-3) var(--iu-space-6);
+}
+.docs-bar { display:flex; align-items:center; gap:10px; max-width:720px; margin:0 auto; padding:14px 0 6px; font:600 14px var(--iu-font-ui) }
+.local-drafts.docs-page {
+  width:min(720px, 100%); max-height:none; margin:var(--iu-space-3) auto 0; padding:var(--iu-space-4);
+  background:var(--iu-surface-chrome); box-shadow:none;
+}
+.docs-page .docs-head h1 { flex:1; margin:0; font-size:20px; font-weight:600 }
+@media(max-width:560px) {
+  .jam.docs-shell { padding-inline:var(--iu-space-2) }
+  .local-drafts.docs-page { padding:var(--iu-space-3) }
+}

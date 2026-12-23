@@ -27,6 +27,8 @@ type Props = {
   onNew: () => void;
   controls?: Ref<DraftControls>;
   compact: boolean;
+  /** The /documents route: the same library as a page, loaded on arrival, with no board behind it. */
+  page?: boolean;
 };
 
 const sortLabels: { value: LibrarySort; label: string }[] = [
@@ -35,8 +37,11 @@ const sortLabels: { value: LibrarySort; label: string }[] = [
   { value: "title", label: "Title A–Z" },
 ];
 
-export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact }: Props) {
+export function MyDocuments({ current, list, open, setRemoved, onNew, controls, compact, page = false }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // A page has no dialog to open or close, so these do nothing there.
+  const isOpen = () => !page && !!dialog.current?.open;
+  const closeDialog = () => { if (!page) dialog.current?.close(); };
   const heading = useRef<HTMLHeadingElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const [device, setDevice] = useState<BoardChoice[]>([]);
@@ -70,13 +75,13 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   }
 
   async function show(remove?: RecentBoard) {
-    if (dialog.current?.open) return;
+    if (isOpen()) return;
     setError("");
     setEditing(undefined);
     setQuery("");
     setNow(Date.now());
     library.dismiss();
-    dialog.current?.showModal();
+    if (!page) dialog.current?.showModal();
     heading.current?.focus();
     const loaded = library.load({ query: "" });
     await loadDevice();
@@ -86,6 +91,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
   useImperativeHandle(controls, () => ({ show: remove => void show(remove) }));
 
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => { if (page) void show(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (view.notice?.undo) undoButton.current?.focus();
   }, [view.notice]);
@@ -128,7 +134,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     setError("");
     try {
       await open(choice);
-      dialog.current?.close();
+      closeDialog();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn’t open this document.");
     } finally {
@@ -220,19 +226,13 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     );
   }
 
-  return (
+  const Title = page ? "h1" : "h2";
+  const content = (
     <>
-      <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label="My documents" title="My documents"
-        aria-haspopup="dialog" onClick={() => void show()}>
-        <FolderClock /> <span>My documents…</span>
-      </Button>
-      {createPortal(
-        <dialog className="local-drafts my-documents" aria-labelledby="docs-heading" ref={dialog}
-          onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
           <div className="docs-head">
-            <h2 id="docs-heading" ref={heading} tabIndex={-1}>My documents</h2>
-            <Button variant="primary" icon={<Plus />} disabled={busy} onClick={() => { onNew(); dialog.current?.close(); }}>New document</Button>
-            <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={() => dialog.current?.close()} />
+            <Title id="docs-heading" ref={heading} tabIndex={-1}>My documents</Title>
+            <Button variant="primary" icon={<Plus />} disabled={busy} onClick={() => { onNew(); closeDialog(); }}>New document</Button>
+            {!page && <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={closeDialog} />}
           </div>
           {error && <p role="alert" className="doc-error">{error}</p>}
           <RegistrationNotice onRetried={() => void library.load()} />
@@ -252,8 +252,10 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
 
             {view.phase === "signin" && (
               <Notice tone="caution" title="Sign in again to see My documents" icon={<KeyRound />}
-                actions={<Button variant="secondary" onClick={() => window.open("/", "_blank", "noopener")}>Sign in again</Button>}>
-                Your session ended. Sign in in the new tab, then choose Retry. Edits and drafts in this tab stay on this device.
+                actions={<Button variant="secondary" onClick={() => page ? location.reload() : window.open("/", "_blank", "noopener")}>Sign in again</Button>}>
+                {page
+                  ? "Your session ended. Sign in again to load this page. Drafts on this device are not affected."
+                  : "Your session ended. Sign in in the new tab, then choose Retry. Edits and drafts in this tab stay on this device."}
               </Notice>
             )}
             {(view.phase === "offline" || (view.phase === "error")) && (
@@ -283,7 +285,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
             {view.phase === "ready" && !view.rows.length && !searching && (
               <EmptyState title="No cloud documents yet" icon={<Cloud />}
                 detail="Documents you create or open while signed in appear here on every device. Add one below by its link, or start a new one."
-                action={<Button variant="primary" icon={<Plus />} onClick={() => { onNew(); dialog.current?.close(); }}>New document</Button>} />
+                action={<Button variant="primary" icon={<Plus />} onClick={() => { onNew(); closeDialog(); }}>New document</Button>} />
             )}
             {live && !view.rows.length && searching && (
               <EmptyState title="No documents match" detail={<>Nothing in your cloud documents matches “{view.query}”.</>}
@@ -345,6 +347,26 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
               </details>
             )}
           </section>
+    </>
+  );
+
+  if (page) {
+    return (
+      <section className="local-drafts my-documents docs-page" aria-labelledby="docs-heading" ref={dialog as unknown as Ref<HTMLElement>}>
+        {content}
+      </section>
+    );
+  }
+  return (
+    <>
+      <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label="My documents" title="My documents"
+        aria-haspopup="dialog" onClick={() => void show()}>
+        <FolderClock /> <span>My documents…</span>
+      </Button>
+      {createPortal(
+        <dialog className="local-drafts my-documents" aria-labelledby="docs-heading" ref={dialog}
+          onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
+          {content}
         </dialog>,
         document.body,
       )}

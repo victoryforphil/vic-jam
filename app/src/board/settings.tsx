@@ -8,6 +8,7 @@ import { AppearanceButton, appearanceOptions, type AppearanceSettings } from "./
 import { setYarnPhysics, useYarnPhysics } from "./yarn-preference";
 import { setSnap, useSnapOptions } from "./snap-preference";
 import type { Board } from "./model";
+import { BuildSection } from "./build-section";
 import "./settings.css";
 
 const choices = appearanceOptions.map(({ value, label, icon: Icon }) => ({
@@ -112,6 +113,7 @@ export function BoardSettings({ board, onRename, compact, appearance, controls }
             <SnapSwitches help={`Hold ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} while dragging to move freely.`} />
             <p>Changes apply immediately and stay on this device.</p>
           </section>
+          <BuildSection />
         </dialog>,
         document.body,
       )}

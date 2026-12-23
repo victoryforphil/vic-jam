@@ -34,3 +34,12 @@
 .draft-removed { margin-top:12px; border-top:1px solid var(--iu-line-control) }
 .draft-removed summary { padding:12px 6px; cursor:pointer; font-weight:600 }
 @media(max-width:800px) { .drafts-trigger .iu-button-label span { display:none } }
+.draft-hosted { margin-top:12px; padding-top:12px; border-top:1px solid var(--iu-line-control) }
+.draft-hosted p { margin:0 0 10px }
+.hosted-link {
+  display:block; margin:0 0 12px; padding:8px 10px; font:12px/1.4 var(--iu-font-data); overflow-wrap:anywhere; user-select:all;
+  background:var(--iu-surface-panel); border:1px solid var(--iu-line-control); border-radius:6px;
+}
+.hosted-link:focus-visible { outline:var(--iu-focus-ring); outline-offset:1px }
+.hosted-actions { display:flex; gap:8px; justify-content:flex-end; margin-bottom:6px }
+.hosted-failure p[role=status] { min-height:1.4em; margin-bottom:0 }

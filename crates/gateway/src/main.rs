@@ -5,7 +5,10 @@ use axum::{
 };
 use std::{env, io, net::SocketAddr, path::PathBuf};
 use tokio::net::TcpListener;
-use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,8 +34,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ));
+    // The same shell serves the My documents page; the app picks the page from the path.
+    let shell = ServeFile::new(web_root.join("index.html"));
     let app = Router::new()
         .nest("/api", api)
+        .route_service("/documents", shell.clone())
+        .route_service("/documents/", shell)
         .route(
             "/api/{*path}",
             get(|| async { axum::http::StatusCode::NOT_FOUND }),
