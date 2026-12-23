@@ -91,6 +91,21 @@ docker compose down
 (cd app && RUSTUP_TOOLCHAIN=1.95.0 npm run tauri -- build --debug --bundles app)
 ```
 
+### Build identity
+
+From a clean checkout, build the Linux Tauri release from the repository root:
+
+```sh
+VIC_JAM_GIT_SHA="$(git rev-parse HEAD)" \
+VIC_JAM_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+VIC_JAM_BUILD_CHANNEL=release \
+npm --prefix app run tauri -- build
+```
+
+For an archive without `.git`, substitute the full source commit SHA from the archive's provenance. Compose forwards the same variables as Docker build arguments. The timestamp is when the build was prepared, not the commit or deployment time. Set `SOURCE_DATE_EPOCH` to a fixed Unix timestamp in whole seconds instead of `VIC_JAM_BUILD_TIME` to keep the displayed timestamp reproducible.
+
+Without overrides, local Vite builds record the checkout's revision, current UTC time, and whether there are uncommitted changes. Restart Vite to refresh a dev build's identity. An archive or container with no Git metadata or inputs shows **Build unknown**. Tauri embeds the same frontend build metadata as the web app; it does not compute a second revision. The main publish workflow deploys the already-built artifact, so its revision comes from the build checkout, not the `workflow_run` publisher.
+
 ## Draft and hand off
 
 Open one draft with `Closes #<issue>`, reproduction steps, exact commands, results and limitations. Push the issue branch only as needed; do not mark ready or merge. Choose evidence that shows what changed:

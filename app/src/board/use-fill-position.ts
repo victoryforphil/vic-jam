@@ -1,5 +1,4 @@
 import { useLayoutEffect } from "react";
-import "./selection-tools.css";
 
 const tools = ":scope > :is(.formatting, .colors, .link-actions, .image-actions, .align-actions), :scope > .inline-tools > .surface";
 const docked = ".tools, .compact-tools, .zoom, .undo, .text-hint";
@@ -77,20 +76,19 @@ function place(root: HTMLElement) {
   }
 }
 
-// The font menu opens beside the bar when it can, so the item being previewed stays visible.
+// The attributes of the connector text bar (connector-inspector.css). Beside the bar, the menu
+// leaves the item being previewed visible.
 function aimFontMenu(bar: HTMLElement, left: number, top: number, across: number, down: number) {
-  const size = bar.offsetWidth;
-  const width = Math.min(318, innerWidth * .95);
-  const side = left >= width + 16 ? "left" : across - left - size >= width + 16 ? "right" : "stack";
-  const beside = side !== "stack";
-  const above = (beside ? top + bar.offsetHeight : top - 12) - 8;
-  const below = down - (beside ? top : top + bar.offsetHeight + 12) - 8;
-  const up = beside ? below < Math.min(440, above) : above >= Math.min(300, below);
-  const x = side === "left" ? -width - 8 : side === "right" ? size + 8
-    : Math.max(8, Math.min(left, across - width - 8)) - left;
-  bar.dataset.menu = `${side} ${up ? "up" : "down"}`;
-  bar.style.setProperty("--menu-x", `${x}px`);
-  bar.style.setProperty("--menu-room", `${up ? above : below}px`);
+  const height = bar.offsetHeight;
+  const room = Math.min(318, innerWidth * .95) + 16;
+  const under = down - top - height;
+  const side = left >= room ? "left" : across - left - bar.offsetWidth >= room ? "right"
+    : top >= Math.min(300, under) ? "above" : "below";
+  const align = down - top < Math.min(440, top + height) ? "end" : "start";
+  const free = side === "above" ? top : side === "below" ? under : align === "end" ? top + height : down - top;
+  bar.dataset.menu = side;
+  bar.dataset.menuAlign = align;
+  bar.style.setProperty("--menu-room", `${free - 16}px`);
 }
 
 /** Places the tools for the selected items just above them, after every render of the caller. */

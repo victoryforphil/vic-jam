@@ -7,10 +7,10 @@
 .jam { --notes-width:0px }
 .jam[data-notes] { --notes-width:clamp(436px, 33vw, 540px) }
 .jam .canvas { width:calc(100% - var(--notes-width)) }
-.jam :is(.tools, .formatting, .edge-menu, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
+.jam :is(.tools, .formatting, .error, .welcome) { left:calc((100% - var(--notes-width)) / 2) }
 .jam .zoom { right:calc(18px + var(--notes-width)) }
 .jam[data-notes] .compact-status { display:none }
-@media (min-width:861px) {
+@media (width > 860px) {
   .jam[data-layout="compact"] .notes { top:0; bottom:0 }
   .jam[data-notes] .compact-tools { left:calc((100% - var(--notes-width)) / 2) }
 }
@@ -177,11 +177,19 @@
   .note-tab:hover::after { visibility:visible }
 }
 
-@media (min-width:861px) and (max-width:1480px) {
+@media (860px < width <= 1480px) {
   .jam[data-notes]:not([data-layout="compact"]) :is(.zoom, .undo) { bottom:112px }
 }
-@media (min-width:861px) and (max-width:1360px) {
+/* Allow for the side panel's maximum 540 px in addition to the bottom controls. */
+@media (860px < width <= 1720px) {
   .jam[data-notes][data-layout="compact"] :is(.zoom, .undo) { bottom:74px }
+  .jam[data-notes][data-layout="compact"]:has(.compact-tools :popover-open) :is(.zoom, .undo) { bottom:auto; top:72px }
+  .jam[data-notes] .compact-tools .iu-toolbar-popover { max-height:calc(100dvh - 198px) !important }
+}
+@media (860px < width <= 900px) {
+  .jam[data-notes][data-layout="compact"] .zoom { right:calc(8px + var(--notes-width)) }
+  .jam[data-notes][data-layout="compact"] .undo { left:8px }
+  .jam[data-notes][data-layout="compact"] .zoom .iu-button:nth-child(2) { width:42px }
 }
 @media (max-width:860px) {
   .jam[data-notes] { --notes-width:0px }

@@ -24,7 +24,9 @@ Paste a Notion page URL to add a resizable card, or choose **Link Notion page** 
 
 Choose [**Export ZIP**](docs/verification/section-markdown/sidebar.png) in the notes sidebar to download the section PNG and a [Markdown file](docs/verification/section-markdown/validation.md) that shows the diagram first, followed by your notes. Extract into a new folder and keep the two files together when moving them into a repository. The ZIP works without hosting or clipboard permissions. If the notes reference an unavailable image, an unbundled file, or a private review link, export stops without changing your notes.
 
-Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** cancels a reconnect. A canvas end can also be repositioned on blank canvas; an end attached to an object needs a target. Tools for selected shapes, text, images and link cards sit just above the selection and follow pan and zoom. Without room there, they wait in a row just above the bottom tool dock.
+Press **X** for a bent connector or **L** for a straight one. Drag between shapes, then select the line and [drag either endpoint ring](docs/verification/connector-reconnect.gif) to a highlighted shape. **Esc** cancels a reconnect. A canvas end can also be repositioned on blank canvas; an end attached to an object needs a target. Tools for selected shapes, text, images and link cards sit just above the selection and follow pan and zoom. Without room there, they wait in a row just above the bottom tool dock. [Before and after](docs/verification/selection-tools.jpg)
+
+Select a connector to show [one compact bar](docs/verification/connector-inspector.png) above it. If there is no room above, the bar moves to a row over the tool dock. Choose **Straight**, **Bent** or **Yarn** directly. **Color**, **Stroke** and **Arrowheads** show the current look, and each opens a small panel. Every choice applies immediately and is one undo step. Choose **Label** or press **Enter** to edit the label. The text controls replace the bar until you finish. **Alt + F10** moves focus to the bar, the arrow keys move along it, and **Esc** goes back one level. [Narrow window](docs/verification/connector-inspector-narrow.png)
 
 Press **Y** for [detective-board yarn](docs/verification/yarn-flow.gif). Drag from any spot on an element to any other: the pins stay at those spots as elements move and resize. Drop near the middle of a side to dock there instead. Drag a pin to move or reattach it, and select the thread to recolor it or switch to an ordinary route. Turn off **Yarn physics** in Settings to keep yarn still. Your system’s reduced motion setting does the same.
 
@@ -66,6 +68,10 @@ Use **Hide** beside a local draft to remove it from the list in this profile (th
 
 **My documents** follows you across machines. Signing in through the site’s existing Access login shows the cloud boards you created or opened on any device, with last-opened and last-edited times, [search and sort](docs/verification/my-documents.png) (last opened, last edited, title A–Z) and [light](docs/verification/my-documents-light.png) and [narrow](docs/verification/my-documents-narrow.png) layouts. **Rename** commits a revision-checked title to the board. **Remove** only hides it from your list on every device; the drawing, its links and other people’s lists are unchanged, and **Undo** restores it. Opening a board link, or **New document**, adds it again. Under **Add documents**, paste a board address, or choose **Add from this browser** once to bring in boards remembered here before this feature (only boards your account can edit; boards you removed stay removed; on a shared browser, add them only if they are yours). If the network drops after My documents has loaded in this tab, the [last list saved on this device](docs/verification/my-documents-offline.png) stays readable and is marked as possibly out of date. A freshly loaded page that can’t confirm who you are shows no saved titles at all. If a new or opened board can’t be added to My documents, a **Not added to My documents yet** notice keeps it visible with **Retry**; an expired session shows [Sign in again](docs/verification/my-documents-signin.png). **On this device** drafts are never uploaded by listing or opening them and work without signing in. Permanent deletion is not offered.
 
+Bookmark [My documents](https://jam.victoryfor.dev/documents) to open the library without opening or creating a board. In the installed app, choose **File → Open My documents on the web**. It opens the production library in your system browser using the site's existing sign-in. Local drafts stay on this device; nothing is uploaded.
+
+[Direct library page](docs/verification/documents-direct.png) · [Narrow dark layout](docs/verification/documents-direct-narrow.png)
+
 **Save JSON** (**Ctrl/⌘ + S**) still writes an editable copy. **Open JSON** and previously saved local drafts stay local. Desktop keeps **Local drafts** and its explicit publish workflow. Keep a file backup before switching profiles or clearing site data.
 
 For read-only review of a local draft with the [board service](docs/designs/board-service.md#review-a-board), choose **Share → Create review link → Copy review link**. Reviewers need site access. Use **Publish revision** to update the same link and **Revoke review link** to block future reads. A local Wrangler link works only on this computer.
@@ -78,7 +84,7 @@ Agents can [read graph v1, preview validated edits and commit a labeled connecte
 
 **Sign out** disconnects the app, not your browser, and does not revoke links. Reconnect after an hour, a closed window or an expired browser login. **Save**, **Open** and drawing work without a connection. [Desktop panel](docs/verification/desktop-sharing.png) · [Browser pairing](docs/verification/desktop-pair.png)
 
-Select a shape or connector to format its whole label, or double-click and select just a few words. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
+Select a shape to format its whole label, or double-click and select just a few words. For a connector, edit the label to show the same controls. **Ctrl/⌘ + B**, **I**, **U** and **Shift + X** toggle bold, italic, underline and strike. While editing, use **Ctrl/⌘ + E** for code or **Ctrl/⌘ + K** to link selected text. **Alt + F10** focuses the toolbar; use the arrow keys and **Esc** to return. A short line under a button means only part of the selection has that style. **Shift + Enter** adds a line; **Enter** commits the label as one undo step. Ctrl/⌘-click a saved web link to open it in the browser.
 
 [Before formatting](docs/verification/labels-before.png) · [After formatting](docs/verification/labels-after.png)
 
@@ -102,6 +108,8 @@ Use **Font and size** beside the formatting buttons for Simple, Bookish, Technic
 ![Document settings and appearance preferences](docs/verification/settings.png)
 
 [Settings at phone width](docs/verification/settings-narrow.png) · [Settings in Tauri](docs/verification/settings-native-dark.png)
+
+On web or desktop, open **File → About this build** for the short revision and local build time. **Copy** includes the full revision and exact UTC timestamp when available.
 
 [Local drafts](docs/verification/local-drafts.png) · [Narrow layout](docs/verification/local-drafts-narrow.png) · [Desktop drafts](docs/verification/local-drafts-native.png)
 
@@ -149,6 +157,8 @@ npm --prefix app run tauri -- dev
 ```
 
 The native app embeds the Rust bridge and uses Tauri IPC. Docker is optional. To build a local macOS bundle, run `npm --prefix app run tauri -- build --debug --bundles app`. The app is under `target/debug/bundle/macos`. Use `npm --prefix app run tauri -- build` for your platform's normal release bundles and configure signing for distribution.
+
+To explicitly set build identity in a Linux release bundle, use the [release build command](docs/delivery.md#build-identity).
 
 ### Browser with Docker Compose
 

@@ -4,10 +4,10 @@ import "./clear-popover.css";
 
 // The stock positioning clears the trigger, but the toolbar itself sits by the selected shape.
 // Keep that artwork visible while its paint is adjusted.
-function clearSelection(panel: HTMLElement) {
+export function clearSelection(panel: HTMLElement,
+  artwork: ArrayLike<Element> = panel.closest(".jam")?.querySelectorAll(".shape.selected[data-style-target]") ?? []) {
   const anchor = panel.previousElementSibling?.getBoundingClientRect();
-  const board = panel.closest(".jam");
-  const targets = Array.from(board?.querySelectorAll(".shape.selected[data-style-target]") ?? [], node => node.getBoundingClientRect());
+  const targets = Array.from(artwork, node => node.getBoundingClientRect());
   if (!anchor || !targets.length) { delete panel.dataset.clear; return; }
   const selection = {
     left: Math.min(...targets.map(rect => rect.left)), right: Math.max(...targets.map(rect => rect.right)),

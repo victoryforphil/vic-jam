@@ -162,9 +162,9 @@ test("notes, the font menu, inline editing and connectors keep working", async t
 
   await page.keyboard.press("Escape");
   await page.getByText("submit for review", { exact: true }).click();
-  await page.locator(".edge-menu").waitFor();
-  const edge = await rect(".formatting");
-  assert.ok(Math.abs(middle(edge) - 720) < 2 && edge.y === 68, "connector formatting is unchanged");
+  const inspector = await rect(".connector-inspector");
+  assert.ok(bottom(inspector) < (await rect(page.getByText("submit for review", { exact: true }))).y);
+  assert.equal(await page.locator(".formatting").count(), 0, "the connector keeps its own bar");
 
   await select("area");
   const title = await rect(item("area").locator(".section-title"));

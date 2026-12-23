@@ -101,8 +101,8 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
 .sample { display:flex; margin:auto; width:max-content; align-items:center; gap:8px; color:#7655e4 }
 .sample span { display:block; width:56px; height:39px; border:2px solid #7557db; border-radius:8px; background:#ede8ff; transform:rotate(-7deg) translateY(8px); box-shadow:0 3px #dacfff }
 .sample span:last-child { transform:rotate(6deg) translateY(-8px); border-color:#257c6f; background:#d2f5e9; box-shadow:0 3px #ade6d5 }
-.colors,.edge-menu,.error { transform:translateX(-50%); gap:6px; padding:5px 9px }
-.edge-menu,.error { left:50%; top:85px }
+.colors,.error { transform:translateX(-50%); gap:6px; padding:5px 9px }
+.error { left:50%; top:85px }
 .error { background:#fff2e8; z-index:10; max-width:92vw }
 .canvas:focus-visible { outline:2px solid var(--jam-focus); outline-offset:-2px }
 @media(max-width:560px) {
@@ -144,7 +144,6 @@ kbd { background:white; padding:2px 6px; border:1px solid var(--iu-line-control)
  .jam .zoom button,.jam .undo button { min-width:28px; padding:0 5px }
 }
 .formatting { top:62px; left:50%; transform:translateX(-50%) }
-.jam .edge-menu { top:115px }
 [data-format~="Bold"] { font-weight:700 }
 [data-format~="Italic"] { font-style:italic }
 [data-format~="Underline"] { text-decoration:underline }
@@ -193,7 +192,7 @@ a[data-link]:hover { text-decoration-style:double }
   gap:7px; padding:6px 8px 6px 12px; max-width:calc(100vw - var(--notes-width) - 12px);
   flex-wrap:wrap; justify-content:center;
 }
-.jam :is(.colors, .thread-colors) .color-swatch {
+.jam .colors .color-swatch {
   width:21px; height:21px; min-width:0; flex:none; padding:2px; border-radius:50%;
 }
 .jam .color-swatch { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--iu-text-1) 24%, transparent) }
@@ -230,7 +229,7 @@ a[data-link]:hover { text-decoration-style:double }
   .jam .zoom .iu-button:nth-child(2) { width:48px }
 }
 @media(max-width:560px) {
-  .jam:has(.help) :is(.colors,.edge-menu,.formatting) { display:none }
+  .jam:has(.help) :is(.colors,.formatting) { display:none }
 }
 .iu-command-label::highlight(command-path) { color:var(--iu-text-3) }
 /* The global input ring would spill past the command palette's edge. */

@@ -20,10 +20,12 @@ type Finish = "blur" | "commit" | "cancel" | "extend";
 type Structured = Label & { blocks?: TextBlock[] };
 
 /** `multiline` is a standalone text box: lines can be headings, list items and quotes, and Markdown shortcuts apply. */
-export function LabelEditor({ value, defaultSize, multiline = false, onFinish, onRefuse }: {
+export function LabelEditor({ value, defaultSize, multiline = false, dock, onFinish, onRefuse }: {
   value: Structured;
   defaultSize: number;
   multiline?: boolean;
+  /** Places the text controls beside the label instead of at the top of the canvas. */
+  dock?: (bar: HTMLElement) => () => void;
   onFinish: (patch: Structured | undefined, reason: Finish) => void | boolean;
   onRefuse?: () => void;
 }) {
@@ -90,6 +92,11 @@ export function LabelEditor({ value, defaultSize, multiline = false, onFinish, o
     editor.focus();
     return () => { editor.destroy(); view.current = null; };
   }, [initial, multiline]);
+
+  useLayoutEffect(() => {
+    const bar = toolbar.current?.querySelector<HTMLElement>(".formatting");
+    if (dock && bar) return dock(bar);
+  });
 
   function copyMarkdown(editor: EditorView, event: Event) {
     const data = (event as ClipboardEvent).clipboardData;
@@ -192,7 +199,7 @@ export function LabelEditor({ value, defaultSize, multiline = false, onFinish, o
     <div ref={host}
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
     {surface && createPortal(
-      <div ref={toolbar} className="inline-tools" onBlur={event => {
+      <div ref={toolbar} className="inline-tools" data-docked={dock ? "" : undefined} onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget) && !host.current?.contains(event.relatedTarget)) finish("blur");
       }} onKeyDown={event => {
         if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.preventDefault(); resume(); }
