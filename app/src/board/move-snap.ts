@@ -26,7 +26,8 @@ const lines = (box: Box, axis: Axis) => [0, 0.5, 1].map(part => box[axis] + leng
 export function snapScene(nodes: BoardNode[], moving: ReadonlySet<string>): SnapScene | undefined {
   const roots = nodes.filter(node => moving.has(node.id) && !(node.parentId && moving.has(node.parentId)));
   const box = selectionBounds(roots, [], moving);
-  return box && { box, still: nodes.filter(node => !moving.has(node.id)) };
+  return box && { box, // A movable label is part of its shape, not something else to line up with.
+    still: nodes.filter(node => !moving.has(node.id) && !node.labelFor) };
 }
 
 function gap(a: Box, b: Box, axis: Axis) {

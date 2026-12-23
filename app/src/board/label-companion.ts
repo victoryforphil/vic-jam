@@ -1,6 +1,6 @@
 import type { Board, BoardNode, Edit } from "./model.ts";
 import { maxTextLength } from "./model.ts";
-import { appearanceInk } from "./shape-appearance.ts";
+import { appearanceEdits, appearanceInk, canStyle, type ShapeAppearance } from "./shape-appearance.ts";
 import { isIcon, labelArea, shapeAsset } from "./shapes.ts";
 import { readableInk } from "./theme.ts";
 import { resizeEdits } from "./sections.ts";
@@ -48,6 +48,28 @@ export function labelPair(nodes: readonly BoardNode[], selection: ReadonlySet<st
   if (!label || !host) return;
   return nodes.filter(node => node.groupId === host.groupId).length === 2 ? { host, label } : undefined;
 }
+
+/** The shape of a pure pair. It is pressed, edited and resized like any one shape. */
+export function isPairHost(nodes: readonly BoardNode[], node: BoardNode) {
+  return !!node.groupId && nodes.some(label => label.labelFor === node.id) &&
+    nodes.filter(other => other.groupId === node.groupId).length === 2;
+}
+
+/**
+ * Appearance choices for a selection. A label whose shape is selected with it takes only the shape's opacity,
+ * so filling or framing a shape never paints a box behind its words. A label selected alone takes them all.
+ */
+export function labelAppearanceEdits(nodes: readonly BoardNode[], selection: ReadonlySet<string>, changes: ShapeAppearance, reveal = false) {
+  const chosen = nodes.filter(node => selection.has(node.id));
+  const riding = (node: BoardNode) => !!node.labelFor && selection.has(node.labelFor);
+  const opacity = changes.opacity === undefined ? {} : { opacity: changes.opacity };
+  return [...appearanceEdits(chosen.filter(node => !riding(node)), changes, reveal),
+    ...appearanceEdits(chosen.filter(riding), opacity)];
+}
+
+/** The nodes whose appearance controls a selection shows. */
+export const appearanceTargets = (nodes: readonly BoardNode[], selection: ReadonlySet<string>) =>
+  nodes.filter(node => selection.has(node.id) && !(node.labelFor && selection.has(node.labelFor)) && canStyle(node, "opacity"));
 
 /** Where the label of an untouched shape sits and how wide it is. Its text lands where a fixed label's would. */
 export function labelFrame(host: Rect & Pick<BoardNode, "type" | "symbol">, height: number, width?: number): Rect {
@@ -137,7 +159,16 @@ export function draftLabel(host: BoardNode, measure?: Measure): BoardNode {
   const { marks, typeface, fontSize } = host;
   const draft: BoardNode = { marks, typeface, fontSize, id: crypto.randomUUID(), type: "text", labelFor: host.id, parentId: host.parentId,
     label: "", ...box };
+  const opacity = host.appearance?.opacity;
+  if (opacity !== undefined) draft.appearance = { opacity };
   return measure ? { ...draft, ...labelFrame(host, measure(draft)) } : draft;
+}
+
+/** A new label paints right above its shape, so anything that covered the shape still covers the words. */
+function aboveHost(board: Board, host: string, label: string): Edit[] {
+  const ids = board.nodes.map(node => node.id);
+  const at = ids.indexOf(host) + 1;
+  return at === ids.length ? [] : [{ type: "reorderNodes", ids: [...ids.slice(0, at), label, ...ids.slice(at)] }];
 }
 
 /** The shape is a movable label's host once this lands. Copies all formatting and leaves the shape's own label empty. */
@@ -146,19 +177,18 @@ export function movableEdits(board: Board, host: BoardNode, measure: Measure): E
   const groupId = host.groupId ?? crypto.randomUUID();
   const draft = { ...draftLabel(host), ...style(host), label: host.label, groupId };
   const label: BoardNode = { ...draft, ...labelFrame(host, measure(draft)) };
-  const opacity = host.appearance?.opacity;
-  if (opacity !== undefined) label.appearance = { opacity };
   return [
     { type: "updateNode", id: host.id, patch: { label: "", runs: undefined, marks: undefined, typeface: undefined, fontSize: undefined, groupId } },
     { type: "create", node: label },
+    ...aboveHost(board, host.id, label.id),
   ];
 }
 
 /** Why the label cannot go back into its shape, or undefined when it can with nothing lost. */
 export function fixBlocker(label: BoardNode) {
   const { opacity, ...own } = label.appearance ?? {};
-  if (Object.keys(own).length) return "The label has its own fill or outline, which a shape label cannot keep.";
-  if (!label.label.trim()) return "The label is empty.";
+  if (Object.keys(own).length) return "Remove the label’s fill and outline first";
+  if (label.blocks) return "Remove the label’s headings, lists and quotes first";
   return undefined;
 }
 
@@ -176,22 +206,24 @@ export function fixEdits(board: Board, label: BoardNode): Edit[] {
  * Text a person finished typing into a label. A blank label goes away and the shape goes back to plain.
  * A new label joins its shape's group in the same batch, and keeps the shape's section whatever its own position.
  */
-export function labelTextEdits(board: Board, draft: BoardNode, text: Pick<BoardNode, "label" | "marks" | "typeface" | "fontSize" | "runs"> | undefined,
-  height: number): Edit[] {
+export function labelTextEdits(board: Board, draft: BoardNode,
+  text: Pick<BoardNode, "label" | "marks" | "typeface" | "fontSize" | "runs" | "blocks"> | undefined, height: number): Edit[] {
   if (!text) return [];
   const previous = board.nodes.find(node => node.id === draft.id);
   const host = board.nodes.find(node => node.id === draft.labelFor);
   if (!host) return [];
   if (!text.label.trim()) return previous ? [{ type: "delete", id: previous.id }] : [];
-  const patch = { ...style(text), label: text.label, height };
+  const patch = { ...style(text), blocks: text.blocks, label: text.label, height };
   if (previous) {
-    // Grow or shrink around the center, like the shape it labels.
-    return [{ type: "updateNode", id: previous.id, patch: { ...patch, y: previous.y + (previous.height - height) / 2 } }];
+    // Grow or shrink around the center, like the shape it labels. A label hung from the top keeps its top.
+    const hung = isIcon(shapeAsset(host)) || labelArea(host)?.top;
+    return [{ type: "updateNode", id: previous.id, patch: { ...patch, y: hung ? previous.y : previous.y + (previous.height - height) / 2 } }];
   }
   const groupId = host.groupId ?? crypto.randomUUID();
   const { x, y } = labelFrame(host, height, draft.width);
   return [
     ...(host.groupId ? [] : [{ type: "updateNode" as const, id: host.id, patch: { groupId } }]),
     { type: "create", node: { ...draft, ...patch, x, y, groupId, parentId: host.parentId } },
+    ...aboveHost(board, host.id, draft.id),
   ];
 }

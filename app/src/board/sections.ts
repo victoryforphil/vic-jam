@@ -99,11 +99,32 @@ function enclose(board: Board, section: BoardNode, edits: Edit[]) {
   }
 }
 
+/** A movable label keeps its shape's section, whatever a new or resized frame happens to cover. */
+function keepLabels(board: Board, edits: Edit[]): Edit[] {
+  const owners = new Map<string, string | undefined>();
+  for (const edit of edits) {
+    if (edit.type === "updateNode" && "parentId" in edit.patch) owners.set(edit.id, edit.patch.parentId);
+  }
+  const labels = board.nodes.filter(node => node.labelFor);
+  if (!labels.length) return edits;
+  const ids = new Set(labels.map(node => node.id));
+  const byId = new Map(board.nodes.map(node => [node.id, node]));
+  return [
+    ...edits.filter(edit => !(edit.type === "updateNode" && ids.has(edit.id) && "parentId" in edit.patch && Object.keys(edit.patch).length === 1)),
+    ...labels.flatMap((label): Edit[] => {
+      const host = byId.get(label.labelFor!)!;
+      const parentId = owners.has(host.id) ? owners.get(host.id) : host.parentId;
+      return parentId === label.parentId ? [] : [{ type: "updateNode", id: label.id, patch: { parentId } }];
+    }),
+  ];
+}
+
 export function placementEdits(board: Board, node: BoardNode): Edit[] {
   const placed = { ...node, parentId: parentFor(board.nodes, node) };
   const edits: Edit[] = [{ type: "create", node: placed, rememberShape: true }];
-  if (placed.type === "section") enclose(board, placed, edits);
-  return edits;
+  if (placed.type !== "section") return edits;
+  enclose(board, placed, edits);
+  return keepLabels(board, edits);
 }
 
 export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "width" | "height"> & Partial<Point>): Edit[] {
@@ -119,7 +140,7 @@ export function resizeEdits(board: Board, node: BoardNode, size: Pick<Bounds, "w
     // When growing past an ancestor, don't adopt that ancestor as a child.
     if (parentId === node.parentId) enclose(board, next, edits);
   }
-  return edits;
+  return node.type === "section" ? keepLabels(board, edits) : edits;
 }
 
 export function movingNodes(board: Board, selection: ReadonlySet<string>) {

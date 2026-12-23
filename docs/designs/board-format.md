@@ -125,6 +125,33 @@ Both additions keep `formatVersion: 1`. Strict older clients reject documents wi
 
 Nodes with the same optional `groupId` are selected and moved together. Membership is flat and independent of `parentId` and paint order. Group and ungroup change only `groupId`, not the nodes or their connectors. Edges are not group members. If a member is deleted, the remaining nodes keep their IDs and membership. Older strict readers reject `groupId` and Pen paths.
 
+### Movable shape labels
+
+A shape label lives in one of two places. A fixed label is the `label` of the shape itself. This is the default. A movable label is a `text` node that names its shape in `labelFor` and shares its `groupId`. The shape then has no `label` or `runs` of its own.
+
+```json
+[ { "id": "api", "type": "box", "label": "", "groupId": "g", "x": 0, "y": 0, "width": 180, "height": 100 },
+  { "id": "words", "type": "text", "labelFor": "api", "groupId": "g", "label": "Gateway", "x": 12, "y": 37, "width": 156, "height": 26 } ]
+```
+
+The shared validator rejects a file or edit batch that breaks one of these rules:
+
+- `labelFor` is only on a `text` node, and it names a `box`, `diamond`, `ellipse` or `symbol` that exists.
+- A shape has at most one movable label.
+- The label and its shape have the same `groupId`.
+- A shape with a movable label has no label of its own.
+- A connector cannot attach to a label.
+
+A shape and its label act as one object. A press or drag on either one moves both. A double-click on the label selects the label alone, and then a drag moves only the label. A second double-click edits it. **Escape** returns to the pair. A double-click on the shape, or **Enter** on the selected pair, edits the label.
+
+A movable label uses the keys of a text box. **Enter** adds a line, **Ctrl/⌘ + Enter** finishes and **Esc** cancels. After the editor closes, **Ctrl/⌘ + Enter** adds a connected shape.
+
+**Make label movable** and **Fix label** are one undo step each. A fixed label cannot hold a background, a frame, headings, lists or quotes. If the label has one of these, **Fix label** is disabled and names the reason. **Re-center label** puts a moved label back.
+
+A resize of the shape keeps the label at the same relative place and wraps it to the new width. The font size does not change. The label stays in the section of its shape. **Ungroup** keeps a shape and its label together. Delete, copy and paste treat the shape and its label as one object. Copy of a label alone gives a standalone text box.
+
+The **New shape labels** setting chooses **Fixed** or **Movable** for the first label of an empty shape. The setting is stored on the device, not in the board file. Older strict readers reject a file with `labelFor`. Use a current app and Worker for these boards.
+
 ## Custom drawings and picker state
 
 A `drawing` node references `drawingId` in the board’s optional `customDrawings` array. Each definition has a stable `id`, a `name`, a local frame (`width`, `height`), ordered vector `parts`, and a self-contained `svg`. Saving snapshots the artwork, not the source node IDs. Instances can move and resize independently; renaming the definition does not change their IDs or links. Groups capture paths and other vector shapes in paint order, not attached connectors, sections, images, or link cards. Shape labels become plain SVG text with no styling or link targets carried from the board.

@@ -63,7 +63,7 @@ export function adjacentCenter(nodes: BoardNode[], source: BoardNode, side: Side
   const horizontal = vectors[side].x !== 0;
   const center = anchor(source, side, 96 + (horizontal ? width : height) / 2);
   const axis = horizontal ? "y" : "x";
-  const obstacles = nodes.filter(node => node.type !== "section");
+  const obstacles = nodes.filter(node => node.type !== "section" && !node.labelFor);
   for (const node of obstacles.sort((a, b) => a[axis] - b[axis])) {
     if (center.x + width / 2 + 12 <= node.x || center.x - width / 2 >= node.x + node.width + 12 ||
         center.y + height / 2 + 12 <= node.y || center.y - height / 2 >= node.y + node.height + 12) continue;

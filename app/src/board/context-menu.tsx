@@ -13,6 +13,8 @@ type Action = {
   keys?: string;
   separate?: boolean;
   disabled?: boolean;
+  /** Why it is disabled. */
+  title?: string;
   run: () => void;
 };
 
@@ -79,10 +81,11 @@ export function ContextMenu({ at, label, actions, create, keyboard, close }: {
     >
       {create && <CreateMenu create={create} drilled={drilled} setDrilled={setDrilled} close={close} keyDown={keyDown} />}
       {create && !drilled && actions.length > 0 && <div role="separator" />}
-      {!drilled && actions.map(({ label, icon: Icon, shortcut, keys, separate, disabled, run }) => (
+      {!drilled && actions.map(({ label, icon: Icon, shortcut, keys, separate, disabled, title, run }) => (
         <Fragment key={label}>
           {separate && <div role="separator" />}
           <Button role="menuitem" tabIndex={-1} variant="ghost" icon={<Icon />} aria-keyshortcuts={keys} disabled={disabled}
+            title={title}
             onClick={() => { close(); run(); }}>
             {label}{shortcut && <span aria-hidden="true">{shortcut}</span>}
           </Button>

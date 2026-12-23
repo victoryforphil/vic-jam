@@ -11,7 +11,8 @@ export function snapTarget(nodes: BoardNode[], fixed: string | undefined, point:
   const smaller = (a: BoardNode, b?: BoardNode) => !b || a.width * a.height < b.width * b.height;
   for (let i = nodes.length - 1; i >= 0; i--) {
     const node = nodes[i];
-    if (node.id === fixed) continue;
+    // Connectors attach to the shape, never to its movable label.
+    if (node.id === fixed || node.labelFor) continue;
     const box = bounds(node);
     const w = box.width / 2, h = box.height / 2;
     const x = Math.abs(point.x - box.x - w), y = Math.abs(point.y - box.y - h);

@@ -18,11 +18,13 @@ import { headingScale, lineKinds, listNumbers, splitLines } from "./text-blocks.
 
 const wire = "#414e5b";
 
-// A movable label reads as its shape's own label: the same ink, and the page's ink on icons and open symbols.
-function labelInkOf(host: BoardNode) {
-  const area = labelArea(host);
-  if (isIcon(shapeAsset(host)) || area?.canvas) return undefined;
-  return host.appearance ? appearanceInk(host, "#ffffff") : undefined;
+// A movable label reads as its shape's own label: the shape's ink, or the page's ink on icons and open symbols.
+// A label that was given its own background reads against that instead.
+function labelInkOf(label: BoardNode, host: BoardNode) {
+  if (appearanceFor(label).background !== "none") return appearanceInk(label, "#ffffff");
+  if (isIcon(shapeAsset(host)) || labelArea(host)?.canvas) return readableInk(undefined);
+  if (host.appearance) return appearanceInk(host, "#ffffff");
+  return readableInk(/^#[a-f\d]{6}$/i.test(host.fill ?? "") ? host.fill : undefined);
 }
 const fonts = {
   Simple: "IBM Plex Sans, sans-serif", Bookish: "IBM Plex Serif, serif",
@@ -61,12 +63,12 @@ async function embeddedPng(asset: string) {
 }
 
 function caption(item: BoardNode | BoardEdge, context: CanvasRenderingContext2D | null,
-  x: number, y: number, fill?: string, ink = readableInk(fill)) {
+  x: number, y: number, fill?: string, ink = readableInk(fill), hung = false) {
   const node = "type" in item ? item : undefined;
-  // A movable label is centered like the label of the shape it belongs to.
-  const section = node?.type === "section", standalone = node?.type === "text" && !node.labelFor;
+  // A movable label is centered like the label of the shape it belongs to, until it has headings or lists.
+  const section = node?.type === "section", standalone = node?.type === "text" && (!node.labelFor || !!node.blocks);
   const start = section || standalone;
-  const area = node && labelArea(node), below = !!node && isIcon(shapeAsset(node));
+  const area = node && labelArea(node), below = hung || !!node && isIcon(shapeAsset(node));
   const limit = !node ? 206 : below ? 160 : area ? area.width * node.width : node.type === "diamond" ? node.width * 0.72 : node.width - 2 * textInset.x;
   const defaultSize = node ? 16 : 14;
   // Redact across run boundaries so splitting a URL with formatting cannot expose it.
@@ -304,8 +306,8 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
   const drawings = new Map(board.customDrawings?.map(drawing => [drawing.id, drawing]));
   const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let left = bounds.x, top = bounds.y, right = left + bounds.width, bottom = top + bounds.height;
-  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string, ink?: string) {
-    const box = caption(item, context, x, y, fill, ink);
+  function label(item: BoardNode | BoardEdge, x: number, y: number, fill?: string, ink?: string, hung?: boolean) {
+    const box = caption(item, context, x, y, fill, ink, hung);
     left = Math.min(left, box.left);
     top = Math.min(top, box.top);
     right = Math.max(right, box.left + box.width);
@@ -355,11 +357,15 @@ export async function exportSvg(board: Board, sectionId?: string): Promise<strin
     } else {
       const fill = /^#[a-f\d]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
       const host = node.labelFor ? byId.get(node.labelFor) : undefined;
-      const ink = host ? labelInkOf(host) : node.appearance || node.type === "text" ? appearanceInk(node, "#ffffff") : undefined;
+      const ink = host ? labelInkOf(node, host) : node.appearance || node.type === "text" ? appearanceInk(node, "#ffffff") : undefined;
       content = outline(node, fill, depth);
       if (depth !== undefined) content += label(node, x, y, fill);
       else if (node.type === "symbol") content += symbolLabel(node, fill, ink);
-      else if (host) content += label(node, x + width / 2, y + height / 2, /^#[a-f\d]{6}$/i.test(host.fill ?? "") ? host.fill : undefined, ink);
+      else if (host && !node.blocks) {
+        // An icon's label hangs from its top edge on a patch of paper, as its fixed label does.
+        const hung = isIcon(shapeAsset(host));
+        content += label(node, x + width / 2, hung ? y : y + height / 2, undefined, ink, hung);
+      }
       else if (node.type === "text") content += label(node, x, y, fill, ink);
       else if (node.label) content += label(node, x + width / 2, y + height / 2, fill, ink);
     }

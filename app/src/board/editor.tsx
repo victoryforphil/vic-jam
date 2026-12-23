@@ -10,6 +10,7 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
+  Anchor,
   ArrowUpRight,
   BookmarkPlus,
   BringToFront,
@@ -24,9 +25,11 @@ import {
   FileJson,
   History,
   Link2,
+  LocateFixed,
   Magnet,
   Maximize,
   Minus,
+  Move,
   NotebookPen,
   Workflow,
   Pencil,
@@ -42,6 +45,7 @@ import {
   PaintBucket,
   SendToBack,
   SquareSquare,
+  TextSelect,
   Trash2,
   Table2,
   Type,
@@ -99,6 +103,10 @@ import { layerCommands, layerOrder, layerShortcut } from "./layers";
 import { useFillPosition } from "./use-fill-position";
 import { resizeWithLabel, spaceForLabel, textHeight } from "./label-size";
 import { draftText, textEdits } from "./text-box";
+import { appearanceTargets, canHostLabel, companionOf, draftLabel, fixBlocker, fixEdits, followEdits, hostOf, isPairHost,
+  labelAppearanceEdits, labelInk, labelIsOff, labelPair, labelTextEdits, movableEdits, recenterEdits, relayout, resizeWithLabelEdits,
+  textFits, visibleLabel } from "./label-companion";
+import { useLabelMode } from "./label-preference";
 import { LabelEditor } from "./label-editor";
 import { LinkActions, LinkCard } from "./link-card";
 import { linkCardHeight, website } from "./links";
@@ -123,7 +131,7 @@ import { appearanceOptions, chooseAppearance, useAppearance } from "./appearance
 import { readableInk } from "./theme";
 import { AppearanceTools } from "./appearance-tools";
 import { ShapeVisual } from "./shape-visual";
-import { appearanceEdits, appearanceFor, appearanceInk, canStyle, previewAppearance, shadeChanges, type AppearanceKey, type ShapeAppearance } from "./shape-appearance";
+import { appearanceFor, appearanceInk, canStyle, previewAppearance, shadeChanges, type AppearanceKey, type ShapeAppearance } from "./shape-appearance";
 import { creationYarn, styledShape } from "./creation-style";
 import { ColorSwatches, fillColors, useRecentColors } from "./color-swatches";
 import { BoardImage } from "./board-image";
@@ -202,6 +210,8 @@ const actionAliases: Record<string, string> = {
   "Save as SVG": "export vector download", "Export graph JSON": "download data",
   "Copy section review link": "share url", "Change shape…": "replace swap symbol",
   "Connect right": "quick connect", "Edit label": "rename text", "Delete": "remove",
+  "Make label movable": "drag detach text box", "Fix label": "attach lock merge text back into shape",
+  "Re-center label": "reset position text", "Move label": "select drag text on its own",
 };
 // Category of each context menu action. The rest are edits.
 const actionCategories: Record<string, string> = {
@@ -236,6 +246,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const exportNotes = useRef(false);
   const yarn = useYarnPhysics();
   const snapping = useSnapOptions();
+  const labelMode = useLabelMode();
   const snapSwitch = useRef<HTMLInputElement>(null);
   const actionRole = compact ? "menuitem" : undefined;
   const [shape, setShape] = useState(defaults);
@@ -263,7 +274,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const [reshaping, reshape] = useState("");
   // Closed paths have two colors. The swatches change one at a time.
   const [painting, paint] = useState<"fill" | "stroke">("stroke");
-  const selected = selection.size === 1 ? selection.values().next().value : undefined;
+  // A shape and its movable label, selected together, act as that one shape.
+  const pair = review ? undefined : labelPair(board.nodes, selection);
+  const multiple = selection.size > 1 && !pair;
+  const selected = pair ? pair.host.id : selection.size === 1 ? selection.values().next().value : undefined;
   const select = (id?: string) => setSelection(id ? new Set([id]) : new Set());
   const [editing, edit] = useState("");
   const [textDraft, setTextDraft] = useState<BoardNode>();
@@ -329,7 +343,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const fillStyled = committedNode && (committedNode.appearance?.background !== undefined || committedNode.appearance?.backgroundColor !== undefined);
   const frameStyled = committedNode && committedNode.appearance?.frameColor !== undefined;
   const appearanceNodes = !review && !editing && !drag && !picker && !library
-    ? board.nodes.filter(node => selection.has(node.id) && canStyle(node, "opacity")) : [];
+    ? appearanceTargets(board.nodes, selection) : [];
   const paper = appearance.resolved === "dark" ? "#151515" : "#f6f8fa";
   function quickPaint(key: "fill" | "stroke", color?: string): ShapeAppearance | undefined {
     if (key === "stroke" && frameStyled) return { frameColor: color };
@@ -346,9 +360,17 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const paint = quickPaint(paintKey, fillPreview);
       return paint ? previewAppearance(n, paint) : { ...n, [paintKey]: fillPreview };
     }
-    if (drag?.kind === "resize" && moved && drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
+    if (drag?.kind === "resize" && moved) {
+      if (drag.node.id === n.id) return { ...n, ...resizeWithLabel(drag.node, delta, drag.corner) };
+      if (n.labelFor === drag.node.id) {
+        return { ...n, ...relayout(n, drag.node, resizeWithLabel(drag.node, delta, drag.corner), textHeight) };
+      }
+    }
     if (scaling?.has(n.id)) return { ...n, ...scaling.get(n.id) };
-    return appearancePreview && selection.has(n.id) ? previewAppearance(n, appearancePreview, true) : n;
+    if (!appearancePreview || !selection.has(n.id)) return n;
+    if (!n.labelFor || !selection.has(n.labelFor)) return previewAppearance(n, appearancePreview, true);
+    const { opacity } = appearancePreview;
+    return opacity === undefined ? n : previewAppearance(n, { opacity });
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const active = selected ? byId.get(selected) : undefined;
@@ -361,7 +383,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const paintColors = paintKey === "stroke" ? yarnColors : fillColors;
 
   function applyAppearance(changes: ShapeAppearance, reveal = false) {
-    const edits = appearanceEdits(doc.current.nodes.filter(node => selection.has(node.id)), changes, reveal);
+    const edits = labelAppearanceEdits(doc.current.nodes, selection, changes, reveal);
     if (!edits.length || !commit(...edits)) return false;
     if (changes.backgroundColor) rememberColor(changes.backgroundColor);
     if (changes.frameColor) rememberColor(changes.frameColor);
@@ -429,7 +451,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const notionScope = (node: BoardNode) => cloud || reviewToken ? { board: board.id, node: node.id, viewer: reviewToken } : undefined;
   const notionWaiting = (node: BoardNode) => !!(node.notion?.ref && cloud && !cloud.hasNotionRef(node.id, node.notion.ref));
   const linked = review && section ? board.nodes.find(node => node.id === section && node.type === "section") : undefined;
-  const formatTarget = active?.assetId || active?.type === "code" || active?.type === "table" || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : active ?? edge;
+  // The focused shape and the movable label that goes with it, whichever of the two is focused.
+  const companion = active && companionOf(nodes, active.id);
+  const labelNode = active?.labelFor ? active : companion;
+  const labelHost = active?.labelFor ? hostOf(nodes, active) : companion && active;
+  const formatTarget = active?.assetId || active?.type === "code" || active?.type === "table" || active?.type === "link" || active?.type === "path" || active?.type === "drawing" ? undefined : companion ?? active ?? edge;
   function applyLabel(item: BoardNode | BoardEdge, label: Label | undefined, cancel = false) {
     if ("width" in item) {
       const patch = label && { ...label, ...spaceForLabel({ ...item, ...label }) };
@@ -448,7 +474,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const runs = labelRuns(formatTarget);
     const next = packLabel(runs.map(formatter(runs, change)));
     // Whole-box formatting changes styles, never the structure of the lines.
-    if (active?.type === "text") finishText(active, { ...next, blocks: active.blocks });
+    if ("type" in formatTarget && formatTarget.type === "text") finishText(formatTarget, { ...next, blocks: formatTarget.blocks });
     else applyLabel(formatTarget, next);
   }
 
@@ -564,7 +590,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     reveal(node);
   }
 
-  function finishText(node: BoardNode, label: (Label & { blocks?: BoardNode["blocks"] }) | undefined) {
+  function finishText(node: BoardNode, label: (Label & { blocks?: BoardNode["blocks"] }) | undefined, cancel = false) {
+    if (node.labelFor) return finishCompanion(node, label, cancel);
     const draft = textDraft?.id === node.id;
     const current = doc.current;
     const item = draft ? node : current.nodes.find(item => item.id === node.id && item.type === "text");
@@ -573,6 +600,27 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       if (edits.length && !commit(...edits)) return false;
       if (draft && edits.length) select(item.id);
       if (!draft && !label.label.trim()) select();
+    }
+    setTextDraft(undefined);
+    return true;
+  }
+
+  /** A movable label saves like a text box, but never leaves its shape's group or section. */
+  function finishCompanion(node: BoardNode, label: (Label & { blocks?: BoardNode["blocks"] }) | undefined, cancel: boolean) {
+    const draft = textDraft?.id === node.id;
+    const current = doc.current;
+    const item = draft ? node : current.nodes.find(item => item.id === node.id);
+    const edits = item && label ? labelTextEdits(current, item, label, textHeight({ ...item, ...label })) : [];
+    const blank = !!label && !label.label.trim();
+    if (draft) {
+      const restored = doc.finishFirstLabel(node.labelFor!, edits, cancel);
+      if (restored) {
+        select(restored);
+        reveal(byId.get(restored)!);
+      } else if (edits.length && !drilled) select(node.labelFor);
+    } else if (edits.length) {
+      if (!commit(...edits)) return false;
+      if (blank) select(node.labelFor);
     }
     setTextDraft(undefined);
     return true;
@@ -588,7 +636,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     else commit(...edits);
     choose();
     select(node.id);
-    if (!instant && node.type !== "link" && node.type !== "drawing") edit(node.id);
+    if (!instant && node.type !== "link" && node.type !== "drawing") openItem(node.id);
     if (!instant) reveal(node);
   }
 
@@ -627,7 +675,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
 
   function label(item: BoardNode | BoardEdge) {
     if (editing !== item.id) {
-      const runs = fontPreview?.id === item.id && selected === item.id
+      const runs = fontPreview?.id === item.id && (formatTarget?.id === item.id)
         ? labelRuns(item).map(run => ({ ...run, fontSize: fontPreview.size }))
         : item.runs;
       if ("blocks" in item && item.blocks) return <BlockLabel label={item.label} runs={runs} blocks={item.blocks} />;
@@ -642,7 +690,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         onRefuse={() => doc.setError("That edit would make this text box too long. It wasn’t applied.")}
         onFinish={(patch, reason) => {
           if ("type" in item && item.type === "text") {
-            if (!finishText(item, patch)) return false;
+            if (!finishText(item, patch, reason === "cancel")) return false;
             edit("");
             if (reason !== "blur") canvas.current?.focus({ preventScroll: true });
             return;
@@ -763,16 +811,73 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     return runTableAction(doc, board.id, id, action, !!cloud);
   }
 
-  /** Text on most shapes, points on a path. */
+  /** Text on most shapes, points on a path. A shape with a movable label edits that text box. */
   function openItem(id: string) {
-    const node = byId.get(id);
-    if (node?.type === "path") reshape(id);
-    else if (node?.type !== "drawing") edit(id);
+    const current = doc.current.nodes;
+    const node = current.find(node => node.id === id);
+    if (node?.type === "path") return reshape(id);
+    if (node?.type === "drawing") return;
+    const companion = companionOf(current, id);
+    if (companion) edit(companion.id);
+    else if (node && labelMode === "movable" && !node.label && canHostLabel(node)) {
+      // The text box stays off the board and out of history until it has words.
+      const draft = draftLabel(node, textHeight);
+      setTextDraft(draft);
+      edit(draft.id);
+    } else edit(id);
+  }
+
+  function makeLabelMovable(host: BoardNode) {
+    const edits = movableEdits(doc.current, host, textHeight);
+    if (edits.length && commit(...edits) && !drilled) select(host.id);
+  }
+
+  function fixLabel(label: BoardNode) {
+    const edits = fixEdits(doc.current, label);
+    const host = hostOf(doc.current.nodes, label);
+    if (!host || !edits.length) return;
+    // A fixed label grows its shape when the text no longer fits, as typing it there would.
+    const space = spaceForLabel({ ...host, label: label.label, marks: label.marks, typeface: label.typeface,
+      fontSize: label.fontSize, runs: label.runs });
+    if (!commit(...edits, ...("width" in space ? resizeEdits(doc.current, host, space as Rect) : []))) return;
+    // Stay on the shape, still inside a larger group if that is where this happened.
+    const kept = doc.current.nodes.find(node => node.id === host.id)!;
+    if (drilled && kept.groupId) drillTo(kept);
+    else select(host.id);
+  }
+
+  function recenterLabel(host: BoardNode, label: BoardNode) {
+    const edits = recenterEdits(host, label, textHeight);
+    if (edits.length) commit(...edits);
+  }
+
+  /** Selects the label alone, to drag, nudge or resize it apart from its shape. */
+  function moveLabel(label: BoardNode) {
+    drillTo(label);
+    canvas.current?.focus({ preventScroll: true });
+  }
+
+  /** What can be done with the focused shape's label, for the context menu, the toolbar and the palette. */
+  function labelActions() {
+    if (labelNode && labelHost) {
+      const blocker = fixBlocker(labelNode);
+      const off = labelIsOff(labelHost, labelNode, textHeight);
+      return [
+        ...(active?.labelFor ? [] : [{ label: "Move label", icon: TextSelect, run: () => moveLabel(labelNode) }]),
+        { label: "Re-center label", icon: LocateFixed, disabled: !off,
+          title: off ? undefined : "The label is already centered", run: () => recenterLabel(labelHost, labelNode) },
+        { label: "Fix label", icon: Anchor, disabled: !!blocker, title: blocker, run: () => fixLabel(labelNode) },
+      ];
+    }
+    if (!active || !canHostLabel(active) || !textFits(active.label)) return [];
+    return [{ label: "Make label movable", icon: Move, run: () => makeLabelMovable(active) }];
   }
 
   function remove() {
     // Remove selected connectors before deleting nodes and their incident connectors.
-    const items = [...board.edges, ...board.nodes].filter(item => selection.has(item.id));
+    // A shape takes its label with it, so a label selected with its shape needs no delete of its own.
+    const items = [...board.edges, ...board.nodes].filter(item => selection.has(item.id) &&
+      !("labelFor" in item && item.labelFor && selection.has(item.labelFor)));
     if (items.length) commit(...items.map(({ id }) => ({ type: "delete" as const, id })));
     choose();
   }
@@ -800,8 +905,11 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     const { kind, box } = replacement(node, id);
     const appearance = node.appearance && Object.fromEntries(Object.entries(node.appearance)
       .filter(([key]) => canStyle(kind, key as AppearanceKey)));
-    commit(...resizeEdits(board, node, { ...box, ...spaceForLabel({ ...node, ...box, ...kind }) }),
-      { type: "updateNode", id: node.id, patch: { ...kind, appearance } });
+    const size = { ...box, ...spaceForLabel({ ...node, ...box, ...kind }) };
+    const resize = resizeEdits(board, node, size);
+    const parentId = resize[0].type === "updateNode" ? resize[0].patch.parentId : node.parentId;
+    commit(...resize, { type: "updateNode", id: node.id, patch: { ...kind, appearance } },
+      ...followEdits(board.nodes, node, { ...node, ...kind, ...size, parentId }, textHeight));
   }
 
   // Open on the far side of the shape or arrow end it applies to.
@@ -1137,9 +1245,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       run: () => startConnection(route, world, active),
     }));
     const editLabel = { label: active?.type === "text" ? "Edit text" : "Edit label", icon: Pencil,
-      shortcut: "Enter", run: () => { if (selected) edit(selected); } };
+      shortcut: "Enter", run: () => { if (selected) openItem(selected); } };
     const layers = layerCommands.map(({ order, label, key, step }, index) => ({
-      label, icon: layerIcons[order], separate: index === 0 && selection.size === 1,
+      label, icon: layerIcons[order], separate: index === 0 && !multiple,
       shortcut: (step ? mac ? "⌘" : "Ctrl " : "") + key,
       keys: (step ? mac ? "Meta+" : "Control+" : "") + key,
       run: () => reorder(order),
@@ -1154,7 +1262,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     ];
     const sources = drawingSources(doc.current.nodes, selection);
     const saveDrawing = sources.length ? [{ label: "Save as custom drawing…", icon: BookmarkPlus, run: () => nameDrawing(sources) }] : [];
-    if (selection.size > 1) return { label: "Selection actions", actions: [
+    if (multiple) return { label: "Selection actions", actions: [
       copy,
       ...grouping,
       ...saveDrawing,
@@ -1217,11 +1325,20 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       ...layers,
       deleteItem,
     ] };
+    if (active?.labelFor) return { label: "Shape label actions", actions: [
+      copy,
+      editLabel,
+      ...labelActions(),
+      ...grouping,
+      ...layers,
+      deleteItem,
+    ] };
     if (active) return { label: active.type === "link" ? "Link actions" : "Shape actions", actions: [
       copy,
       ...grouping,
       ...(active.type === "link" || active.type === "drawing" ? [] : active.type === "path"
-        ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }, ...saveDrawing] : [editLabel]),
+        ? [{ label: "Edit points", icon: Spline, shortcut: "Enter", run: () => reshape(active.id) }, ...saveDrawing]
+        : [editLabel, ...labelActions()]),
       { label: "Connect right", icon: Waypoints, shortcut: mac ? "⌘ Enter" : "Ctrl Enter",
         run: () => extend(active, "right") },
       ...starts,
@@ -1305,11 +1422,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       for (const action of menu?.actions ?? []) {
         add(actionCategories[action.label] ?? "Edit", action.label, () => { current(); action.run(); }, {
           keywords: actionAliases[action.label], icon: <action.icon />,
+          ...("disabled" in action && action.disabled ? { disabled: true, detail: "title" in action && typeof action.title === "string" ? action.title : undefined } : {}),
           ..."shortcut" in action && (action.label === "Delete Section + Content"
             ? { detail: action.shortcut } : { shortcut: [action.shortcut] }),
         });
       }
-      if (active && !active.assetId && active.type !== "section") for (const side of sides) {
+      if (active && !active.assetId && active.type !== "section" && !active.labelFor) for (const side of sides) {
         if (side !== "right") add("Connect", `Connect ${side}`, () => extend(active, side), { keywords: "add linked box pin" });
       }
       if (active && !active.assetId && active.type !== "drawing" && active.type !== "code" && active.type !== "table") {
@@ -1571,11 +1689,12 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         const next = members[(members.findIndex(node => node.id === drilled.member) + (e.shiftKey ? -1 : 1) + members.length) % members.length];
         if (next) {
           e.preventDefault();
-          drillTo(next);
+          if (isPairHost(doc.current.nodes, next)) select(next.id);
+          else drillTo(next);
           return;
         }
       }
-      if (k === "enter" && !e.shiftKey && !mod && !drilled && !drag) {
+      if (k === "enter" && !e.shiftKey && !mod && !drilled && !pair && !drag) {
         // Enter on a whole group drills into the focused member, or the first. Tab then steps between members.
         const group = selectedGroup(doc.current.nodes, selection);
         const members = group ? doc.current.nodes.filter(node => node.groupId === group) : [];
@@ -1589,9 +1708,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       }
       if (k === "enter" && !e.shiftKey) {
         e.preventDefault();
-        if (e.repeat || drag || active?.assetId || selection.size > 1) return;
+        if (e.repeat || drag || active?.assetId || multiple) return;
         cancelNotesClick();
-        if (mod && active && active.type !== "section") extend(active, "right");
+        if (mod && active && active.type !== "section") extend(labelHost ?? active, "right");
         else if (!mod && active?.type === "link") (el.querySelector<HTMLElement>(".selected .link-source button") ??
           document.querySelector<HTMLElement>(".notion-mode select"))?.focus();
         else if (!mod && selected) openItem(selected);
@@ -1775,6 +1894,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     setPos(start);
     // Only a section's title takes the pointer. Its border still starts any connector, and its open surface holds a pin.
     if (connecting && !item) item = snapTarget(nodes, "", start, cam.zoom, tool === "yarn");
+    // A connector drawn from a movable label starts on its shape.
+    if (connecting && item && "labelFor" in item && item.labelFor) item = hostOf(nodes, item);
     if (review || space || tool === "hand" || e.button === 1) {
       setDrag({ kind: "pan", start: point(e), origin: cam });
     } else if (armed) {
@@ -1810,7 +1931,9 @@ export function Editor({ review, section, compact = false, cloud, web }: {
     } else if (item) {
       const toggle = tool === "select" && e.shiftKey ? item.id : undefined;
       // Pressing a member of the group being edited switches to it alone. Anything else selects whole groups.
-      const sibling = !toggle && drilled && "type" in item && item.groupId === drilled.group ? item : undefined;
+      // The shape of a label pair is never a member of its own: pressing it takes the pair again.
+      const sibling = !toggle && drilled && "type" in item && item.groupId === drilled.group &&
+        !isPairHost(board.nodes, item) ? item : undefined;
       if (sibling) {
         if (e.detail < 2) switched.current = sibling.id === drilled!.member ? undefined : sibling.id;
         drillTo(sibling);
@@ -1901,7 +2024,10 @@ export function Editor({ review, section, compact = false, cloud, web }: {
       const current = doc.current;
       const node = current.nodes.find(node => node.id === drag.node.id);
       if (node && (next.width !== node.width || next.height !== node.height || next.x !== node.x || next.y !== node.y)) {
-        commit(...resizeEdits(current, node, next));
+        // A movable label stays in its shape's section however wide it gets.
+        if (node.labelFor) commit({ type: "updateNode", id: node.id,
+          patch: { x: next.x, y: next.y, width: next.width, height: next.height } });
+        else commit(...resizeWithLabelEdits(current, node, next, textHeight));
       }
     }
   }
@@ -1990,8 +2116,8 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const marquee = drag?.kind === "marquee" && moved ? dragRect(drag.start, pos) : undefined;
   const shown = marquee ? marqueeItems(nodes, paths, marquee, drag?.kind === "marquee" && drag.add ? selection : undefined)
     : selection;
-  const groupBounds = !marquee && selection.size > 1 ? selectionBounds(nodes, paths, selection) : undefined;
-  const alignable = !review && selection.size > 1 && alignUnits(board.nodes, selection).length > 1;
+  const groupBounds = !marquee && multiple ? selectionBounds(nodes, paths, selection) : undefined;
+  const alignable = !review && multiple && alignUnits(board.nodes, selection).length > 1;
   const threads: Thread[] = paths.filter(({ link }) => link.route === "yarn").map(({ link, ends }) => ({
     id: link.id, ends, selected: !marquee && link.id === selected,
     color: fillPreview && link.id === selected ? fillPreview : link.color,
@@ -2007,7 +2133,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   // Several nodes are selected, at least one grouped. Selected connectors ride along. A lone drilled-in member uses its own handles.
   const selectedNodes = board.nodes.filter(node => selection.has(node.id));
   const scaleSet = !review && !drilled && tool === "select" && !space && !editing && (!drag || drag.kind === "scale") &&
-    !picker && !library && selectedNodes.length > 1 && selectedNodes.some(node => node.groupId)
+    !picker && !library && !pair && selectedNodes.length > 1 && selectedNodes.some(node => node.groupId)
     ? movingNodes(board, new Set(selectedNodes.map(node => node.id))) : undefined;
   const scaleBounds = scaleSet && groupBox(nodes, scaleSet);
   const resizeBox = active && !review && tool === "select" && !space &&
@@ -2018,7 +2144,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
   const fillPosition = useFillPosition(canvas);
   const selectionAppearance = appearanceNodes.length > 0 && (
     <div className="selection-appearance" key={JSON.stringify([board.id, ...selection])}>
-      <AppearanceTools nodes={appearanceNodes} selectionSize={selection.size} recent={recentColors}
+      <AppearanceTools nodes={appearanceNodes} selectionSize={pair ? 1 : selection.size} recent={recentColors}
         preview={setAppearancePreview} apply={applyAppearance} undo={appearanceHistory} />
     </div>
   );
@@ -2190,7 +2316,15 @@ export function Editor({ review, section, compact = false, cloud, web }: {
             const hasNotes = section && !!(node.notes?.trim() || node.notion?.ref);
             const fill = /^#[0-9a-f]{6}$/i.test(node.fill ?? "") ? node.fill : undefined;
             const drawing = node.drawingId ? drawings.get(node.drawingId) : undefined;
-            const ink = text || node.appearance ? appearanceInk(node, paper) : readableInk(fill);
+            const host = node.labelFor ? byId.get(node.labelFor) : undefined;
+            const movable = companionOf(nodes, node.id);
+            // A movable label reads as its shape's ink until it is given a background of its own.
+            const ink = host && appearanceFor(node).background === "none" ? labelInk(host, paper)
+              : text || node.appearance ? appearanceInk(node, paper) : readableInk(fill);
+            // The words a person sees on a shape, wherever they are stored.
+            const words = visibleLabel(nodes, node);
+            // Selected with its shape, a label needs no ring of its own.
+            const riding = !!node.labelFor && (draft || !drilled && shown.has(node.labelFor));
             const caption = !drawing && (
               <div className="caption"
                 style={{ color: section && !fill ? undefined : ink, ...node.symbol && symbolCaption(node, fill, ink),
@@ -2206,16 +2340,18 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               data-custom-frame={customFrame || undefined}
               data-style-target={canStyle(node, "opacity") || undefined}
               role={node.type === "link" || code || table || review && (hasNotes || text) || text && editing === node.id ? "group" : review ? "img" : "button"}
-              tabIndex={draft || (review && !code && !table) ? undefined : 0}
+              tabIndex={draft || (review && !code && !table) ? undefined : riding ? -1 : 0}
               aria-pressed={!review && !draft && node.type !== "link" && !code && !table && !(text && editing === node.id) ? selection.has(node.id) : undefined}
-              aria-label={table ? `Table: ${node.label || "Table"}, ${node.cells!.length} by ${node.cells![0].length}. Enter edits.` : code ? `Code panel: ${node.label || languageNames[node.language!]}. Enter edits.` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
-                : node.symbol ? symbolName(node) : node.path ? "Drawn path" : drawing ? drawing.name : node.label || "Empty " + node.type}
+              aria-label={node.labelFor ? `Label: ${node.label}` : table ? `Table: ${node.label || "Table"}, ${node.cells!.length} by ${node.cells![0].length}. Enter edits.` : code ? `Code panel: ${node.label || languageNames[node.language!]}. Enter edits.` : section ? `Section: ${node.label}` : node.type === "link" && !node.notion ? new URL(node.label).host
+                : node.symbol ? symbolName(movable ? { ...node, label: words } : node) : node.path ? "Drawn path"
+                : drawing ? drawing.name : words || "Empty " + node.type}
               className={
                 "shape " +
                 node.type +
                 (node.framed ? " framed" : "") +
                 (isIcon(shapeAsset(node)) ? " icon" : "") +
-                (draft || shown.has(node.id) ? " selected" : "") +
+                (host ? isIcon(shapeAsset(host)) ? " companion below" : " companion" : "") +
+                (!riding && (draft || shown.has(node.id)) ? " selected" : "") +
                 (target?.id === node.id ? " target" : "") +
                 (linked?.id === node.id ? " linked" : "")
               }
@@ -2228,7 +2364,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               onFocus={review ? undefined : (e) => {
                 if (e.target !== e.currentTarget) return;
                 // Tab steps between the members of the group being edited.
-                if (drilled && node.groupId === drilled.group) drillTo(node);
+                if (drilled && node.groupId === drilled.group && !isPairHost(board.nodes, node)) drillTo(node);
                 else select(node.id);
               }}
               onPointerDown={review ? undefined : (e) => begin(e,
@@ -2244,7 +2380,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
                 if (section && !(e.target as Element).closest(".caption")) return;
                 if (e.shiftKey || space || didDrag.current || tool !== "select") return;
                 // A member's first double click drills into it. The next one edits, as Enter does.
-                if (node.groupId && !(drilled?.member === node.id && switched.current !== node.id)) {
+                if (node.groupId && !isPairHost(board.nodes, node) && !(drilled?.member === node.id && switched.current !== node.id)) {
                   cancelNotesClick();
                   drillTo(node);
                   return;
@@ -2305,7 +2441,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               </> : <ShapeVisual node={node} drawing={drawing} caption={caption} zoom={cam.zoom}
                 reshaping={reshaping === node.id} editing={editing === node.id} paper={paper} />}
               </>}
-              {!section && !marquee && !carrying && selected === node.id && !picker && !(text && editing === node.id) && ports(node)}
+              {!section && !node.labelFor && !marquee && !carrying && selected === node.id && !picker && !(text && editing === node.id) && ports(node)}
               </>}
             </div>;
           })}
@@ -2417,7 +2553,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         {!!snap?.guides.length && <SnapGuides guides={snap.guides} cam={cam} />}
         {marquee && <div className="marquee" aria-hidden="true" style={screenRect(marquee)} />}
       </div>
-      <span className="selection-status" role="status">{drilled ? "Editing one item in a group. Escape returns to the group." : selection.size > 1 ? `${selection.size} items selected` : ""}</span>
+      <span className="selection-status" role="status">{drilled ? "Editing one item in a group. Escape returns to the group." : multiple ? `${selection.size} items selected` : ""}</span>
       {context && contextMenu(context)}
       {namingDrawing && <DrawingName title="Save custom drawing" initial=""
         close={() => nameDrawing(undefined)} submit={name => {
@@ -2513,7 +2649,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
         <StatusBar end={<StatusBarSegment live>{review ? "Revision " + board.revision : doc.status}</StatusBarSegment>}>
           <StatusBarSegment label="Tool">{review ? "Pan" : tools.find((t) => t[0] === tool)?.[2]}</StatusBarSegment>
           <StatusBarSegment label="Shapes" numeric>
-            {nodes.length}
+            {nodes.filter(node => !node.labelFor).length}
           </StatusBarSegment>
           <StatusBarSegment label="Links" numeric hideBelow={720}>
             {board.edges.length}
@@ -2590,6 +2726,14 @@ export function Editor({ review, section, compact = false, cloud, web }: {
               }} />}
             {active.type === "text" && <Button variant="ghost" iconOnly icon={<Pencil />} title="Edit text (Enter)"
               aria-label="Edit text" onClick={() => edit(active.id)} />}
+            {labelActions().map(({ label, icon: Icon, run, ...state }) => (
+              <Button key={label} variant="ghost" iconOnly icon={<Icon />} aria-label={label}
+                title={"title" in state && state.title || label} disabled={"disabled" in state && state.disabled}
+                onClick={event => {
+                  run();
+                  if (event.detail) canvas.current?.focus({ preventScroll: true });
+                }} />
+            ))}
             <span className="change-shape">{active.path ? (
               <Button variant="ghost" title="Edit points (Enter)" aria-label="Edit points"
                 onClick={() => { reshape(active.id); canvas.current?.focus({ preventScroll: true }); }}><Spline /></Button>
@@ -2603,7 +2747,7 @@ export function Editor({ review, section, compact = false, cloud, web }: {
           </>}
         </div>
       )}
-      {(alignable || selection.size > 1 && selectionAppearance) && !drag && !library && !namingDrawing && (
+      {(alignable || multiple && selectionAppearance) && !drag && !library && !namingDrawing && (
         <Toolbar label={selectionAppearance ? "Selection actions" : "Align selection"} className="surface align-actions" onClick={event => {
           // Alignment leaves undo and arrow keys on the canvas. Appearance owns its own focus.
           if (event.detail && !(event.target as Element).closest(".selection-appearance")) canvas.current?.focus({ preventScroll: true });
