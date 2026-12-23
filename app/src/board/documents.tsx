@@ -546,7 +546,8 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
       <header>
         <h3>{here.label}</h3>
         <SegmentedControl label="View" choices={layouts} value={layout} onChange={changeLayout} />
-        <Button variant="primary" className="docs-new" icon={<Plus />} aria-label="New document" disabled={busy} onClick={newDocument}>New document</Button>
+        <Button variant="primary" className="docs-new" icon={<Plus />} aria-label="New document" disabled={busy || (place === "cloud" && !connected)} title={place === "cloud" && !connected ? "Sign in to start a cloud document" : undefined}
+          onClick={newDocument}>New document</Button>
         {!page && <Button variant="ghost" iconOnly icon={<X />} aria-label="Close My documents" disabled={busy} onClick={closeDialog} />}
       </header>
       <div key={place} className="settings-pane" role="tabpanel" id="docs-pane" aria-labelledby={`docs-tab-${place}`}>
@@ -575,7 +576,7 @@ export function MyDocuments({ current, list, open, setRemoved, onNew, controls, 
     <>
       <Button role={compact ? "menuitem" : undefined} variant="ghost" className="drafts-trigger" aria-label="My documents" title="My documents"
         aria-haspopup="dialog" onClick={() => void show()}>
-        <FolderClock /> <span>My documents…</span>
+        {desktop ? <Cloud /> : <FolderClock />} <span>My documents…</span>
       </Button>
       {createPortal(
         <dialog className="board-settings my-documents" aria-labelledby="docs-heading" ref={dialog} onClose={() => { previews.clear(); setShown(false); }}
